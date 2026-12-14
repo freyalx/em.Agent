@@ -201,7 +201,8 @@ class ReportDetail(ReportSummary):
     run_ids: list[Id]
 
 
-ReportPage = Page[ReportSummary]
+class ReportPage(Page[ReportSummary]):
+    pass
 
 
 class ReportReader(Protocol):
