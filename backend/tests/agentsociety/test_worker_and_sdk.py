@@ -194,14 +194,14 @@ def test_timeout_and_step_failures(worker, store, monkeypatch):
     ],
 )
 def test_pid_json(tmp_path, source, expected):
-    payload = dict(
-        pid=23,
-        experiment_id="run-B",
-        status=source,
-        step_count=10,
-        simulation_time="2026-01-01T00:10:00+00:00",
-        start_time="2026-01-01T00:00:00+00:00",
-    )
+    payload = {
+        "pid": 23,
+        "experiment_id": "run-B",
+        "status": source,
+        "step_count": 10,
+        "simulation_time": "2026-01-01T00:10:00+00:00",
+        "start_time": "2026-01-01T00:00:00+00:00",
+    }
     if source == "failed":
         payload["error"] = "引擎中止"
     if source == "completed_with_errors":

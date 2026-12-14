@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 # A bare pytest invocation adds tests/ to sys.path, but not backend/.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.modules.zpj_contracts import (  # noqa: E402
+from app.modules.zpj_contracts import (
     AuthContext,
     ConfirmedModel,
     ConfirmedModelReader,
@@ -23,7 +23,7 @@ from app.modules.zpj_contracts import (  # noqa: E402
     RetestActionResult,
     UnauthorizedError,
 )
-from zpj_stubs import FakeAuthProvider, FakeConfirmedModelReader  # noqa: E402
+from zpj_stubs import FakeAuthProvider, FakeConfirmedModelReader
 
 sys.path.pop(0)
 
@@ -34,7 +34,9 @@ def test_unauthenticated_session():
         _ = auth.current_user
     assert caught.value.status_code == 401
     assert caught.value.body.model_dump() == {
-        "code": "unauthorized", "message": "请先登录", "detail": None,
+        "code": "unauthorized",
+        "message": "请先登录",
+        "detail": None,
     }
     with pytest.raises(UnauthorizedError):
         auth.assert_project_owner("project-a", "A")
@@ -43,7 +45,9 @@ def test_unauthenticated_session():
 def test_owner_switch_and_logout():
     auth = FakeAuthProvider("A")
     assert auth.current_user.model_dump() == {
-        "user_id": "A", "email": "A@example.test", "nickname": "用户A",
+        "user_id": "A",
+        "email": "A@example.test",
+        "nickname": "用户A",
     }
     auth.assert_project_owner("project-a", "A")
     auth.switch_user("B")
@@ -62,7 +66,10 @@ def test_confirmed_model_is_a_snapshot():
     reader: ConfirmedModelReader = FakeConfirmedModelReader()
     model = reader.get_confirmed_model("project-a", "refund-v1")
     assert (model.id, model.project_id, model.version, model.status) == (
-        "refund-v1", "project-a", 1, "confirmed",
+        "refund-v1",
+        "project-a",
+        1,
+        "confirmed",
     )
     assert model.workflow["name"] == "电商售后退款"
     assert model.roles and model.rules and model.capacities
@@ -89,7 +96,9 @@ def test_revision_conflict_requires_current_revision():
     error = ConflictError("revision_conflict", "请重新核对", current_revision=4)
     assert error.status_code == 409
     assert error.body.model_dump() == {
-        "code": "revision_conflict", "message": "请重新核对", "detail": {"current_revision": 4},
+        "code": "revision_conflict",
+        "message": "请重新核对",
+        "detail": {"current_revision": 4},
     }
 
 
@@ -110,8 +119,11 @@ def test_my_reports_and_detail():
     assert PageParams().model_dump() == {"page": 1, "page_size": 20}
     assert PageParams.model_validate({"page": "2", "page_size": "100"}).page_size == 100
     summary = {
-        "id": "r1", "project_id": "project-a", "experiment_id": "e1",
-        "title": "退款复盘", "created_at": "2026-12-14T12:00:00Z",
+        "id": "r1",
+        "project_id": "project-a",
+        "experiment_id": "e1",
+        "title": "退款复盘",
+        "created_at": "2026-12-14T12:00:00Z",
     }
     page = {"items": [summary], "total": 1, "page": 1, "page_size": 20}
     assert ReportPage.model_validate(page).model_dump(mode="json") == page
@@ -126,11 +138,13 @@ def test_my_reports_and_detail():
 
 def test_applied_actions_match_v03():
     plan = {
-        "action_id": "k1", "status": "applied",
+        "action_id": "k1",
+        "status": "applied",
         "target": {"type": "plan", "id": "p7", "revision": 4},
     }
     retest = {
-        "action_id": "k2", "status": "applied",
+        "action_id": "k2",
+        "status": "applied",
         "target": {"type": "experiment", "id": "e2"},
     }
     assert PlanActionResult.model_validate(plan).model_dump() == plan
@@ -153,6 +167,11 @@ def test_invalid_revision_detail(revision):
 def test_report_timestamp_requires_timezone():
     with pytest.raises(ValidationError, match="created_at"):
         ReportDetail(
-            id="r1", project_id="project-a", experiment_id="e1", title="退款复盘",
-            created_at="2026-12-14T12:00:00", body="依据运行记录", run_ids=["run1"],
+            id="r1",
+            project_id="project-a",
+            experiment_id="e1",
+            title="退款复盘",
+            created_at="2026-12-14T12:00:00",
+            body="依据运行记录",
+            run_ids=["run1"],
         )

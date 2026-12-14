@@ -8,11 +8,11 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 # Keep these imports local to the standalone harness.
-tests = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(tests.parent), str(tests)]
-from app.modules.plans.models import PlansBase  # noqa: E402
-from app.modules.plans.service import PlanService  # noqa: E402
-from zpj_stubs import FakeAuthProvider, FakeConfirmedModelReader  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from app.modules.plans.models import PlansBase
+from app.modules.plans.service import PlanService
+from zpj_stubs import FakeAuthProvider, FakeConfirmedModelReader
 
 del sys.path[:2]
 

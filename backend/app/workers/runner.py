@@ -127,8 +127,7 @@ class SimulationWorker:
             statuses[run_id] = "failed"
             try:
                 self.store.mark_run_failed(run_id, reason, datetime.now(UTC))
-            except Exception as exc:
-                # Even a broken per-run persistence callback must not cancel siblings.
+            except Exception as exc:  # noqa: BLE001 - Keep other runs alive.
                 failures[run_id] = f"{reason}（失败状态未保存：{type(exc).__name__}）"
 
         for request in sorted(requests, key=lambda item: not item.is_baseline):
@@ -152,7 +151,7 @@ class SimulationWorker:
                 if report.status == "failed":
                     raise RuntimeError(report.failure_reason or "仿真引擎运行失败")
                 successes[run_id] = report, self.adapter.read_events(submission)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - Isolate errors from any injected engine.
                 fail(run_id, str(exc) or type(exc).__name__)
 
         # Publish completion only after metrics have been persisted. A failed
@@ -176,7 +175,7 @@ class SimulationWorker:
                 statuses[run_id] = "completed"
                 if run_id == baseline_id:
                     baseline_events = events
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - Isolate persistence errors per run.
                 fail(run_id, str(exc) or type(exc).__name__)
 
         status = aggregate_experiment_status(list(statuses.values()))

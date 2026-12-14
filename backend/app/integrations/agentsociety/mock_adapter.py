@@ -51,14 +51,14 @@ class _Simulation:
         end = start + minutes
         heapq.heapreplace(pool, end)
         hourly = self.config.unit_costs.human_hourly_cost
-        return end, dict(
-            actor_type="human",
-            actor_role_id=role,
-            wait_minutes=start - now,
-            work_minutes=minutes,
-            human_ops=1,
-            human_cost=None if hourly is None else minutes / 60 * hourly,
-        )
+        return end, {
+            "actor_type": "human",
+            "actor_role_id": role,
+            "wait_minutes": start - now,
+            "work_minutes": minutes,
+            "human_ops": 1,
+            "human_cost": None if hourly is None else minutes / 60 * hourly,
+        }
 
     def _task(
         self,
@@ -85,12 +85,12 @@ class _Simulation:
             yield (
                 now,
                 "ai_processed",
-                dict(
-                    actor_type="ai",
-                    work_minutes=item.base_ai_minutes,
-                    ai_cost=cost,
-                    outcome="rework" if rework else "pending",
-                ),
+                {
+                    "actor_type": "ai",
+                    "work_minutes": item.base_ai_minutes,
+                    "ai_cost": cost,
+                    "outcome": "rework" if rework else "pending",
+                },
             )
             if rework:
                 yield now, "rework_triggered", {"outcome": "rework"}

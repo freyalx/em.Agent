@@ -42,7 +42,9 @@ class ErrorBody(Schema):
         if self.code == "revision_conflict":
             revision = (self.detail or {}).get("current_revision")
             if type(revision) is not int or revision < 0:
-                raise ValueError("revision_conflict requires a non-negative integer current_revision")
+                raise ValueError(
+                    "revision_conflict requires a non-negative integer current_revision"
+                )
         return self
 
 
@@ -73,7 +75,9 @@ class ConflictError(ContractError):
 
     def __init__(
         self,
-        code: Literal["revision_conflict", "model_unconfirmed", "plan_frozen", "plan_version_mismatch"],
+        code: Literal[
+            "revision_conflict", "model_unconfirmed", "plan_frozen", "plan_version_mismatch"
+        ],
         message: str,
         *,
         current_revision: Revision | None = None,
@@ -149,8 +153,16 @@ RetestActionResult = AppliedAction[ExperimentTarget]
 
 class PlanActions(Protocol):
     def apply_plan_action(
-        self, db: object, *, project_id: Id, user_id: Id, plan_id: Id,
-        action_type: str, final_value: JsonValue, expected_revision: Revision, action_id: Id,
+        self,
+        db: object,
+        *,
+        project_id: Id,
+        user_id: Id,
+        plan_id: Id,
+        action_type: str,
+        final_value: JsonValue,
+        expected_revision: Revision,
+        action_id: Id,
     ) -> PlanActionResult:
         """Update only the selected draft. Replay the original receipt on retry."""
         ...
@@ -158,8 +170,14 @@ class PlanActions(Protocol):
 
 class RetestActions(Protocol):
     def apply_retest_action(
-        self, db: object, *, project_id: Id, user_id: Id, experiment_id: Id,
-        final_value: JsonValue, action_id: Id,
+        self,
+        db: object,
+        *,
+        project_id: Id,
+        user_id: Id,
+        experiment_id: Id,
+        final_value: JsonValue,
+        action_id: Id,
     ) -> RetestActionResult:
         """On explicit confirmation, create one child experiment per action."""
         ...
