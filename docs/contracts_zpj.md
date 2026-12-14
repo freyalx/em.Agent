@@ -23,7 +23,8 @@
 ## 接缝 A · 师兄消费账号、项目和建模能力
 
 1. `AuthContext.current_user` 是请求级属性，返回 `CurrentUser(user_id, email, nickname)`，无会话抛 UnauthorizedError。把其中的 user_id 传给 `assert_project_owner(project_id, user_id)`，成功返回 None，越权或项目不存在抛 NotFoundError。
-2. 归属校验后调用 `ConfirmedModelReader.get_confirmed_model(project_id, model_version_id)`。按两个 ID 匹配，查无记录抛 NotFoundError，非 confirmed 抛 ConflictError。返回已确认快照，含 id、project_id、version（正整数）、status（confirmed）、roles、workflow、rules、capacities。roles 和 rules 暂定对象数组，workflow 和 capacities 暂定对象，内部字段待 modeling 联调。调用方不得回写原模型。
+2. “我的实验”使用 `AuthContext.list_owned_project_ids(user_id) -> list[Id]` 获取当前账号拥有的项目编号。user_id 来自 current_user，未登录抛 UnauthorizedError，冒用其他账号抛 NotFoundError。无项目时返回空列表。查询先按项目范围过滤再计数、分页，`GET /api/v1/experiments?status=running` 同时包含 queued 和 running。
+3. 归属校验后调用 `ConfirmedModelReader.get_confirmed_model(project_id, model_version_id)`。按两个 ID 匹配，查无记录抛 NotFoundError，非 confirmed 抛 ConflictError。返回已确认快照，含 id、project_id、version（正整数）、status（confirmed）、roles、workflow、rules、capacities。roles 和 rules 暂定对象数组，workflow 和 capacities 暂定对象，内部字段待 modeling 联调。调用方不得回写原模型。
 
 测试替身见 [zpj_stubs](../backend/tests/zpj_stubs/__init__.py)。FakeAuthProvider 用 A、B、None 切换会话，分别拥有 project-a、project-b 或未登录。project-a 下 refund-v1 是电商售后退款 V1，refund-draft 是未确认的 V2。后续可注入实现相同 Protocol 的 SQLite 或 PostgreSQL 读取器。
 

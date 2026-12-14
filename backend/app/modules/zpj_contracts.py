@@ -2,7 +2,14 @@
 
 from typing import Annotated, Generic, Literal, Protocol, TypeVar
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    model_validator,
+)
 
 Id = Annotated[str, Field(min_length=1)]
 Revision = Annotated[int, Field(strict=True, ge=0)]
@@ -99,6 +106,8 @@ class AuthContext(Protocol):
     def current_user(self) -> CurrentUser: ...
 
     def assert_project_owner(self, project_id: Id, user_id: Id) -> None: ...
+
+    def list_owned_project_ids(self, user_id: Id) -> list[Id]: ...
 
 
 class ConfirmedModel(Schema):

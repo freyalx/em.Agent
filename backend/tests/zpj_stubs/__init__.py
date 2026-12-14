@@ -31,22 +31,27 @@ class FakeAuthProvider:
         if self.current_user.user_id != user_id or self._owners.get(project_id) != user_id:
             raise NotFoundError()
 
+    def list_owned_project_ids(self, user_id: str) -> list[str]:
+        if self.current_user.user_id != user_id:
+            raise NotFoundError()
+        return [project for project, owner in self._owners.items() if owner == user_id]
+
 
 class FakeConfirmedModelReader:
     """Call after checking ownership. IDs are scoped to the supplied project."""
 
     def __init__(self):
         self._models = {
-            ("project-a", "refund-v1"): dict(
-                id="refund-v1",
-                project_id="project-a",
-                version=1,
-                status="confirmed",
-                roles=[{"id": "support", "name": "售后客服"}, {"id": "finance", "name": "财务"}],
-                workflow={"name": "电商售后退款", "steps": ["受理", "审核", "退款"]},
-                rules=[{"when": "审核通过", "then": "财务退款"}],
-                capacities={"support": 2, "finance": 1},
-            ),
+            ("project-a", "refund-v1"): {
+                "id": "refund-v1",
+                "project_id": "project-a",
+                "version": 1,
+                "status": "confirmed",
+                "roles": [{"id": "support", "name": "售后客服"}, {"id": "finance", "name": "财务"}],
+                "workflow": {"name": "电商售后退款", "steps": ["受理", "审核", "退款"]},
+                "rules": [{"when": "审核通过", "then": "财务退款"}],
+                "capacities": {"support": 2, "finance": 1},
+            },
             ("project-a", "refund-draft"): {"status": "draft", "version": 2},
         }
 

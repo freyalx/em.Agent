@@ -27,11 +27,15 @@ class UTCDateTime(TypeDecorator[datetime]):
     cache_ok = True
 
     def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
         if value.tzinfo is None:
             raise ValueError("Expected an aware timestamp")
         return value.astimezone(UTC)
 
     def process_result_value(self, value, dialect):
+        if value is None:
+            return None
         if value.tzinfo is None:
             return value.replace(tzinfo=UTC)
         return value.astimezone(UTC)
