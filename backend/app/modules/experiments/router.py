@@ -3,14 +3,14 @@
 from collections.abc import Iterator
 from typing import Annotated
 
+from app.integrations.agentsociety.schemas import BusinessEvent
 from app.workers.runner import SimulationWorker
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..plans.models import utcnow
 from ..plans.router import get_db, register_contract_error_handlers
-from ..zpj_contracts import ContractError, ErrorBody, NotFoundError, Page
+from ..zpj_contracts import ErrorBody, NotFoundError, Page
 from .models import Experiment, Run
 from .schemas import (
     ComparisonQuery,
@@ -20,10 +20,12 @@ from .schemas import (
     ExperimentListQuery,
     ExperimentSummary,
     MyExperimentListQuery,
+    RetestCreateRequest,
+    RunEventsQuery,
     SnapshotCreateRequest,
     SnapshotDetail,
 )
-from .service import ExperimentService
+from .service import ExperimentService, dispatch_experiment
 
 __all__ = [
     "get_db",
@@ -65,6 +67,14 @@ def _authorized_session(
             )
             if project_id is None:
                 raise NotFoundError()
+        if "run_id" in request.path_params:
+            project_id = db.scalar(
+                select(Experiment.project_id)
+                .join(Run, Run.experiment_id == Experiment.id)
+                .where(Run.id == request.path_params["run_id"])
+            )
+            if project_id is None:
+                raise NotFoundError()
         if project_id is not None:
             service.auth.assert_project_owner(project_id, user.user_id)
         yield db
@@ -95,10 +105,6 @@ def list_project_experiments(
     return service.list_project_experiments(db, project_id, query)
 
 
-class _DispatchError(ContractError):
-    status_code = 503
-
-
 @router.post(
     "/projects/{project_id}/experiments", status_code=201, responses={503: {"model": ErrorBody}}
 )
@@ -111,24 +117,7 @@ def create_experiment(
 ) -> ExperimentDetail:
     detail, requests = service.prepare_experiment(db, project_id, payload)
     db.commit()
-    try:
-        worker.submit_experiment_async(detail.id, requests)
-    except RuntimeError as exc:
-        # A closed executor cannot accept jobs. Do not leave an orphan queued forever.
-        now = utcnow()
-        reason = "后台执行器无法接收任务"
-        db.execute(
-            update(Run)
-            .where(Run.experiment_id == detail.id, Run.status == "queued")
-            .values(status="failed", failure_reason=reason, finished_at=now)
-        )
-        db.execute(
-            update(Experiment)
-            .where(Experiment.id == detail.id, Experiment.status == "queued")
-            .values(status="failed", finished_at=now)
-        )
-        db.commit()
-        raise _DispatchError("dispatch_failed", reason, {"experiment_id": detail.id}) from exc
+    dispatch_experiment(db, worker, detail.id, requests)
     return detail
 
 
@@ -154,3 +143,26 @@ def get_comparison(
     query: Annotated[ComparisonQuery, Query()],
 ) -> ExperimentComparisonResponse:
     return service.get_comparison(db, experiment_id, query)
+
+
+@router.get("/runs/{run_id}/events")
+def list_run_events(
+    run_id: str, db: DB, service: Service, query: Annotated[RunEventsQuery, Query()]
+) -> Page[BusinessEvent]:
+    return service.list_run_events(db, run_id, query)
+
+
+@router.post(
+    "/experiments/{experiment_id}/retests", status_code=201, responses={503: {"model": ErrorBody}}
+)
+def create_retest(
+    experiment_id: str,
+    payload: RetestCreateRequest,
+    db: DB,
+    service: Service,
+    worker: Annotated[SimulationWorker, Depends(get_worker)],
+) -> ExperimentDetail:
+    detail, requests = service.prepare_retest(db, experiment_id, payload)
+    db.commit()
+    dispatch_experiment(db, worker, detail.id, requests)
+    return detail

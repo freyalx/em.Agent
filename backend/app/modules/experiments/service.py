@@ -1,13 +1,10 @@
 """Experiment preparation is transactional. Only the caller dispatches committed runs."""
 
-import os
+import json
 from collections import defaultdict
 from dataclasses import dataclass, field
-from pathlib import Path
-from stat import S_ISREG
-from typing import get_args
+from typing import cast, get_args
 
-from app.integrations.agentsociety.base import resolve_run_dir
 from app.integrations.agentsociety.schemas import (
     BusinessEvent,
     InputSnapshotData,
@@ -15,20 +12,30 @@ from app.integrations.agentsociety.schemas import (
     MetricRecord,
     SimulationRunRequest,
 )
-from sqlalchemy import func, select
+from app.workers.runner import SimulationWorker
+from pydantic import JsonValue
+from pydantic import ValidationError as SchemaError
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from ..plans.models import PlanVersion
-from ..plans.schemas import PlanDetail
+from ..plans.models import PlanVersion, utcnow
+from ..plans.schemas import PlanConfig, PlanCreateRequest, PlanDetail
+from ..plans.service import PlanService, _freeze_issues
 from ..zpj_contracts import (
     AuthContext,
+    ConfirmedModel,
     ConfirmedModelReader,
     ConflictError,
+    ContractError,
+    ExperimentTarget,
+    Id,
     NotFoundError,
     Page,
+    RetestActionResult,
     ValidationError,
 )
 from .models import Experiment, InputSnapshot, Run, RunMetric
+from .replay import ReplayUnavailable, iter_run_events
 from .schemas import (
     ComparisonQuery,
     ExperimentComparisonResponse,
@@ -37,11 +44,14 @@ from .schemas import (
     ExperimentListQuery,
     ExperimentSummary,
     MyExperimentListQuery,
+    RetestCreateRequest,
     RunCategoryBreakdown,
     RunComparisonSummary,
+    RunEventsQuery,
     RunProgress,
     RunStageDistribution,
     RunTrendSeries,
+    SingleChangeSpec,
     SnapshotCreateRequest,
     SnapshotDetail,
     StageWorkloadItem,
@@ -179,38 +189,16 @@ class _Stage:
 def _stages(
     project_id: str, run: Run, query: ComparisonQuery
 ) -> tuple[list[StageWorkloadItem], str | None]:
-    if run.status != "completed":
-        return [], run.failure_reason or "运行尚未完成"
-    if not run.replay_path or not run.run_dir:
-        return [], "没有可读取的业务回放"
+    stages = defaultdict(_Stage)
     try:
-        directory = Path(run.run_dir)
-        replay = Path(run.replay_path)
-        # Only accept the worker's canonical project/experiment/run layout.
-        if not directory.is_absolute() or directory.resolve() != directory:
-            return [], "运行目录不安全"
-        expected = resolve_run_dir(
-            directory.parent.parent.parent, project_id, run.experiment_id, run.id
-        )
-        if directory != expected or replay != expected / "events.jsonl" or replay.is_symlink():
-            return [], "回放路径不符合安全要求或格式不支持"
-        stages = defaultdict(_Stage)
-        # Refuse links again at open time. Never block on an unexpected FIFO.
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        with os.fdopen(os.open(replay, flags), "rb") as stream:
-            if not S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return [], "回放路径不是普通文件"
-            for line in stream:
-                event = BusinessEvent.model_validate_json(line)
-                if query.time_bucket not in (None, "ALL", event.time_bucket):
-                    continue
-                if query.business_category not in (None, "ALL", event.business_category):
-                    continue
-                stages[event.stage].add(event)
-    except FileNotFoundError:
-        return [], "回放文件不存在"
-    except (OSError, RuntimeError, ValueError, ValidationError):
-        return [], "回放文件不可读或事件格式异常"
+        for event in iter_run_events(project_id, run):
+            if query.time_bucket not in (None, "ALL", event.time_bucket):
+                continue
+            if query.business_category not in (None, "ALL", event.business_category):
+                continue
+            stages[event.stage].add(event)
+    except ReplayUnavailable as exc:
+        return [], str(exc)
     if not stages:
         return [], "当前筛选范围内没有业务事件"
     return [stages[key].item(key) for key in sorted(stages)], None
@@ -221,6 +209,51 @@ def _time_key(bucket: str):
     return (
         (0, int(bucket[1:])) if bucket.startswith("H") and bucket[1:].isdecimal() else (1, bucket)
     )
+
+
+def _frozen_plans(
+    db: Session, project_id: str, model_id: str, ids: list[str]
+) -> dict[str, PlanVersion]:
+    plans = {
+        p.id: p
+        for p in db.scalars(
+            select(PlanVersion)
+            .where(
+                PlanVersion.project_id == project_id,
+                PlanVersion.id.in_(ids),
+            )
+            .execution_options(populate_existing=True)
+        )
+    }
+    if len(plans) != len(ids):
+        raise NotFoundError()
+    if any(p.status != "frozen" for p in plans.values()):
+        raise ConflictError("plan_version_mismatch", "仅已定版方案可提交运行")
+    if any(p.model_version_id != model_id for p in plans.values()):
+        raise ConflictError("plan_version_mismatch", "方案与实验的模型版本不匹配")
+    return plans
+
+
+def _run_requests(
+    exp: Experiment,
+    runs: list[Run],
+    model: ConfirmedModel,
+    plans: dict[str, PlanVersion],
+    snapshot: InputSnapshot,
+) -> list[SimulationRunRequest]:
+    conditions = InputSnapshotData.model_validate(snapshot.conditions)
+    return [
+        SimulationRunRequest(
+            project_id=exp.project_id,
+            experiment_id=exp.id,
+            run_id=run.id,
+            model=model,
+            plan=PlanDetail.model_validate(plans[run.plan_version_id], from_attributes=True),
+            snapshot=conditions,
+            is_baseline=run.is_baseline,
+        )
+        for run in runs
+    ]
 
 
 class ExperimentService:
@@ -263,30 +296,28 @@ class ExperimentService:
         snapshot = _snapshot(db, project_id, payload.snapshot_id)
         if snapshot.model_version_id != model.id:
             raise ConflictError("plan_version_mismatch", "快照与实验的模型版本不匹配")
-        plans = {
-            p.id: p
-            for p in db.scalars(
-                select(PlanVersion)
-                .where(
-                    PlanVersion.project_id == project_id,
-                    PlanVersion.id.in_(payload.plan_version_ids),
-                )
-                .execution_options(populate_existing=True)
-            )
-        }
-        if len(plans) != len(payload.plan_version_ids):
-            raise NotFoundError()
-        if any(p.status != "frozen" for p in plans.values()):
-            raise ConflictError("plan_version_mismatch", "仅已定版方案可提交运行")
-        if any(p.model_version_id != model.id for p in plans.values()):
-            raise ConflictError("plan_version_mismatch", "方案与实验的模型版本不匹配")
+        return self._prepare(db, project_id, payload, model, snapshot)
 
+    def _prepare(
+        self,
+        db: Session,
+        project_id: str,
+        payload: ExperimentCreateRequest,
+        model: ConfirmedModel,
+        snapshot: InputSnapshot,
+        *,
+        parent_id: str | None = None,
+        change: dict | None = None,
+    ) -> tuple[ExperimentDetail, list[SimulationRunRequest]]:
+        plans = _frozen_plans(db, project_id, model.id, payload.plan_version_ids)
         exp = Experiment(
             project_id=project_id,
             model_version_id=model.id,
             snapshot_id=snapshot.id,
             baseline_plan_version_id=payload.baseline_plan_version_id,
             title=payload.title,
+            parent_experiment_id=parent_id,
+            single_change=change,
         )
         db.add(exp)
         db.flush()
@@ -300,19 +331,7 @@ class ExperimentService:
         ]
         db.add_all(runs)
         db.flush()
-        conditions = InputSnapshotData.model_validate(snapshot.conditions)
-        requests = [
-            SimulationRunRequest(
-                project_id=project_id,
-                experiment_id=exp.id,
-                run_id=run.id,
-                model=model,
-                plan=PlanDetail.model_validate(plans[run.plan_version_id], from_attributes=True),
-                snapshot=conditions,
-                is_baseline=run.is_baseline,
-            )
-            for run in runs
-        ]
+        requests = _run_requests(exp, runs, model, plans, snapshot)
         return _detail(exp, snapshot, _runs(db, exp)), requests
 
     def list_project_experiments(
@@ -427,3 +446,227 @@ class ExperimentService:
                 RunStageDistribution(**common, stages=stages, note=note)
             )
         return result
+
+    def list_run_events(
+        self, db: Session, run_id: str, query: RunEventsQuery
+    ) -> Page[BusinessEvent]:
+        user = self.auth.current_user
+        row = db.execute(
+            select(Run, Experiment.project_id)
+            .join(Experiment, Run.experiment_id == Experiment.id)
+            .where(Run.id == run_id)
+            .execution_options(populate_existing=True)
+        ).one_or_none()
+        if row is None:
+            raise NotFoundError()
+        run, project_id = row
+        self.auth.assert_project_owner(project_id, user.user_id)
+        filters = query.model_dump(exclude={"page", "page_size"}, exclude_none=True)
+        try:
+            events = [
+                e
+                for e in iter_run_events(project_id, run)
+                if all(getattr(e, key) == value for key, value in filters.items())
+            ]
+        except ReplayUnavailable:
+            events = []
+        events.sort(key=lambda e: e.seq)
+        start = (query.page - 1) * query.page_size
+        return Page[BusinessEvent](
+            items=events[start : start + query.page_size],
+            total=len(events),
+            page=query.page,
+            page_size=query.page_size,
+        )
+
+    def prepare_retest(
+        self, db: Session, parent_experiment_id: str, payload: RetestCreateRequest
+    ) -> tuple[ExperimentDetail, list[SimulationRunRequest]]:
+        parent = self._owned(db, parent_experiment_id)
+        project = parent.project_id
+        model = self.model_reader.get_confirmed_model(project, parent.model_version_id)
+        base_id = payload.base_plan_version_id
+        if not db.scalar(
+            select(Run.id).where(Run.experiment_id == parent.id, Run.plan_version_id == base_id)
+        ):
+            raise ConflictError("plan_version_mismatch", "原方案不属于父实验")
+        snapshot = _snapshot(db, project, parent.snapshot_id)
+        if snapshot.model_version_id != model.id:
+            raise ConflictError("plan_version_mismatch", "父实验的模型与快照不匹配")
+        candidate_id = payload.candidate_plan_version_id
+        if candidate_id == base_id:
+            raise _violation("候选方案与原方案不能是同一版本")
+        ids = [base_id] if candidate_id is None else [base_id, candidate_id]
+        plans = _frozen_plans(db, project, model.id, ids)
+        base = plans[base_id]
+        change = payload.single_change
+        config = _changed_config(base, model, change, candidate_id is not None)
+        if candidate_id is None:
+            # Reuse the same draft validation, series lock and version allocator as manual saves.
+            service = PlanService(self.auth, self.model_reader)
+            draft = service.create_plan(
+                db,
+                project,
+                PlanCreateRequest(
+                    previous_version_id=base.id,
+                    title=payload.plan_title,
+                    config=config,
+                    change_note=payload.change_note,
+                ),
+            )
+            candidate_id = service.freeze_plan(db, draft.id).id
+        else:
+            # The entire candidate must equal the base with exactly the specified leaf replaced.
+            actual = PlanConfig.model_validate(plans[candidate_id].config).model_dump(mode="json")
+            if change.path.startswith("role_capacities."):
+                role = change.path.split(".")[1]
+                actual["role_capacities"].setdefault(role, model.capacities.get(role, 0))
+            if json.dumps(actual, sort_keys=True) != json.dumps(
+                config.model_dump(mode="json"), sort_keys=True
+            ):
+                raise _violation("候选方案必须且只能包含声明的这一处改动")
+
+        baseline = parent.baseline_plan_version_id if payload.keep_baseline else None
+        if baseline == candidate_id:
+            baseline = None
+        selection = ExperimentCreateRequest(
+            model_version_id=model.id,
+            snapshot_id=snapshot.id,
+            plan_version_ids=[candidate_id] + ([baseline] if baseline else []),
+            baseline_plan_version_id=baseline,
+            title=payload.title,
+        )
+        return self._prepare(
+            db,
+            project,
+            selection,
+            model,
+            snapshot,
+            parent_id=parent.id,
+            change=change.model_dump(mode="json"),
+        )
+
+    def build_run_requests(self, db: Session, experiment_id: str) -> list[SimulationRunRequest]:
+        exp = self._owned(db, experiment_id)
+        model = self.model_reader.get_confirmed_model(exp.project_id, exp.model_version_id)
+        snapshot = _snapshot(db, exp.project_id, exp.snapshot_id)
+        runs = list(
+            db.scalars(
+                select(Run)
+                .where(Run.experiment_id == exp.id)
+                .order_by(Run.is_baseline.desc(), Run.id)
+                .execution_options(populate_existing=True)
+            )
+        )
+        if exp.status != "queued" or not runs or any(run.status != "queued" for run in runs):
+            raise ConflictError("plan_version_mismatch", "仅可派发尚未启动的排队实验")
+        if snapshot.model_version_id != model.id:
+            raise ConflictError("plan_version_mismatch", "快照与实验的模型版本不匹配")
+        plans = _frozen_plans(db, exp.project_id, model.id, [r.plan_version_id for r in runs])
+        return _run_requests(exp, runs, model, plans, snapshot)
+
+    def apply_retest_action(
+        self,
+        db: object,
+        *,
+        project_id: Id,
+        user_id: Id,
+        experiment_id: Id,
+        final_value: JsonValue,
+        action_id: Id,
+    ) -> RetestActionResult:
+        """The caller locks the card, replays any receipt, and dispatches only after commit."""
+        if self.auth.current_user.user_id != user_id:
+            raise NotFoundError()
+        self.auth.assert_project_owner(project_id, user_id)
+        session = cast(Session, db)
+        if (
+            session.scalar(select(Experiment.project_id).where(Experiment.id == experiment_id))
+            != project_id
+        ):
+            raise NotFoundError()
+        try:
+            payload = RetestCreateRequest.model_validate(final_value)
+        except SchemaError as exc:
+            raise ValidationError(message="复验建议的最终值不符合单变量复验格式") from exc
+        detail, _ = self.prepare_retest(session, experiment_id, payload)
+        return RetestActionResult(
+            action_id=action_id,
+            status="applied",
+            target=ExperimentTarget(type="experiment", id=detail.id),
+        )
+
+
+def _violation(message: str) -> ValidationError:
+    return ValidationError("retest_single_change_violation", message)
+
+
+def _changed_config(
+    base: PlanVersion, model: ConfirmedModel, change: SingleChangeSpec, candidate: bool
+) -> PlanConfig:
+    data = PlanConfig.model_validate(base.config).model_dump(mode="json")
+    group, *parts = change.path.split(".")
+    key = parts[-1]
+    if group == "role_capacities":
+        target = data[group]
+        current = target.get(key, model.capacities.get(key, 0))
+    else:
+        entries = data[group]
+        if len(parts[0]) > len(str(len(entries))) or int(parts[0]) >= len(entries):
+            raise _violation("改动路径的数组下标超出范围")
+        target = entries[int(parts[0])]
+        current = target[key]
+    if current != change.old_value or isinstance(current, bool) != isinstance(
+        change.old_value, bool
+    ):
+        if candidate:
+            raise _violation("声明的原值与原方案不符")
+        raise ConflictError("plan_version_mismatch", "原值与原方案不符，请核对后重新提交")
+    target[key] = change.new_value
+    try:
+        config = PlanConfig.model_validate(data, strict=True)
+    except SchemaError as exc:
+        if candidate:
+            raise _violation("声明的新值与受控字段类型不符") from exc
+        raise ValidationError(
+            "plan_validation_failed",
+            "复验方案配置校验未通过",
+            {"issues": [e["msg"] for e in exc.errors()]},
+        ) from exc
+    if config.model_dump(mode="json") != data:
+        raise _violation("改动值在规范化后发生变化，请核对改动")
+    if not candidate:
+        issues = _freeze_issues(config, model)
+        if issues:
+            raise ValidationError(
+                "plan_validation_failed", "方案校验未通过，无法定版", {"issues": issues}
+            )
+    return config
+
+
+class _DispatchError(ContractError):
+    status_code = 503
+
+
+def dispatch_experiment(
+    db: Session, worker: SimulationWorker, experiment_id: str, requests: list[SimulationRunRequest]
+) -> None:
+    """Dispatch only after the caller has committed the experiment and its runs."""
+    try:
+        worker.submit_experiment_async(experiment_id, requests)
+    except RuntimeError as exc:
+        # A closed executor cannot accept jobs. Do not leave an orphan queued forever.
+        now = utcnow()
+        reason = "后台执行器无法接收任务"
+        db.execute(
+            update(Run)
+            .where(Run.experiment_id == experiment_id, Run.status == "queued")
+            .values(status="failed", failure_reason=reason, finished_at=now)
+        )
+        db.execute(
+            update(Experiment)
+            .where(Experiment.id == experiment_id, Experiment.status == "queued")
+            .values(status="failed", finished_at=now)
+        )
+        db.commit()
+        raise _DispatchError("dispatch_failed", reason, {"experiment_id": experiment_id}) from exc

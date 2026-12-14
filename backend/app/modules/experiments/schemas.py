@@ -1,13 +1,15 @@
-from typing import Self
+from typing import Literal, Self
 
 from app.integrations.agentsociety.schemas import (
     EngineRunStatus,
+    EventType,
     ExperimentAggregateStatus,
     InputSnapshotData,
     MetricRecord,
 )
 from pydantic import AwareDatetime, Field, JsonValue, model_validator
 
+from ..plans.schemas import NonBlank
 from ..zpj_contracts import Id, PageParams, Schema
 
 
@@ -144,3 +146,48 @@ class ExperimentComparisonResponse(Schema):
     trends: list[RunTrendSeries]
     category_breakdown: list[RunCategoryBreakdown]
     stage_distribution: list[RunStageDistribution]
+
+
+class RunEventsQuery(PageParams):
+    task_id: Id | None = None
+    stage: str | None = None
+    event_type: EventType | None = None
+    business_category: str | None = None
+    time_bucket: str | None = None
+    actor_role_id: str | None = None
+    outcome: Literal["resolved", "rework", "escalated", "failed", "pending"] | None = None
+
+
+class SingleChangeSpec(Schema):
+    path: NonBlank = Field(
+        pattern=(
+            r"^(role_capacities\.[^.\s]+|"
+            r"task_allocations\.(0|[1-9][0-9]*)\.(handler_type|role_id|ai_share|ai_model_version|ai_unit_cost)|"
+            r"review_rules\.(0|[1-9][0-9]*)\.(trigger|reviewer_role_id|required))$"
+        )
+    )
+    old_value: JsonValue
+    new_value: JsonValue
+    reason: str = ""
+
+    @model_validator(mode="after")
+    def require_change(self) -> Self:
+        if self.old_value == self.new_value:
+            raise ValueError("复验前后值必须不同")
+        return self
+
+
+class RetestCreateRequest(Schema):
+    base_plan_version_id: Id
+    single_change: SingleChangeSpec
+    candidate_plan_version_id: Id | None = None
+    keep_baseline: bool = True
+    title: str = ""
+    plan_title: NonBlank | None = None
+    change_note: str = ""
+
+    @model_validator(mode="after")
+    def title_for_derived_only(self) -> Self:
+        if self.candidate_plan_version_id is not None and self.plan_title is not None:
+            raise ValueError("仅自动派生方案可以指定新标题")
+        return self
