@@ -75,6 +75,18 @@ class ConflictError(ContractError):
         super().__init__(code, message, detail)
 
 
+class ValidationError(ContractError):
+    status_code = 422
+
+    def __init__(
+        self,
+        code: str = "validation_error",
+        message: str = "请求参数校验未通过",
+        detail: dict[str, JsonValue] | None = None,
+    ):
+        super().__init__(code, message, detail)
+
+
 # A. Request-scoped dependencies supplied by accounts, projects and modeling.
 class CurrentUser(Schema):
     user_id: Id
