@@ -1,0 +1,142 @@
+from app.core.dependencies import reserve_write, revise
+from app.integrations.llm.client import ModelUnavailable, complete
+from app.modules.projects.models import Document
+from app.modules.zpj_contracts import (
+    ConfirmedModel,
+    ConflictError,
+    NotFoundError,
+    ValidationError,
+)
+from pydantic import ValidationError as Invalid
+from sqlalchemy import delete, select
+
+from .models import EvidenceRef, ModelVersion
+from .schemas import ModelContent, ModelView
+
+
+def issues(body):
+    errors = list(body.unresolved)
+    roles = {r.id for r in body.roles}
+    if not roles or len(roles) != len(body.roles):
+        errors.append("请填写岗位并使用不同的岗位编号")
+    if set(body.capacities) != roles:
+        errors.append("容量和岗位编号要一一对应")
+    steps = set(body.workflow.steps)
+    if not steps or len(steps) != len(body.workflow.steps):
+        errors.append("流程环节不能为空或重名")
+    if any(e.source not in steps or e.target not in steps for e in body.workflow.edges):
+        errors.append("流程连线的两端必须是现有环节")
+    if not body.rules or len({r.id for r in body.rules}) != len(body.rules):
+        errors.append("请填写任务规则并使用不同的规则编号")
+    sources = {ref.rule_id for ref in body.evidence}
+    policies = {}
+    for rule in body.rules:
+        if rule.role_id not in roles or not body.capacities.get(rule.role_id):
+            errors.append(f"{rule.id} 对应岗位不存在或容量为零")
+        if not rule.manual_basis.strip() and rule.id not in sources:
+            errors.append(f"{rule.id} 缺少原文或人工确认依据")
+        if (rule.human_only and rule.ai_allowed) or policies.setdefault(
+            rule.task_type, rule.ai_allowed
+        ) != rule.ai_allowed:
+            errors.append(f"{rule.task_type} 的人工与 AI 权限冲突")
+    return errors
+
+
+def view(row):
+    result = ModelView.model_validate(row, from_attributes=True)
+    result.issues = issues(result.content)
+    return result
+
+
+def check_sources(db, project_id, body, allowed=None):
+    rules = {r.id for r in body.rules}
+    for e in body.evidence:
+        doc = db.get(Document, e.document_id)
+        if (
+            not doc
+            or doc.project_id != project_id
+            or (allowed is not None and doc.id not in allowed)
+        ):
+            raise NotFoundError()
+        if e.rule_id not in rules or not any(
+            p["locator"] == e.locator and e.quote in p["text"] for p in doc.fragments
+        ):
+            raise ValidationError(
+                message="引用与规则、原文位置或内容不一致",
+                detail={"rule_id": e.rule_id},
+            )
+
+
+def extract(settings, draft, fragments):
+    prompt = """依据课题和资料提取现行流程，输出符合 schema 的 JSON 对象。summary 简要概括流程。
+每个岗位用唯一 id，description 写职责，capacities 以岗位 id 为键、并行人数为值。
+区分现行任务和 AI 能否参与，禁止 AI 时 human_only=true 且 ai_allowed=false。
+workflow.steps 是环节名称数组，连线端点必须用相同名称。每个任务规则用唯一 id，
+evidence 按 rule_id 逐条关联，原文连续逐字引用，保留 document_id 和 locator。
+不得填写 manual_basis。只将阻碍确认模型的关键缺口列入 unresolved，假设列入 assumptions。"""
+    context = {
+        "schema": ModelContent.model_json_schema(),
+        "topic": draft,
+        "sources": fragments,
+    }
+    try:
+        raw = "".join(complete(settings, prompt, context))
+        body = ModelContent.model_validate_json(raw)
+    except (Invalid, TypeError) as exc:
+        raise ModelUnavailable() from exc
+    for r in body.rules:
+        r.manual_basis = ""
+    return body
+
+
+class Reader:
+    def __init__(self, auth):
+        self.auth = auth
+        self.db = auth.db
+
+    def load(self, key, project_id=None, lock=False):
+        stmt = select(ModelVersion).filter_by(id=key)
+        if lock:
+            reserve_write(self.db)
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        row = self.db.scalar(stmt)
+        if not row or (project_id and row.project_id != project_id):
+            raise NotFoundError()
+        self.auth.project(row.project_id)
+        return row
+
+    def get_confirmed_model(self, project_id, model_version_id):
+        row = self.load(model_version_id, project_id)
+        if row.status != "confirmed":
+            raise ConflictError("model_unconfirmed", "请先确认业务模型")
+        return ConfirmedModel(
+            id=row.id,
+            project_id=row.project_id,
+            version=row.version,
+            status=row.status,
+            **{k: row.content[k] for k in ("roles", "workflow", "rules", "capacities")},
+        )
+
+    def save(self, row, body):
+        check_sources(self.db, row.project_id, body)
+        self.db.execute(delete(EvidenceRef).filter_by(model_id=row.id))
+        self.db.add_all(
+            [EvidenceRef(model_id=row.id, **e.model_dump()) for e in body.evidence]
+        )
+
+    def update(self, key, expected, body=None):
+        row = self.load(key, lock=True)
+        if row.status != "draft":
+            raise ConflictError("model_frozen", "已确认的模型只读，请另存新版")
+        if body is None:
+            body = ModelContent.model_validate(row.content)
+            if problems := issues(body):
+                raise ValidationError(
+                    message="请先解决模型问题", detail={"issues": problems}
+                )
+            changes = {"status": "confirmed"}
+        else:
+            changes = {"content": body.model_dump()}
+        revise(self.db, row, expected, **changes)
+        self.save(row, body)
+        return row
