@@ -19,6 +19,7 @@ import { api, all, post, patch, steps, date, type Project, type Report, type Use
 import { useApp } from './store';
 import Header from './Header.vue';
 import Modal from './Modal.vue';
+import ReportView from './ReportView.vue';
 import { createExample } from './example';
 const app = useApp(),
   route = useRoute(),
@@ -102,7 +103,9 @@ async function logout() {
       <div class="row wrap">
         <button class="btn" :disabled="busy" @click="create(true)">
           <Layers />{{ busy ? '正在准备…' : '创建客服示例' }}</button
-        ><button class="primary" :disabled="busy" @click="show('新建项目')"><Plus />新建项目</button>
+        ><button class="primary" :disabled="busy" @click="show('新建项目')">
+          <Plus />新建项目
+        </button>
       </div>
     </div>
     <template v-else>
@@ -146,14 +149,16 @@ async function logout() {
         </div>
         <h3>{{ p.name }}</h3>
         <p>{{ p.draft.question || '尚未填写业务问题' }}</p>
-        <div class="bars"><i v-for="i in 5" :key="i" :class="{ on: i <= p.step }"></i></div>
+        <div class="bars">
+          <i v-for="i in 5" :key="i" :class="{ on: i <= p.step }"></i>
+        </div>
         <div class="row muted"><Clock3 />{{ date(p.saved_at) }}<ArrowRight class="ml" /></div
       ></RouterLink>
     </div>
     <div v-else class="panel empty">
       <FolderOpen />
       <h3>{{ filter ? '没有匹配的项目' : '还没有项目' }}</h3>
-      <button v-if="!filter" class="btn" @click="show('新建项目')"><Plus />新建项目</button>
+      <p v-if="!filter" class="muted">点击右上角的「新建项目」开始。</p>
     </div>
   </main>
   <Modal v-if="modal" :title="modal" @close="modal = ''">
@@ -167,7 +172,7 @@ async function logout() {
           autofocus /></label
       ><button class="primary" :disabled="busy || !name">创建并进入 <ArrowRight /></button>
     </form>
-    <article v-else-if="modal === '查看报告'" class="pre">{{ report?.body }}</article>
+    <ReportView v-else-if="modal === '查看报告' && report" :body="report.body" />
     <form v-else @submit.prevent="saveProfile">
       <template v-if="modal === '修改密码'"
         ><label

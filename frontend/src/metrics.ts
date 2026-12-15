@@ -1,6 +1,17 @@
-import type { Metric } from './api';
+import type { Metric, Run } from './api';
+
+export function executionSource(run?: Run) {
+  if (!run || run.status !== 'completed') return '';
+  if (run.execution?.engine === 'mock' || run.engine_run_id === 'mock-' + run.id) return '演示数据';
+  if (run.execution?.engine === 'agentsociety2') return 'AgentSociety ' + run.execution.version;
+  return '未记录执行来源';
+}
+export function executionLabel(runs?: Run[]) {
+  const labels = [...new Set(runs?.map(executionSource).filter(Boolean))];
+  return labels.length > 1 ? '多种执行来源' : labels[0] || '';
+}
 export const titles: Record<string, string> = {
-  response_time_minutes: '平均响应时长',
+  response_time_minutes: '平均办结时长',
   resolution_rate: '问题解决率',
   human_operations: '人工操作量',
   relative_human_load: '人工工作负荷',
@@ -34,7 +45,8 @@ export function fmt(m?: Metric) {
         unit(m.unit);
 }
 const unit = (key: string) =>
-  (({ minutes: ' 分钟', ratio: '%', ops: ' 次', CNY: ' 元' }) as Record<string, string>)[key] || key;
+  (({ minutes: ' 分钟', ratio: '%', ops: ' 次', CNY: ' 元' }) as Record<string, string>)[key] ||
+  key;
 export function change(current?: Metric, base?: Metric) {
   if (current?.value == null || base?.value == null) return '暂无基线';
   const n = current.value - base.value;

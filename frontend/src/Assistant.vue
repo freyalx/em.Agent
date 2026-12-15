@@ -23,6 +23,7 @@ import {
 } from '@lucide/vue';
 import { api, all, post, patch, type ChatMessage, type Card } from './api';
 import { useApp, useWorkspace } from './store';
+import { stageName } from './metrics';
 import Modal from './Modal.vue';
 import DocPreview from './DocPreview.vue';
 const props = defineProps<{ step: number }>();
@@ -30,19 +31,24 @@ const emit = defineEmits<{ close: []; move: [n: number] }>();
 const app = useApp(),
   ws = useWorkspace(),
   flush = inject<() => Promise<void>>('flush')!;
-const quick = [
-  ['帮我完善业务目标', '补充评估指标建议', '提供常见资料清单', '看看类似企业的做法'],
+const prepareChat = inject<() => Promise<boolean>>('prepareChat')!;
+const entry = ref<HTMLTextAreaElement>();
+function focus() {
+  entry.value?.focus();
+}
+const baseQuick = [
+  ['帮我完善业务目标', '补充评估指标建议', '提供常见资料清单', '检查业务范围'],
   ['检查流程合理性', '优化业务规则', '补充缺失的信息', '完善流程说明'],
   ['检查任务分配', '优化人工审核规则', '建议人员配置', '评估风险与收益'],
   ['查看指标含义', '对比业务场景结果', '分析差异原因', '建议新的模拟条件'],
   ['详细解释任务证据', '对比两种改进方向', '生成单因素复验建议', '总结复盘发现'],
 ];
 const introductions = [
-  '我会协助你梳理业务、完善信息、生成方案与分析结论。',
-  '核对岗位分工、业务规则和流程。你可以告诉我需要修正的地方。',
-  '选择一个方案，告诉我希望改善的指标，确认建议后即可更新草稿。',
-  '选择对比结果，我可以结合指标和任务记录，帮助你理解差异。',
-  '选择需要分析的方案，结合关键任务记录，核对原因并设计下一轮复验。',
+  '你希望 AI 帮团队解决什么问题？',
+  '可以问我某条规则来自哪份资料。',
+  '告诉我想怎么分工，我会给出可以核对的修改建议。',
+  '选好对比结果后，可以问我各项指标有什么变化。',
+  '我可以帮你找出值得复验的问题。',
 ];
 const icons = [
   [Target, ChartColumnIncreasing, FileText, Layers],
@@ -65,9 +71,20 @@ const edit = ref<Card>(),
   error = ref(''),
   formError = ref(''),
   preview = ref<{ id: string; loc: string }>();
+watch(
+  [list, pending],
+  () => {
+    if (alive) {
+      ws.conversation = list.value;
+      ws.answering = pending.value;
+    }
+  },
+  { deep: true },
+);
 const draft = computed(() => ws.liveDraft || ws.project!.draft);
 const names: Record<string, string> = {
   edit_topic: '完善课题',
+  prepare_inputs: '运行条件',
   edit_model: '修订业务模型',
   update_plan_title: '修改方案标题',
   update_plan_change_note: '修改方案说明',
@@ -75,7 +92,63 @@ const names: Record<string, string> = {
   patch_plan_config: '调整方案配置',
   retest: '单因素复验',
 };
-const summary = computed(() => {
+const targetRun = computed(() => ws.trial?.runs.find((r) => r.id === ws.runId));
+const followup = computed(() => {
+  const d = draft.value;
+  if (props.step === 1) {
+    if (!d.question.trim()) return '你们现在怎样开展工作？希望引入 AI 后有什么变化？';
+    if (!d.scenario.trim()) return '这项工作由哪个团队负责，通常从哪一步开始？';
+    if (!d.goals.length) return '这次最希望改善什么结果？';
+    if (!d.evaluation.length) return '你会用什么数据判断改善是否有效？';
+    if (!d.constraints.length) return '哪些任务必须保留人工处理或复核？';
+  }
+  if (props.step === 2) {
+    if (!ws.model) return '准备按哪份资料提取岗位和流程？';
+    if (ws.model.issues.length) return '请先核实这一项。' + ws.model.issues[0];
+  }
+  if (props.step === 3) {
+    if (!ws.plan) return '准备从现行分工开始，还是复制已有方案？';
+    const task = ws.plan.config.task_allocations.find((t) => t.ai_share > 0 && !t.role_id);
+    if (task) return '「' + task.task_type + '」出现异常时，由谁接手？';
+  }
+  if (props.step === 4 && ws.comparingNew) return '可以直接描述业务量和处理时间，或附上已有资料。';
+  if (props.step >= 4 && !ws.trial) return '要先对比哪一组已定版方案？';
+  if (props.step >= 4 && targetRun.value?.status === 'failed')
+    return '当前方案运行失败。可以先排查原因，已有结果会保留。';
+  return '';
+});
+const quick = computed(() => {
+  const options = [...baseQuick[props.step - 1]];
+  if (props.step === 1 && draft.value.question.trim()) {
+    options[0] = '根据当前问题整理课题';
+    options[1] = draft.value.evaluation.length ? '哪些指标能直接算？' : '应该用什么衡量效果？';
+    options[2] = '还缺什么业务数据？';
+  }
+  if (props.step === 2 && ws.model) {
+    options[0] = ws.model.issues.length ? '先解决哪项缺口？' : '追溯关键规则原文';
+    if (ws.model.content.rules.some((r) => r.human_only || !r.ai_allowed))
+      options[1] = '哪些任务必须人工处理？';
+  }
+  if (props.step === 3 && ws.plan) {
+    options[0] = '检查当前方案的人工限制';
+    options[1] = '复核安排有没有遗漏？';
+  }
+  if (props.step === 4) {
+    if (ws.comparingNew)
+      return [
+        '还缺什么输入？',
+        '哪些方案适合做基线？',
+        '怎样估算人工时长？',
+        '需要哪些业务量数据？',
+      ];
+    options[0] = ws.comparisonCategory ? '比较这类任务的办结时间' : '哪些指标改善了？';
+    options[1] = ws.comparisonCategory ? '这类任务的操作量如何？' : '整班预算和运营成本差多少？';
+    options[2] = '等待主要在哪个环节？';
+  }
+  if (props.step === 5 && ws.evidenceFilter.task_id) options[0] = '解释这张单的处理经过';
+  return options;
+});
+const contextRows = computed(() => {
   const d = draft.value;
   if (props.step === 1)
     return [
@@ -93,27 +166,37 @@ const summary = computed(() => {
           : '等待创建',
       ],
       ['岗位', ws.model?.content.roles.map((x) => x.name).join('、')],
-      ['待确认项', ws.model?.issues.join('、') || '暂无'],
+      ['待确认项', ws.model?.issues.join('、')],
     ];
   if (props.step === 3)
     return [
       ['当前方案', ws.plan?.title],
       ['方案说明', ws.plan?.change_note],
-      ['配置状态', ws.plan?.status === 'frozen' ? '已定版' : '草稿'],
+      ['配置状态', ws.plan && (ws.plan.status === 'frozen' ? '已定版' : '草稿')],
     ];
+  if (props.step === 4 && ws.comparingNew) return [['当前操作', '准备新对比']];
   return [
     ['对比任务', ws.trial?.title],
+    ['统计范围', props.step === 4 ? ws.comparisonCategory || '全部任务' : undefined],
+    [
+      '任务记录',
+      props.step === 5 && ws.evidenceFilter.page
+        ? '第 ' + ws.evidenceFilter.page + ' 页'
+        : undefined,
+    ],
     ['对比方案', ws.trial?.runs.map((r) => r.plan_title).join('、')],
     ['基线', ws.trial?.runs.find((r) => r.is_baseline)?.plan_title],
     ['所选记录', ws.trial?.runs.find((r) => r.id === ws.runId)?.plan_title],
   ];
 });
+const summary = computed(() => contextRows.value.filter(([, value]) => !!value));
 const hints = computed(() =>
   props.step === 1
     ? [
-        ['业务范围和服务对象是否明确？', !!draft.value.question],
-        ['是否有可用的现状数据或基线信息？', ws.docs.some((d) => d.status === 'ready')],
-        ['是否存在必须遵循的合规或内部规范？', !!draft.value.constraints.length],
+        ['填写业务问题', !!draft.value.question],
+        ['明确业务场景', !!draft.value.scenario],
+        ['确定业务目标', !!draft.value.goals.length],
+        ['确定评估重点', !!draft.value.evaluation.length],
       ]
     : [],
 );
@@ -135,6 +218,10 @@ function connect(id: string) {
   });
   s.addEventListener('delta', (e) => {
     item.text += JSON.parse(e.data).text;
+    bottom();
+  });
+  s.addEventListener('workflow', (e) => {
+    item.context = { ...item.context, workflow: JSON.parse(e.data) };
     bottom();
   });
   s.addEventListener('citations', (e) => (item.citations = JSON.parse(e.data)));
@@ -181,36 +268,77 @@ watch(
     selected.value = selected.value.filter((id) => ws.docs.some((d) => d.id === id));
   },
 );
-async function send(text = input.value) {
-  if (!chat.value || pending.value || !text.trim()) return;
+async function organize(ids: string[]) {
+  if (pending.value || !chat.value) {
+    app.tell('助手正在准备或回答，请稍后再试', true);
+    return;
+  }
+  return send(
+    '请根据当前问题和所选资料整理课题，提出业务场景、目标、评估重点和约束，生成一张可编辑的建议卡。',
+    ids,
+  );
+}
+defineExpose({ organize, send, focus });
+async function send(text = input.value, documents = selected.value) {
+  if (!chat.value || pending.value || !text.trim()) {
+    if (!chat.value || pending.value) app.tell('请等待助手就绪');
+    return false;
+  }
   error.value = '';
   pending.value = true;
   attach.value = false;
   try {
     await flush();
     const step = props.step;
+    if (ws.guided && !(await prepareChat())) {
+      pending.value = false;
+      return;
+    }
+    if (props.step !== step || !alive) {
+      pending.value = false;
+      return;
+    }
     const context =
       step === 2
         ? { model_id: ws.model?.id }
         : step === 3
           ? { plan_id: ws.plan?.id }
-          : step >= 4
-            ? { experiment_id: ws.trial?.id, run_id: ws.runId || undefined }
-            : {};
+          : step === 4 && ws.comparingNew
+            ? ws.guided
+              ? { model_id: ws.modelId || undefined, comparison_plan_ids: ws.selectedPlans }
+              : {}
+            : step >= 4
+              ? {
+                  experiment_id: ws.trial?.id,
+                  ...(step >= 4 && ws.comparisonCategory
+                    ? { comparison: { business_category: ws.comparisonCategory } }
+                    : {}),
+                  run_id: ws.runId || undefined,
+                  ...(step === 5 ? { events: { ...ws.evidenceFilter, page_size: 8 } } : {}),
+                }
+              : {};
     const body = {
       text: text.trim(),
       client_id: crypto.randomUUID(),
       step,
       ...context,
-      document_ids: selected.value,
+      document_ids: documents,
     };
     const res = await post<{ reply_id: string }>(chat.value, body);
     input.value = '';
     selected.value = [];
     list.value.push(
-      { id: body.client_id, role: 'user', text: body.text, status: 'done', citations: [], actions: [] },
+      {
+        id: body.client_id,
+        role: 'user',
+        text: body.text,
+        status: 'done',
+        citations: [],
+        actions: [],
+      },
       {
         id: res.reply_id,
+        context: { step, ...context },
         role: 'assistant',
         text: '',
         status: 'generating',
@@ -222,6 +350,7 @@ async function send(text = input.value) {
       connect(res.reply_id);
       bottom();
     }
+    return true;
   } catch (e) {
     pending.value = false;
     error.value = (e as Error).message;
@@ -234,8 +363,98 @@ async function upload() {
   if (doc.status === 'ready') selected.value.push(doc.id);
   else app.tell(doc.error || '无法提取文字', true);
 }
-function pretty(v: unknown) {
-  return typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+function sources(m: ChatMessage) {
+  return Array.from(
+    new Map(
+      m.citations.map((ref) => [
+        ref.document_id ? JSON.stringify([ref.document_id, ref.locator]) : JSON.stringify(ref),
+        ref,
+      ]),
+    ).values(),
+  );
+}
+const form = ref<Record<string, any>>({});
+function describe(v: unknown) {
+  if (!v || typeof v !== 'object') return display(v);
+  const o = v as Record<string, any>;
+  const role = (id: string) =>
+    ws.models.flatMap((m) => m.content.roles).find((r) => r.id === id)?.name || '岗位';
+  if (o.tasks)
+    return [
+      o.duration_minutes + ' 分钟内',
+      ...o.tasks.map(
+        (a: any) =>
+          a.task_type +
+          ' · ' +
+          a.count +
+          ' 件，人工 ' +
+          a.human_minutes +
+          ' 分钟' +
+          (a.ai_minutes == null
+            ? ''
+            : '，AI ' + a.ai_minutes + ' 分钟，转人工 ' + a.handoff_percent + '%') +
+          (a.review_minutes ? '，复核 ' + a.review_minutes + ' 分钟' : ''),
+      ),
+      o.hourly_rate == null ? '未提供时薪' : '人工 ' + o.hourly_rate + ' 元/小时',
+      o.ai_price == null ? '未提供 AI 单价' : 'AI ' + o.ai_price + ' 元/次',
+      o.basis,
+    ].join('\n');
+  if (o.single_change) {
+    const s = o.single_change;
+    const [path, id] = s.path.split('.');
+    const showValue = (value: unknown) =>
+      s.path.endsWith('.ai_share') ? Number((Number(value) * 100).toFixed(2)) + '%' : String(value);
+    return (
+      (o.plan_title || o.title || '复验') +
+      '\n' +
+      (path === 'role_capacities'
+        ? role(id) + '人数'
+        : '调整' + (fields[s.path.split('.').at(-1)] || '分工')) +
+      ' · ' +
+      showValue(s.old_value) +
+      ' → ' +
+      showValue(s.new_value) +
+      '\n' +
+      s.reason
+    );
+  }
+  if (o.workflow)
+    return [
+      o.summary,
+      ...o.roles.map((r: any) => r.name + ' × ' + o.capacities[r.id]),
+      ...o.rules.map((r: any) => r.task_type + ' · ' + r.description),
+      ...(o.assumptions || []).map((x: string) => '假设 · ' + x),
+      ...(o.unresolved || []).map((x: string) => '待确认 · ' + x),
+    ].join('\n');
+  if (o.task_allocations || o.role_capacities || o.review_rules)
+    return [
+      ...Object.entries(o.role_capacities || {}).map(([r, n]) => role(r) + ' × ' + n),
+      ...(o.task_allocations || []).map(
+        (r: any) =>
+          r.task_type +
+          ' · ' +
+          (r.ai_share ? 'AI ' + Math.round(100 * r.ai_share) + '%' : '人工') +
+          ' · ' +
+          role(r.role_id),
+      ),
+      ...(o.review_rules || []).map(
+        (r: any) =>
+          role(r.reviewer_role_id) +
+          '复核 · ' +
+          (r.trigger === 'ai_handled'
+            ? 'AI 经手的任务'
+            : r.trigger === 'all'
+              ? '全部任务'
+              : r.trigger.replace(/^ai_task:/, 'AI 经手的')),
+      ),
+    ].join('\n');
+  return display(v);
+}
+function entries(e: Event) {
+  return (e.target as HTMLTextAreaElement).value
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 const fields: Record<string, string> = {
   question: '问题',
@@ -269,7 +488,7 @@ const fields: Record<string, string> = {
   evidence: '依据',
 };
 function display(v: unknown): string {
-  if (Array.isArray(v)) return v.map(display).join('、');
+  if (Array.isArray(v)) return v.map(display).join('\n');
   if (v && typeof v === 'object')
     return Object.entries(v)
       .map(([k, value]) => (fields[k] || k) + ' · ' + display(value))
@@ -280,7 +499,9 @@ function display(v: unknown): string {
 function editing(c: Card) {
   formError.value = '';
   edit.value = c;
-  value.value = pretty(c.edited ?? c.proposed);
+  const raw = c.edited ?? c.proposed;
+  if (typeof raw === 'string') value.value = raw;
+  else form.value = JSON.parse(JSON.stringify(raw));
 }
 async function saveEdit() {
   const c = edit.value;
@@ -288,11 +509,11 @@ async function saveEdit() {
   saving.value = true;
   formError.value = '';
   try {
-    const edited_value = typeof c.proposed === 'string' ? value.value : JSON.parse(value.value);
+    const edited_value = typeof c.proposed === 'string' ? value.value : form.value;
     Object.assign(c, await patch<Card>('assistant-actions/' + c.id, { edited_value }));
     edit.value = undefined;
   } catch (e) {
-    formError.value = e instanceof SyntaxError ? '请保留正确的 JSON 格式' : (e as Error).message;
+    formError.value = (e as Error).message;
   } finally {
     saving.value = false;
   }
@@ -312,6 +533,7 @@ async function apply(c: Card, skip = false) {
       c.kind === 'retest' ? { confirm_start: true } : { expected_revision: c.base_revision },
     );
     c.status = 'applied';
+    c.receipt = result;
     await ws.refresh(result.target);
     const next = ['', 'project', 'model', 'plan', 'experiment'].indexOf(result.target.type);
     if (next > 0 && next !== props.step) emit('move', next);
@@ -322,56 +544,55 @@ async function apply(c: Card, skip = false) {
 }
 </script>
 <template>
-  <aside class="assistant">
+  <aside class="assistant" :class="{ guided: ws.guided }">
     <div class="assistant-head row">
       <Sparkles /><strong>AI 助手</strong
-      ><span class="chip">{{ app.provider === 'offline' ? '离线助手' : '工作空间助手' }}</span
+      ><span class="chip">{{
+        app.provider === 'offline'
+          ? '离线助手'
+          : app.provider === 'codex_cli'
+            ? 'Codex CLI'
+            : '在线'
+      }}</span
       ><button class="icon ml" aria-label="收起 AI 助手" @click="emit('close')">
         <ChevronsRight />
       </button>
     </div>
     <div class="conversation" ref="area">
-      <div class="greet">
+      <div v-if="!list.length" class="greet">
         <span class="robot"><Bot /></span>
         <div class="bubble">
-          你好！{{
-            app.provider === 'offline'
-              ? '当前为离线模式，可查看资料和表单检查。'
-              : '我是你的 AI 工作助手。'
-          }}{{ introductions[step - 1] }}
+          {{ followup || introductions[step - 1] }}
         </div>
       </div>
-      <section v-if="!list.length" class="bubble guidance">
-        <p v-if="step === 1">
-          当前项目为 <b>{{ ws.project?.name }}</b>，以下是根据已填内容整理的课题草稿。
-        </p>
-        <div class="context-box">
+      <section
+        v-if="!ws.guided && !list.length && (summary.length || hints.length)"
+        class="bubble guidance"
+      >
+        <div v-if="summary.length" class="context-box">
           <h4 class="row">
             <FileText />{{
-              ['我的理解（草稿）', '业务模型检查', '当前方案', '对比概况', '本轮复盘'][step - 1]
+              ['已填写', '业务模型检查', '当前方案', '对比概况', '本轮复盘'][step - 1]
             }}
           </h4>
           <ul>
             <li v-for="row in summary" :key="row[0]">
-              <b>{{ row[0] }}</b> · {{ row[1] || '待补充' }}
+              <b>{{ row[0] }}</b> · {{ row[1] }}
             </li>
           </ul>
         </div>
         <div v-if="hints.length" class="hint-box">
-          <h4 class="row"><CircleHelp />请核对以下关键信息</h4>
+          <h4 class="row"><CircleHelp />准备进度</h4>
           <div v-for="row in hints" :key="String(row[0])" class="row">
             <span :class="{ checkmark: row[1] }"><Check v-if="row[1]" /></span>{{ row[0] }}
           </div>
         </div>
-        <p>
-          {{
-            step === 1
-              ? '你可以直接在左侧补充信息，或在这里告诉我你的想法。'
-              : '可以从以下问题开始，也可以在下方输入你想了解的内容。'
-          }}
-        </p>
       </section>
-      <article v-for="m in list" :key="m.id" :class="['message', m.role === 'user' ? 'user' : 'reply']">
+      <article
+        v-for="m in list"
+        :key="m.id"
+        :class="['message', m.role === 'user' ? 'user' : 'reply']"
+      >
         <div class="bubble">
           <div class="pre">
             <template v-for="(piece, i) in m.text.split('**')" :key="i"
@@ -381,16 +602,53 @@ async function apply(c: Card, skip = false) {
               m.text ? '…' : '正在整理回答…'
             }}</span>
           </div>
+          <details
+            class="flow-record"
+            v-if="m.context?.workflow"
+            :open="!ws.guided && m.status === 'generating'"
+          >
+            <summary>
+              {{ m.context.workflow.provider }} ·
+              {{
+                m.status === 'error'
+                  ? '执行中断'
+                  : m.status === 'generating'
+                    ? '正在执行'
+                    : '查看执行记录'
+              }}
+            </summary>
+            <div v-for="(title, i) in m.context.workflow.plan" :key="i" class="row">
+              <span>{{ title }}</span>
+              <small class="ml">{{
+                m.context.workflow.steps[i]?.status === 'done'
+                  ? '完成'
+                  : m.context.workflow.steps[i]?.status === 'running' && m.status === 'generating'
+                    ? '执行中'
+                    : m.context.workflow.steps[i]
+                      ? '中断'
+                      : m.status === 'error'
+                        ? '未执行'
+                        : '等待'
+              }}</small>
+            </div>
+          </details>
           <details v-if="m.citations.length">
-            <summary>参考资料与记录 · {{ m.citations.length }}</summary>
-            <div v-for="(ref, i) in m.citations" :key="i" class="citation">
+            <summary>查看依据</summary>
+            <div v-for="(ref, i) in sources(m)" :key="i" class="citation">
               <button
                 v-if="ref.document_id"
                 @click="preview = { id: ref.document_id, loc: ref.locator }"
               >
                 {{ ref.name || '原文' }} · {{ ref.locator }}　{{ ref.quote?.slice(0, 65) }}</button
               ><span v-else
-                >{{ ref.title || ref.stage || (ref.model_id ? '模型 V' + ref.version : '任务记录') }}
+                >{{
+                  ref.title ||
+                  (ref.stage
+                    ? stageName(ref.stage)
+                    : ref.model_id
+                      ? '模型 V' + ref.version
+                      : '对比记录')
+                }}
                 {{ ref.task_id }}</span
               >
             </div>
@@ -401,40 +659,61 @@ async function apply(c: Card, skip = false) {
           <p>{{ c.reason }}</p>
           <details v-if="c.old_value != null">
             <summary>查看原值</summary>
-            <div class="pre">{{ display(c.old_value) }}</div>
+            <div class="pre">{{ describe(c.old_value) }}</div>
           </details>
-          <div class="pre proposed">{{ display(c.edited ?? c.proposed) }}</div>
+          <div class="pre proposed">{{ describe(c.edited ?? c.proposed) }}</div>
           <div class="row wrap" v-if="c.status === 'pending'">
             <button @click="apply(c, true)" :disabled="saving">略过</button
-            ><button class="btn ml" @click="editing(c)"><Pencil />编辑</button
+            ><button v-if="c.kind !== 'prepare_inputs'" class="btn ml" @click="editing(c)">
+              <Pencil />编辑</button
             ><button class="primary" :disabled="saving" @click="apply(c)">
-              <Check />{{ c.kind === 'retest' ? '确认启动复验' : '采纳' }}
+              <Check />{{
+                c.kind === 'retest'
+                  ? '确认启动复验'
+                  : c.kind === 'prepare_inputs'
+                    ? '保存条件'
+                    : '采纳'
+              }}
             </button>
           </div>
           <b v-else>{{ c.status === 'applied' ? '已采纳' : '已略过' }}</b>
         </div>
       </article>
-      <details class="context-box" v-if="list.length">
+      <details class="context-box" v-if="list.length && summary.length">
         <summary>
-          当前页面 · {{ ['课题信息', '业务模型', '方案配置', '指标对比', '任务证据'][step - 1] }}
+          当前页面 ·
+          {{ ['课题信息', '业务模型', '方案配置', '指标对比', '任务证据'][step - 1] }}
         </summary>
         <ul>
-          <li v-for="row in summary" :key="row[0]">{{ row[0] }} · {{ row[1] || '待补充' }}</li>
+          <li v-for="row in summary" :key="row[0]">{{ row[0] }} · {{ row[1] }}</li>
         </ul>
       </details>
-      <div class="quick grid">
-        <button
-          v-for="(t, i) in quick[step - 1]"
-          :key="t"
-          class="btn"
-          :disabled="pending"
-          @click="send(t)"
-        >
+      <details v-if="list.length || ws.guided" class="suggested">
+        <summary>本页快捷提问</summary>
+        <div class="quick grid">
+          <button v-for="s in quick" :key="s" class="btn" :disabled="pending" @click="send(s)">
+            {{ s }}
+          </button>
+        </div>
+      </details>
+      <div v-else class="quick grid">
+        <button v-for="(t, i) in quick" :key="t" class="btn" :disabled="pending" @click="send(t)">
           <component :is="icons[step - 1][i]" />{{ t }}
         </button>
       </div>
     </div>
     <div class="composer">
+      <small
+        v-if="
+          !ws.guided &&
+          list.length &&
+          !pending &&
+          !error &&
+          (followup || (step === 4 && ws.comparisonCategory))
+        "
+        class="followup"
+        >{{ followup || '正在查看 · ' + ws.comparisonCategory }}</small
+      >
       <p class="error" v-if="error">{{ error }}<button @click="load">重新加载</button></p>
       <div v-if="attach" class="attachments">
         <label v-for="doc in ws.docs.filter((d) => d.status === 'ready')" :key="doc.id"
@@ -449,24 +728,99 @@ async function apply(c: Card, skip = false) {
       </button>
       <div class="row">
         <textarea
+          ref="entry"
           v-model="input"
-          rows="1"
+          :rows="ws.guided ? (input.length > 48 ? 4 : 2) : input.length > 18 ? 2 : 1"
           maxlength="12000"
           @keydown.enter.exact.prevent="!$event.isComposing && send()"
           aria-label="向 AI 助手提问"
           placeholder="请输入你的问题或补充信息…"
         ></textarea>
-        <button class="icon" @click="attach = !attach" title="附加资料"><Paperclip /></button
-        ><button class="primary" aria-label="发送" :disabled="pending || !input.trim()" @click="send()">
+        <button class="icon" @click="attach = !attach" title="附加资料">
+          <Paperclip /></button
+        ><button
+          class="primary"
+          aria-label="发送"
+          :disabled="pending || !input.trim()"
+          @click="send()"
+        >
           <Send />
         </button>
       </div>
     </div>
     <Modal v-if="edit" title="编辑建议" @close="edit = undefined">
-      <textarea v-model="value" :rows="typeof edit.proposed === 'string' ? 3 : 12"></textarea>
+      <textarea v-if="typeof edit.proposed === 'string'" v-model="value" rows="4" />
+      <template v-else-if="edit.kind === 'edit_topic'">
+        <label v-for="(_, k) in form" :key="k"
+          >{{ fields[k]
+          }}<textarea
+            v-if="Array.isArray(form[k])"
+            rows="3"
+            :value="form[k].join('\n')"
+            @change="form[k] = entries($event)" /><input v-else v-model="form[k]"
+        /></label>
+      </template>
+      <template v-else-if="edit.kind === 'retest'">
+        <label>复验方案名称<input v-model="form.plan_title" /></label>
+        <label
+          >调整后的值<input
+            v-if="typeof form.single_change.old_value === 'number'"
+            type="number"
+            v-model.number="form.single_change.new_value" /><input
+            v-else-if="typeof form.single_change.old_value === 'boolean'"
+            type="checkbox"
+            v-model="form.single_change.new_value" /><input
+            v-else
+            v-model="form.single_change.new_value"
+        /></label>
+        <label>复验理由<textarea v-model="form.single_change.reason" rows="3" /></label>
+        <label class="row"
+          ><input type="checkbox" v-model="form.compare_with_source" />与改动前的方案直接对比</label
+        >
+      </template>
+      <template v-else-if="edit.kind === 'edit_model'"
+        ><label>流程概述<textarea v-model="form.summary" /></label>
+        <label v-for="r in form.roles" :key="r.id"
+          >{{ r.name }}人数<input type="number" min="0" v-model.number="form.capacities[r.id]"
+        /></label>
+        <label v-for="r in form.rules" :key="r.id"
+          >{{ r.task_type }}<textarea v-model="r.description" /></label
+      ></template>
+      <template v-else>
+        <label v-for="(_, r) in form.role_capacities" :key="r"
+          >{{ ws.model?.content.roles.find((x) => x.id === r)?.name || r }}人数<input
+            type="number"
+            min="0"
+            v-model.number="form.role_capacities[r]"
+        /></label>
+        <label v-for="a in form.task_allocations" :key="a.task_type"
+          >{{ a.task_type }} · AI 比例（0 到 1）<input
+            type="number"
+            min="0"
+            max="1"
+            step=".01"
+            v-model.number="a.ai_share"
+            @change="
+              a.handler_type = a.ai_share === 0 ? 'human' : a.ai_share === 1 ? 'ai' : 'hybrid'
+            "
+        /></label>
+        <label v-for="r in form.review_rules" :key="r.name"
+          >{{ r.name
+          }}<select v-model="r.reviewer_role_id">
+            <option v-for="role in ws.model?.content.roles" :value="role.id" :key="role.id">
+              {{ role.name }}
+            </option>
+          </select></label
+        >
+      </template>
       <p v-if="formError" class="error">{{ formError }}</p>
       <button class="primary" @click="saveEdit" :disabled="saving">保存建议</button></Modal
     >
-    <DocPreview v-if="preview" :id="preview.id" :locator="preview.loc" @close="preview = undefined" />
+    <DocPreview
+      v-if="preview"
+      :id="preview.id"
+      :locator="preview.loc"
+      @close="preview = undefined"
+    />
   </aside>
 </template>

@@ -14,6 +14,7 @@ import {
   type Plan,
   type Trial,
   type Comparison,
+  type ChatMessage,
 } from './api';
 export const useApp = defineStore('session', () => {
   const user = ref<User | null>(null),
@@ -21,6 +22,7 @@ export const useApp = defineStore('session', () => {
     notice = ref(''),
     error = ref(false),
     provider = ref('offline'),
+    orchestrator = ref('direct'),
     engine = ref('');
   let timeout: number;
   function tell(message: string, failed = false) {
@@ -36,13 +38,16 @@ export const useApp = defineStore('session', () => {
     projects.value = await all<Project>('projects');
   }
   async function init() {
-    const status = await api<{ llm_provider: string; engine: string }>('/health');
+    const status = await api<{ llm_provider: string; engine: string; orchestrator?: string }>(
+      '/health',
+    );
     provider.value = status.llm_provider;
     engine.value = status.engine;
+    orchestrator.value = status.orchestrator || 'direct';
     user.value = await api<User>('me');
     await load();
   }
-  return { user, projects, notice, error, provider, engine, tell, fail, init, load };
+  return { user, projects, notice, error, provider, orchestrator, engine, tell, fail, init, load };
 });
 export const useWorkspace = defineStore('workspace', () => {
   const project = ref<Project>(),
@@ -58,6 +63,13 @@ export const useWorkspace = defineStore('workspace', () => {
     saving = ref(false),
     busy = ref(false),
     ready = ref(false);
+  const evidenceFilter = ref<Record<string, string | number>>({});
+  const conversation = ref<ChatMessage[]>([]),
+    selectedPlans = ref<string[]>([]),
+    guided = ref(true),
+    answering = ref(false);
+  const comparisonCategory = ref('');
+  const comparingNew = ref(false);
   const liveDraft = ref<Topic>(),
     saveError = ref(false);
   const model = computed(() => models.value.find((x) => x.id === modelId.value));
@@ -66,6 +78,13 @@ export const useWorkspace = defineStore('workspace', () => {
   const next = () => ++version;
   function clear() {
     next();
+    conversation.value = [];
+    selectedPlans.value = [];
+    answering.value = false;
+    guided.value = true;
+    evidenceFilter.value = {};
+    comparisonCategory.value = '';
+    comparingNew.value = false;
     liveDraft.value = undefined;
     saveError.value = false;
     project.value = undefined;
@@ -109,7 +128,10 @@ export const useWorkspace = defineStore('workspace', () => {
   async function changeProject(values: Partial<Project> & { clear_draft?: boolean }) {
     const current = project.value;
     if (!current) return;
-    const row = await patch<Project>(root.value, { expected_revision: current.revision, ...values });
+    const row = await patch<Project>(root.value, {
+      expected_revision: current.revision,
+      ...values,
+    });
     if (current.id !== project.value?.id) return;
     project.value = row;
     const app = useApp();
@@ -137,13 +159,15 @@ export const useWorkspace = defineStore('workspace', () => {
     plan.value = row;
     plans.value = [row, ...plans.value.filter((x) => x.id !== row.id)];
   }
+  let lastTrialRequest = 0;
   async function selectTrial(id: string) {
+    const request = ++lastTrialRequest;
     const gen = version;
     const [row, metrics] = await Promise.all([
       api<Trial>('experiments/' + id),
       api<Comparison>('experiments/' + id + '/comparison'),
     ]);
-    if (gen !== version) return;
+    if (gen !== version || request !== lastTrialRequest) return;
     trial.value = row;
     comparison.value = metrics;
     trials.value = [row, ...trials.value.filter((x) => x.id !== row.id)].sort((a, b) =>
@@ -163,6 +187,13 @@ export const useWorkspace = defineStore('workspace', () => {
   }
   return {
     project,
+    guided,
+    answering,
+    conversation,
+    selectedPlans,
+    evidenceFilter,
+    comparisonCategory,
+    comparingNew,
     liveDraft,
     saveError,
     docs,

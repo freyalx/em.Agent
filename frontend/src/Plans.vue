@@ -36,14 +36,7 @@ const model = computed(
 const locked = computed(() => plan.value?.status === 'frozen');
 const versions = computed(() => ws.plans.filter((x) => x.model_version_id === model.value?.id));
 const latest = computed(() =>
-  versions.value
-    .filter(
-      (x, i, arr) =>
-        x.id === plan.value?.id ||
-        (x.series_id !== plan.value?.series_id &&
-          arr.findIndex((y) => y.series_id === x.series_id) === i),
-    )
-    .reverse(),
+  [...versions.value].sort((a, b) => a.created_at.localeCompare(b.created_at)),
 );
 const dirty = computed(() => JSON.stringify(plan.value) !== JSON.stringify(ws.plan));
 watch(
@@ -128,17 +121,50 @@ function allowed(task: string) {
     .every((r) => r.ai_allowed && !r.human_only);
 }
 function share(i: number, n: number) {
-  const t = plan.value!.config.task_allocations[i];
+  const config = plan.value!.config;
+  const t = config.task_allocations[i];
   t.ai_share = n;
   t.handler_type = n === 0 ? 'human' : n === 1 ? 'ai' : 'hybrid';
+  const trigger = 'ai_task:' + t.task_type;
+  const reviewers = new Set(
+    model
+      .value!.content.rules.filter((r) => r.task_type === t.task_type && r.ai_reviewer_id)
+      .map((r) => r.ai_reviewer_id!),
+  );
+  if (!reviewers.size) return;
+  config.review_rules = config.review_rules.filter((r) => r.trigger !== trigger);
+  for (const required of reviewers)
+    if (
+      n &&
+      !config.review_rules.some(
+        (r) =>
+          r.required &&
+          r.reviewer_role_id === required &&
+          ['ai_handled', 'all', t.task_type].includes(r.trigger),
+      )
+    ) {
+      config.review_rules.push({
+        name: t.task_type + ' · AI 复核',
+        trigger,
+        reviewer_role_id: required,
+        required: true,
+      });
+    }
+}
+function requiredReview(trigger: string) {
+  return (
+    trigger.startsWith('ai_task:') &&
+    model.value!.content.rules.some((r) => r.task_type === trigger.slice(8) && r.ai_reviewer_id)
+  );
 }
 function toggleReview() {
   const rules = plan.value!.config.review_rules;
-  if (rules.length) rules.splice(0);
+  if (rules.length)
+    plan.value!.config.review_rules = rules.filter((r) => requiredReview(r.trigger));
   else
     rules.push({
       name: '人工复核',
-      trigger: '高风险事项',
+      trigger: 'ai_handled',
       reviewer_role_id: model.value!.content.roles.at(-1)!.id,
       required: true,
     });
@@ -152,7 +178,11 @@ async function freeze() {
   working.value = true;
   try {
     const p = plan.value!;
-    ws.setPlan(await post<Plan>('plans/' + p.id + '/freeze', { expected_revision: p.revision }));
+    ws.setPlan(
+      await post<Plan>('plans/' + p.id + '/freeze', {
+        expected_revision: p.revision,
+      }),
+    );
     modal.value = '';
     app.tell('方案已定版，可参与对比');
   } catch (e) {
@@ -220,7 +250,7 @@ defineExpose({ flush, next });
             <h4 class="row">
               <Layers />{{ p.title }} <span class="radio ml"><Check /></span>
             </h4>
-            <p>{{ p.change_note || '暂未填写方案说明' }}</p>
+            <p v-if="p.change_note">{{ p.change_note }}</p>
             <div class="row">
               <small>{{ p.version ? '版本 V' + p.version : '编辑中' }}</small><small class="ml"
                 >更新于 {{ date(p.saved_at) }}</small
@@ -269,10 +299,12 @@ defineExpose({ flush, next });
               </select>
               <select
                 v-model="task.role_id"
-                :disabled="task.handler_type === 'ai'"
+                :title="task.handler_type === 'ai' ? 'AI 失败后接手的岗位' : '负责岗位'"
                 aria-label="负责岗位"
               >
-                <option v-for="r in model.content.roles" :value="r.id" :key="r.id">{{ r.name }}</option>
+                <option v-for="r in model.content.roles" :value="r.id" :key="r.id">
+                  {{ r.name }}
+                </option>
               </select>
             </div>
           </div>
@@ -283,15 +315,35 @@ defineExpose({ flush, next });
                 ><input
                   type="checkbox"
                   :checked="!!plan.config.review_rules.length"
+                  :disabled="plan.config.review_rules.some((r) => requiredReview(r.trigger))"
                   @change="toggleReview"
                 />启用复核</label
               >
             </h3>
-            <template v-if="plan.config.review_rules.length"
+            <small v-if="plan.config.review_rules.some((r) => requiredReview(r.trigger))"
+              >制度要求，已自动启用复核</small
+            ><template v-if="plan.config.review_rules.length"
               ><div class="stack" v-for="(rule, i) in plan.config.review_rules" :key="i">
-                <label>审核范围<input v-model="rule.trigger" placeholder="填写复核触发条件" /></label
+                <label
+                  >审核范围<select v-model="rule.trigger" :disabled="requiredReview(rule.trigger)">
+                    <option v-if="rule.trigger.startsWith('ai_task:')" :value="rule.trigger">
+                      AI 经手的{{ rule.trigger.slice(8) }}
+                    </option>
+                    <option value="ai_handled">所有 AI 经手的任务</option>
+                    <option value="all">全部任务</option>
+                    <option
+                      v-for="a in plan.config.task_allocations"
+                      :key="a.task_type"
+                      :value="a.task_type"
+                    >
+                      {{ a.task_type }}
+                    </option>
+                  </select></label
                 ><label
-                  >复核岗位<select v-model="rule.reviewer_role_id">
+                  >复核岗位<select
+                    v-model="rule.reviewer_role_id"
+                    :disabled="requiredReview(rule.trigger)"
+                  >
                     <option v-for="role in model.content.roles" :value="role.id" :key="role.id">
                       {{ role.name }}
                     </option>
@@ -299,7 +351,7 @@ defineExpose({ flush, next });
                 >
               </div></template
             >
-            <p v-else class="hint">暂未增加额外审核环节。模型中限定由人工处理的任务仍保留人工分工。</p>
+            <p v-else class="hint">仅限人工的任务始终由人处理。这里可以另加复核环节。</p>
           </div>
           <div>
             <h3 class="row"><UsersRound />人员配置 <em>*</em></h3>
@@ -334,19 +386,23 @@ defineExpose({ flush, next });
                   <Plus />
                 </button>
               </div>
-              <small>并行容量</small>
+              <small>人</small>
             </div>
           </div>
           <div>
-            <h3 class="row"><Layers />AI 应用范围</h3>
-            <label class="row scope" v-for="(task, i) in plan.config.task_allocations" :key="i"
-              ><input
-                type="checkbox"
-                :disabled="!allowed(task.task_type)"
-                :checked="task.ai_share > 0"
-                @change="share(i, task.ai_share > 0 ? 0 : 0.5)"
-              />{{ task.task_type }} <small v-if="!allowed(task.task_type)">仅限人工</small></label
-            >
+            <h3 class="row"><Layers />业务约束</h3>
+            <p class="scope" v-for="r in model.content.rules" :key="r.id">
+              <b>{{ r.task_type }}</b> ·
+              {{
+                !allowed(r.task_type)
+                  ? '仅限人工'
+                  : r.ai_reviewer_id
+                    ? 'AI 经手后需' +
+                      model.content.roles.find((x) => x.id === r.ai_reviewer_id)?.name +
+                      '复核'
+                    : '允许 AI 参与'
+              }}
+            </p>
           </div>
         </fieldset>
         <fieldset v-else-if="tab === 1" :disabled="locked || working" class="stack">
@@ -355,7 +411,7 @@ defineExpose({ flush, next });
         </fieldset>
         <div v-else class="stack">
           <p v-for="v in versions.filter((v) => v.series_id === plan!.series_id)" :key="v.id">
-            {{ date(v.saved_at) }} · {{ v.title }} · {{ v.change_note || '未记录说明' }}
+            {{ date(v.saved_at) }} · {{ v.title }}{{ v.change_note ? ' · ' + v.change_note : '' }}
           </p>
         </div>
         <div class="row wrap">
@@ -381,7 +437,8 @@ defineExpose({ flush, next });
   <Modal v-if="modal" :title="modal" @close="modal = ''">
     <div v-if="modal === '版本历史'" class="stack">
       <button class="btn" v-for="p in ws.plans" :key="p.id" @click="choose(p.id)">
-        {{ p.title }} · {{ p.version ? 'V' + p.version : '草稿' }} · {{ date(p.saved_at) }}
+        {{ p.title }} · {{ p.version ? 'V' + p.version : '草稿' }} ·
+        {{ date(p.saved_at) }}
       </button>
     </div>
     <template v-else-if="modal === '确认定版'"
@@ -391,7 +448,9 @@ defineExpose({ flush, next });
     <form v-else @submit.prevent="create">
       <label v-if="modal === '新建方案'"
         >业务模型<select v-model="mid">
-          <option v-for="m in available" :key="m.id" :value="m.id">业务模型 V{{ m.version }}</option>
+          <option v-for="m in available" :key="m.id" :value="m.id">
+            业务模型 V{{ m.version }}
+          </option>
         </select></label
       ><label>方案名称<input v-model="name" required placeholder="如：标准工单优先使用 AI" /></label
       ><button class="primary" :disabled="!name.trim() || working">创建草稿</button>

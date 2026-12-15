@@ -12,12 +12,13 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:15173',
     viewport: { width: 1672, height: 941 },
-    channel: process.env.EM_BROWSER || 'chrome',
+    channel: process.env.EM_BROWSER || (process.platform === 'linux' ? 'chromium' : 'chrome'),
+    launchOptions: process.env.EM_CHROMIUM ? { executablePath: process.env.EM_CHROMIUM } : {},
     screenshot: 'only-on-failure',
   },
   webServer: [
     {
-      cwd: '..',
+      cwd: process.env.EM_E2E_ROOT || '..',
       command:
         '"' +
         python +

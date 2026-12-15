@@ -23,6 +23,7 @@ export type Rule = {
   description: string;
   human_only: boolean;
   ai_allowed: boolean;
+  ai_reviewer_id?: string | null;
   manual_basis: string;
 };
 export type Content = {
@@ -35,11 +36,17 @@ export type Content = {
   assumptions: string[];
   unresolved: string[];
 };
-export type Model = Versioned & { version: number; content: Content; status: string; issues: string[] };
+export type Model = Versioned & {
+  version: number;
+  content: Content;
+  status: string;
+  issues: string[];
+};
 export type PlanHead = Versioned & {
   title: string;
   model_version_id: string;
   series_id: string;
+  created_at: string;
   change_note: string;
   status: string;
   version: number | null;
@@ -62,6 +69,13 @@ export type Plan = PlanHead & {
 };
 export type Run = {
   id: string;
+  execution?: {
+    engine: 'mock' | 'agentsociety2';
+    version?: string;
+    steps?: number;
+    events?: number;
+  } | null;
+  engine_run_id?: string | null;
   plan_title: string;
   plan_version_id: string;
   is_baseline: boolean;
@@ -70,6 +84,8 @@ export type Run = {
 };
 export type Trial = {
   id: string;
+  snapshot_id: string;
+  baseline_plan_version_id: string | null;
   title: string;
   model_version_id: string;
   status: string;
@@ -77,11 +93,38 @@ export type Trial = {
   total_runs: number;
   completed_runs: number;
   runs: Run[];
+  snapshot?: {
+    conditions: {
+      extra_conditions?: {
+        topic?: Topic;
+        source?: string;
+        priorities?: string[];
+        prepared_for?: string[];
+      };
+      horizon_minutes: number;
+      unit_costs?: {
+        human_hourly_cost?: number | null;
+        default_ai_unit_cost?: number | null;
+        currency: string;
+      };
+      seed: number;
+      workloads: {
+        task_type: string;
+        count: number;
+        base_human_minutes: number;
+        base_ai_minutes: number;
+        ai_error_rate: number;
+        review_minutes: number;
+      }[];
+    };
+  };
+  single_change?: { path: string; old_value: unknown; new_value: unknown; reason: string };
   project_id: string;
 };
 export type Metric = {
   metric_key: string;
   time_bucket: string;
+  business_category: string;
   value: number | null;
   unit: string;
   sample_count: number;
@@ -98,11 +141,32 @@ type Series = {
 export type Comparison = {
   summary: Series[];
   trends: Series[];
+  category_breakdown: Series[];
+  available_business_categories: string[];
   available_time_buckets: string[];
   stage_distribution: {
+    staffing?: {
+      people: number;
+      scheduled_minutes: number;
+      human_minutes: number;
+      after_hours_minutes: number;
+      shift_payroll: number | null;
+      ai_charge: number | null;
+      shift_budget: number | null;
+      currency: string;
+    } | null;
     run_id: string;
     plan_title: string;
-    stages: { stage: string; event_count: number; total_wait_minutes: number; human_ops: number }[];
+    stages: {
+      stage: string;
+      event_count: number;
+      total_wait_minutes: number;
+      human_ops: number;
+      total_work_minutes: number;
+      actor_roles: string[];
+      longest_wait_task_id?: string | null;
+      longest_wait_minutes: number;
+    }[];
   }[];
 };
 export type Report = {
@@ -112,7 +176,25 @@ export type Report = {
   created_at: string;
   body: string;
 };
+export type Inputs = {
+  duration_minutes: number;
+  tasks: {
+    task_type: string;
+    count: number;
+    human_minutes: number;
+    ai_minutes: number | null;
+    handoff_percent: number | null;
+    review_minutes: number | null;
+  }[];
+  hourly_rate: number | null;
+  ai_price: number | null;
+  priorities: string[];
+  basis: string;
+};
 export type Card = {
+  receipt?: { target: { type: string; id: string } } | null;
+  target_id?: string;
+
   id: string;
   kind: string;
   base_revision: number | null;
@@ -122,7 +204,22 @@ export type Card = {
   reason: string;
   status: string;
 };
+export type WorkflowTrace = {
+  provider: string;
+  version: string;
+  plan: string[];
+  steps: { name: string; status: 'running' | 'failed' | 'done'; duration_ms: number }[];
+};
 export type ChatMessage = {
+  context?: {
+    workflow?: WorkflowTrace;
+    comparison_plan_ids?: string[];
+    model_id?: string;
+    step?: number;
+    experiment_id?: string;
+    run_id?: string;
+    comparison?: { business_category?: string };
+  };
   id: string;
   text: string;
   role: string;

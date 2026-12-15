@@ -22,6 +22,9 @@ import Modeling from './Modeling.vue';
 import Plans from './Plans.vue';
 import Compare from './Compare.vue';
 import Review from './Review.vue';
+import Guide from './Guide.vue';
+import Results from './Results.vue';
+import './guide.css';
 import Assistant from './Assistant.vue';
 const app = useApp(),
   ws = useWorkspace(),
@@ -29,18 +32,25 @@ const app = useApp(),
   route = useRoute();
 const step = computed(() => Number(route.params.step));
 const names = [
-  '明确本次要解决的业务问题、业务目标、应用场景、相关材料与评估重点，作为后续建模、方案共创和模拟对比的基础。',
-  '还原企业当前的业务流程、角色分工与业务规则，形成可比较、可验证的业务模型，作为后续方案共创与模拟对比的基线。',
-  '基于已确认的业务模型，设计可落地的 AI 部署方案，明确任务分工、人机协作、人员配置与 AI 应用范围。',
-  '基于相同的业务模型与输入条件，对比不同方案在业务效果、工作负荷与运营成本方面的表现。',
-  '针对模拟结果中出现的异常或不符合预期的变化，结合任务记录分析原因，提出下一步的实验建议。',
+  '先确定要做的决策，以及什么结果值得投入。',
+  '还原现行分工与业务限制，确保每套方案都从同一个起点出发。',
+  '明确哪些职责可以调整，形成可供比较的分工方案。',
+  '让各方案处理同一批任务，衡量收益、代价和未达成的目标。',
+  '从运行记录中寻找差异的原因，验证改进建议能否成立。',
 ];
 const sections = [Topic, Modeling, Plans, Compare, Review],
   icons = [MessageSquareMore, Network, UsersRound, ChartColumnIncreasing, MessageCircleMore];
+const assistant = ref<InstanceType<typeof Assistant>>();
+async function organize(ids: string[]) {
+  closed.value = false;
+  await nextTick();
+  await assistant.value?.organize(ids);
+}
 const stage = ref<{
     flush?: () => Promise<void>;
     reset?: () => void;
     next?: () => Promise<boolean>;
+    prepare?: () => Promise<boolean>;
     saveReport?: () => void;
   }>(),
   main = ref<HTMLElement>(),
@@ -74,6 +84,30 @@ const flush = async () => {
   await stage.value?.flush?.();
 };
 provide('flush', flush);
+provide('prepareChat', async () => (await stage.value?.prepare?.()) ?? true);
+provide('discuss', async (text = '', sources = false) => {
+  closed.value = false;
+  await nextTick();
+  if (!text) {
+    assistant.value?.focus();
+    return;
+  }
+  return assistant.value?.send(
+    text,
+    sources
+      ? ws.docs
+          .filter((d) => d.status === 'ready')
+          .slice(0, 12)
+          .map((d) => d.id)
+      : [],
+  );
+});
+async function switchMode() {
+  await flush();
+  ws.guided = !ws.guided;
+  await nextTick();
+  main.value?.scrollTo(0, 0);
+}
 async function before(toStep?: number) {
   if (!ws.ready || !app.user) return true;
   try {
@@ -122,6 +156,7 @@ function showChat() {
           :title="name"
           :class="{ selected: step === i + 1 }"
           :aria-label="name"
+          :disabled="!ws.ready || moving"
           @click="move(i + 1)"
         >
           <component :is="icons[i]" /><span>{{ name }}</span>
@@ -133,7 +168,8 @@ function showChat() {
       </svg>
     </aside>
     <div class="body">
-      <button class="menu icon" aria-label="导航" @click="tiny = !tiny"><PanelLeft /></button
+      <button class="menu icon" aria-label="导航" @click="tiny = !tiny">
+        <PanelLeft /></button
       ><Header compact />
       <div v-if="!ws.ready" class="empty">
         <p>{{ err || '正在打开工作区…' }}</p>
@@ -156,9 +192,21 @@ function showChat() {
                   </button>
                 </div>
               </div>
-              <p>{{ names[step - 1] }}</p>
+              <div class="mode-line">
+                <p>{{ names[step - 1] }}</p>
+                <button class="btn" :disabled="ws.busy || ws.answering" @click="switchMode">
+                  {{ ws.guided ? '详细设置' : '返回简明视图' }}
+                </button>
+              </div>
             </div>
-            <component :is="sections[step - 1]" :key="current + step" ref="stage" @move="move" />
+            <component
+              :is="ws.guided ? (step < 4 ? Guide : Results) : sections[step - 1]"
+              :step="step"
+              :key="current + step"
+              ref="stage"
+              @organize="organize"
+              @move="move"
+            />
           </main>
           <footer class="stagebar row">
             <div class="row muted saved">
@@ -168,7 +216,9 @@ function showChat() {
                   : ws.saving
                     ? '正在保存…'
                     : step === 1
-                      ? '已自动保存草稿'
+                      ? ws.guided
+                        ? '课题草稿'
+                        : '已自动保存草稿'
                       : step === 2
                         ? ws.model
                           ? '业务模型 V' + ws.model.version
@@ -180,18 +230,44 @@ function showChat() {
                             : '追因复盘'
               }}<small v-if="step === 1 && ws.project">{{ date(ws.project.saved_at) }}</small>
             </div>
-            <button v-if="step === 1" class="row ml textbutton" @click="stage?.reset?.()">
+            <button
+              v-if="step === 1 && !ws.guided"
+              class="row ml textbutton"
+              @click="stage?.reset?.()"
+            >
               <Trash2 />清空填写
             </button>
             <button v-if="step > 1" class="btn ml prev" @click="move(step - 1)">
               <ArrowLeft />上一步<span>：{{ steps[step - 2] }}</span>
             </button>
-            <button class="primary" :disabled="moving || ws.busy" @click="next">
-              {{ step < 3 ? '下一步：' : '' }}{{ labels[step - 1] }}<ArrowRight />
+            <button
+              class="primary"
+              :class="{ ml: step === 1 && ws.guided }"
+              :disabled="moving || ws.busy || (ws.guided && ws.answering)"
+              @click="next"
+            >
+              {{
+                ws.guided
+                  ? [
+                      '进入业务建模',
+                      ws.model?.status === 'confirmed' ? '进入方案共创' : '确认模型，进入方案共创',
+                      ws.plan?.status === 'draft' ? '定版并进入模拟对比' : '进入模拟对比',
+                      ws.comparingNew ? '确认启动对比' : '查看追因复盘',
+                      '保存报告',
+                    ][step - 1]
+                  : (step < 3 ? '下一步：' : '') + labels[step - 1]
+              }}<ArrowRight />
             </button>
           </footer>
         </section>
-        <Assistant :key="current" v-show="!closed" :step="step" @close="showChat" @move="move" />
+        <Assistant
+          ref="assistant"
+          :key="current"
+          v-show="!closed"
+          :step="step"
+          @close="showChat"
+          @move="move"
+        />
         <button v-if="closed" class="chat-fab" aria-label="展开 AI 助手" @click="showChat">
           <Sparkles /><span>AI 助手</span>
         </button>

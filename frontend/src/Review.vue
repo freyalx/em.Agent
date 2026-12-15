@@ -14,10 +14,27 @@ import {
   ArrowRight,
 } from '@lucide/vue';
 import { all, api, post, type Trial, type Plan, type Report, date, statuses } from './api';
-import { stageName, titles, keys, change, metric, fmt } from './metrics';
+import { executionSource, stageName, titles, keys, change, metric, fmt } from './metrics';
 import { useApp, useWorkspace } from './store';
 import Modal from './Modal.vue';
+import ReportView from './ReportView.vue';
+const eventNames: Record<string, string> = {
+  task_created: '收到工单',
+  ai_processed: 'AI 处理',
+  human_processed: '人工处理',
+  review_queued: '等待复核',
+  review_completed: '复核完成',
+  rework_triggered: '触发返工',
+  handoff_to_human: '转交人工',
+  task_completed: '办结',
+  task_failed: '未办结',
+};
+function taskName(id: string) {
+  return id.replace(/^task-(\d+)$/, '工单 $1');
+}
 interface Evidence {
+  event_type: string;
+  task_type: string;
   event_id: string;
   seq: number;
   stage: string;
@@ -58,11 +75,15 @@ const events = ref<Evidence[]>([]),
   plan = ref<Plan>(),
   role = ref(''),
   capacity = ref(1),
-  query = ref('');
+  query = ref(''),
+  eventType = ref('');
+let requestNumber = 0;
 const model = computed(() => ws.models.find((m) => m.id === ws.trial?.model_version_id));
 const old = computed(
   () =>
-    plan.value?.config.role_capacities[role.value] ?? model.value?.content.capacities[role.value] ?? 0,
+    plan.value?.config.role_capacities[role.value] ??
+    model.value?.content.capacities[role.value] ??
+    0,
 );
 const done = computed(() => runs.value.some((r) => r.id === ws.runId && r.status === 'completed'));
 const summary = computed(() =>
@@ -75,14 +96,22 @@ const summary = computed(() =>
 );
 async function readEvents(n: number) {
   const id = ws.runId;
+  query.value = query.value.trim().replace(/^(?:工单\s*)?(\d+)$/, 'task-$1');
+  const current = ++requestNumber;
   const res = await api<{ items: Evidence[]; total: number }>(
     'runs/' +
       id +
       '/events?page_size=8&page=' +
       n +
+      (eventType.value ? '&event_type=' + encodeURIComponent(eventType.value) : '') +
       (query.value ? '&task_id=' + encodeURIComponent(query.value) : ''),
   );
-  if (id === ws.runId) {
+  if (id === ws.runId && current === requestNumber) {
+    ws.evidenceFilter = {
+      page: n,
+      ...(query.value ? { task_id: query.value } : {}),
+      ...(eventType.value ? { event_type: eventType.value } : {}),
+    };
     events.value = res.items;
     total.value = res.total;
     page.value = n;
@@ -92,9 +121,11 @@ watch(
   () => [ws.runId, done.value],
   async () => {
     events.value = [];
+    ws.evidenceFilter = {};
     findings.value = [];
     total.value = 0;
     query.value = '';
+    eventType.value = '';
     plan.value = undefined;
     if (!done.value || !row.value) return;
     const id = ws.runId;
@@ -106,7 +137,10 @@ watch(
     if (id !== ws.runId) return;
     findings.value = f;
     plan.value = p;
-    role.value = model.value?.content.roles[0]?.id || '';
+    role.value =
+      p.config.review_rules.find((r) => r.required)?.reviewer_role_id ||
+      model.value?.content.roles[0]?.id ||
+      '';
     capacity.value = old.value + 1;
   },
   { immediate: true },
@@ -131,11 +165,15 @@ async function submit() {
   ws.busy = true;
   try {
     if (panel.value === '保存报告') {
-      report.value = await post<Report>(uri.value + '/reports', {
+      const trialUrl = uri.value;
+      const completed = runs.value.filter((r) => r.status === 'completed').map((r) => r.id);
+      const notes = await all<Finding>(trialUrl + '/findings');
+      if (trialUrl !== uri.value) return;
+      report.value = await post<Report>(trialUrl + '/reports', {
         title: title.value,
         summary_text: text.value,
-        run_ids: runs.value.filter((r) => r.status === 'completed').map((r) => r.id),
-        finding_ids: findings.value.map((f) => f.id),
+        run_ids: completed,
+        finding_ids: notes.filter((f) => completed.includes(f.run_id)).map((f) => f.id),
       });
       show('已保存到我的报告');
     } else if (panel.value === '记录发现' && ev.value) {
@@ -150,7 +188,13 @@ async function submit() {
     } else if (panel.value === '配置单因素复验' && plan.value) {
       const trial = await post<Trial>(uri.value + '/retests', {
         base_plan_version_id: plan.value.id,
-        plan_title: plan.value.title + ' · 复验',
+        compare_with_source: true,
+        plan_title:
+          plan.value.title +
+          ' · ' +
+          (model.value?.content.roles.find((r) => r.id === role.value)?.name || '岗位') +
+          capacity.value +
+          '人',
         title: '容量复验 ' + (ws.trials.length + 1),
         single_change: {
           path: 'role_capacities.' + role.value,
@@ -202,23 +246,33 @@ defineExpose({ saveReport });
     <template v-else>
       <div class="grid two">
         <section class="panel">
-          <h3 class="row"><TrendingUp />发现的主要差异</h3>
+          <h3 class="row"><TrendingUp />相对基线的变化</h3>
           <div v-for="k in keys" :key="k" class="row diff">
-            <b>{{ titles[k] }}</b><small>{{ fmt(metric(base, k)) }} → {{ fmt(metric(row, k)) }}</small
+            <b>{{ titles[k] }}</b><small
+              >{{ fmt(metric(base, k)) }} → {{ fmt(metric(row, k)) }}</small
             ><strong class="ml">{{ change(metric(row, k), metric(base, k)) }}</strong>
           </div>
         </section>
         <section class="panel">
           <h3 class="row">
-            <FileText />结论摘要 <span v-if="app.engine === 'mock'" class="chip warm ml">演示数据</span>
+            <FileText />结论摘要
+            <span v-if="ws.trial" class="chip ml">{{
+              executionSource(ws.trial.runs.find((r) => r.id === row?.run_id))
+            }}</span>
           </h3>
           <p>{{ summary }}</p>
-          <div class="hint">
-            <b>待验证的问题</b>
-            <p>核对任务量集中的环节，查看处理人员和规则。一次只改变一个岗位的容量，观察指标变化。</p>
+          <div v-if="row.run_id !== base?.run_id && base" class="hint">
+            <b>与「{{ base.plan_title }}」相比</b>
+            <p>
+              人工操作量
+              {{
+                change(metric(row, 'human_operations'), metric(base, 'human_operations'))
+              }}，运营成本
+              {{ change(metric(row, 'operating_cost'), metric(base, 'operating_cost')) }}。
+            </p>
           </div>
           <p v-for="f in findings" :key="f.id">
-            {{ f.content }} · {{ stageName(f.evidence_ref.stage) }}
+            {{ f.content }}
           </p>
         </section>
       </div>
@@ -226,16 +280,35 @@ defineExpose({ saveReport });
         <section class="panel">
           <div class="row wrap">
             <h3 class="row"><Layers />任务记录与证据</h3>
-            <form class="row ml" @submit.prevent="readEvents(1)">
-              <input aria-label="任务编号" placeholder="任务编号" v-model="query" /><button class="btn">
-                查找
-              </button>
+            <form class="row wrap ml" @submit.prevent="readEvents(1)">
+              <select
+                class="auto"
+                v-model="eventType"
+                aria-label="筛选环节"
+                @change="
+                  query = '';
+                  readEvents(1);
+                "
+              >
+                <option value="">全部环节</option>
+                <option v-for="(name, key) in eventNames" :key="key" :value="key">
+                  {{ name }}
+                </option>
+              </select>
+              <input
+                type="search"
+                aria-label="任务编号"
+                placeholder="任务编号"
+                v-model="query"
+                @search="readEvents(1)"
+              /><button class="btn">查找</button>
             </form>
           </div>
           <table>
             <thead>
               <tr>
                 <th>任务</th>
+                <th>类别</th>
                 <th>环节</th>
                 <th>等待 / 处理（分）</th>
                 <th>发现</th>
@@ -245,16 +318,22 @@ defineExpose({ saveReport });
               <tr v-for="e in events" :key="e.event_id">
                 <td :title="e.task_id">
                   <button
+                    class="textbutton"
                     @click="
+                      eventType = '';
                       query = e.task_id;
                       readEvents(1);
                     "
                   >
-                    {{ e.task_id.slice(-12) }}
+                    {{ taskName(e.task_id) }}
                   </button>
                 </td>
-                <td>{{ stageName(e.stage) }}</td>
-                <td>{{ e.wait_minutes.toFixed(1) }} / {{ e.work_minutes.toFixed(1) }}</td>
+                <td>{{ e.task_type }}</td>
+                <td>{{ eventNames[e.event_type] || stageName(e.stage) }}</td>
+                <td>
+                  {{ e.wait_minutes.toFixed(1) }} /
+                  {{ e.work_minutes.toFixed(1) }}
+                </td>
                 <td>
                   <button
                     title="记录发现"
@@ -280,8 +359,8 @@ defineExpose({ saveReport });
           </div>
         </section>
         <section class="panel">
-          <h3 class="row"><Network />关键流程与环节</h3>
-          <p class="muted">按累计等待时间排序</p>
+          <h3 class="row"><Network />各环节累计等待</h3>
+          <p class="muted">所有工单的等待时间合计</p>
           <div class="diff row" v-for="s in stages" :key="s.stage">
             <span>{{ stageName(s.stage) }}</span><b class="ml"
               >{{ s.total_wait_minutes.toFixed(1) }} 分</b
@@ -290,8 +369,8 @@ defineExpose({ saveReport });
         </section>
       </div>
       <section class="panel row wrap">
-        <h3 class="row"><FlaskConical />下一步实验建议</h3>
-        <span>保留原有输入，调整岗位容量</span
+        <h3 class="row"><FlaskConical />单因素复验</h3>
+        <span>只调整一个岗位的人数</span
         ><button class="btn ml" :disabled="!plan" @click="show('配置单因素复验')">
           <Play />配置复验</button
         ><button class="btn" @click="saveReport"><Save />保存报告</button>
@@ -300,17 +379,19 @@ defineExpose({ saveReport });
   </div>
   <Modal v-if="panel" :title="panel" @close="panel = ''">
     <template v-if="panel === '已保存到我的报告'"
-      ><article class="pre">{{ report?.body }}</article>
+      ><ReportView v-if="report" :body="report.body" />
       <RouterLink class="primary" to="/me">查看我的报告</RouterLink></template
     >
     <form v-else @submit.prevent="submit">
       <template v-if="panel === '配置单因素复验'"
         ><label
           >岗位<select v-model="role" @change="capacity = old + 1">
-            <option v-for="r in model?.content.roles" :key="r.id" :value="r.id">{{ r.name }}</option>
+            <option v-for="r in model?.content.roles" :key="r.id" :value="r.id">
+              {{ r.name }}
+            </option>
           </select></label
         ><label
-          >调整后容量（原值 {{ old }}）<input
+          >调整后人数（原人数 {{ old }}）<input
             type="number"
             v-model="capacity"
             min="1"
@@ -318,7 +399,8 @@ defineExpose({ saveReport });
       ></template>
       <label v-if="panel === '保存报告'">标题<input v-model="title" required /></label>
       <div v-if="panel === '记录发现'" class="hint">
-        {{ ev?.task_id }} · {{ stageName(ev?.stage || '') }} · 等待
+        {{ taskName(ev?.task_id || '') }} · {{ ev?.task_type }} ·
+        {{ eventNames[ev?.event_type || ''] || stageName(ev?.stage || '') }} · 等待
         {{ ev?.wait_minutes.toFixed(2) }} 分钟
       </div>
       <label
@@ -330,7 +412,10 @@ defineExpose({ saveReport });
               : '调整原因（选填）'
         }}<textarea v-model="text" :required="panel !== '配置单因素复验'" rows="4" />
       </label>
-      <button class="primary" :disabled="ws.busy || (panel === '配置单因素复验' && old === capacity)">
+      <button
+        class="primary"
+        :disabled="ws.busy || (panel === '配置单因素复验' && old === capacity)"
+      >
         {{ panel === '配置单因素复验' ? '确认启动复验' : '确认保存' }}
       </button>
     </form>

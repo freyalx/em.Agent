@@ -5,7 +5,9 @@ async function capture(page: Page, name: string) {
   if (!process.env.EM_SCREENSHOTS) return;
   await page.locator('.toast').waitFor({ state: 'hidden' });
   await page.evaluate(() => document.fonts.ready.then(() => true));
-  await page.screenshot({ path: join(process.env.EM_SCREENSHOTS, name + '.png') });
+  await page.screenshot({
+    path: join(process.env.EM_SCREENSHOTS, name + '.png'),
+  });
 }
 
 test('示例项目、方案采纳、对比、复盘、报告和重登', async ({ page }) => {
@@ -27,8 +29,19 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await button('注册并进入');
   await button('创建客服示例');
   await page.getByRole('heading', { name: '提出问题', exact: true }).waitFor();
+  await expect(page.getByLabel('问题描述')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '详细设置' })).toBeVisible();
+  await button('详细设置');
   await capture(page, 'topic');
   await page.getByLabel('问题描述').fill('我们如何在保障人工复核的同时，缩短普通咨询响应时间？');
+  await page.locator('.docs input[type=file]').setInputFiles({
+    name: '班次.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      '任务类型,单量,人工分钟,AI分钟,转人工百分比,复核分钟,到达小时,人工时薪,AI单价\n工单处理,50,10,2,8,5,8,60,0.1\n高额赔付,15,11,0,0,0,8,60,0.1\n普通咨询,105,8,1,10,4,8,60,0.1',
+    ),
+  });
+  await page.getByText('班次.csv').waitFor();
   await button('下一步：业务建模');
   await page.getByText('业务流程模型', { exact: false }).first().waitFor();
   await capture(page, 'model');
@@ -43,18 +56,62 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await button('确认定版');
   await page.getByText('如需修改，请另存新版本。').waitFor();
   await button('评估并对比方案');
+  const loads = page.locator('.load-inputs tbody tr');
+  await expect(loads.nth(2)).toContainText('仅限人工');
+  await expect(loads.first().locator('input').first()).toHaveValue('');
+  await page.getByLabel('选用业务量表').selectOption({ label: '客服业务量（示例）.csv' });
+  await button('从资料填入');
+  await expect(loads.first().locator('input').first()).toHaveValue('100');
+  await page.getByLabel('选用业务量表').selectOption({ label: '班次.csv' });
+  await button('从资料填入');
+  await expect(loads.first().locator('input').first()).toHaveValue('105');
+  await loads.first().locator('input').first().fill('120');
+  await loads.nth(2).locator('input').nth(1).fill('15');
+  const snapshot = page.waitForRequest(
+    (r) => r.method() === 'POST' && r.url().endsWith('/snapshots'),
+  );
   await button('开始对比');
+  const inputs = (await snapshot).postDataJSON().conditions.workloads;
+  expect(inputs[0].count).toBe(120);
+  expect(inputs[1].count).toBe(50);
+  expect(inputs[2].base_human_minutes).toBe(15);
   await page.locator('.bars-chart').waitFor({ timeout: 30000 });
+  await page.getByText('核对排班预算和实际工时 · 全部任务').click();
+  await expect(page.locator('.shift-budget tbody tr')).toHaveCount(3);
+  await expect(page.locator('.shift-budget tbody')).toContainText('40 小时');
+  await page.getByText('核对排班预算和实际工时 · 全部任务').click();
+  await page.getByLabel('按任务查看').selectOption({ label: '普通咨询' });
+  const question = page.waitForRequest(
+    (r) => r.method() === 'POST' && r.url().endsWith('/messages'),
+  );
+  await page.getByLabel('向 AI 助手提问').fill('当前查看的是哪种任务？');
+  await button('发送');
+  expect((await question).postDataJSON().comparison.business_category).toBe('普通咨询');
+  await expect(page.locator('.metric').first()).toContainText('分钟');
+  await button('查看计算口径');
+  await expect(page.locator('dialog')).toContainText('普通咨询');
+  await expect(page.locator('dialog')).toContainText(String(inputs[0].count) + ' 个样本');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('按任务查看').selectOption('');
   await capture(page, 'compare');
   await page.locator('.stagebar .primary').click();
   await page.getByTitle('记录发现').first().waitFor();
   await capture(page, 'review');
+  await page.getByLabel('筛选环节').selectOption('task_completed');
+  await expect(page.locator('.review tbody tr').first().locator('td').nth(2)).toHaveText('办结');
+  await page.locator('.review tbody .textbutton').first().click();
+  await expect(page.locator('.review tbody')).toContainText('收到工单');
+  await expect(page.getByLabel('筛选环节')).toHaveValue('');
   await page.getByTitle('记录发现').first().click();
   await page.locator('dialog textarea').fill('已核对首条业务记录');
   await button('确认保存');
   await page.getByText('已核对首条业务记录', { exact: false }).first().waitFor();
   await page.locator('.stagebar .primary').click();
   await button('确认保存');
+  await expect(page.locator('.readable tbody').first().locator('tr')).toHaveCount(5);
+  await expect(page.getByLabel('排班试算')).toContainText('整班预算');
+  await expect(page.locator('.readable')).toContainText('已核对首条业务记录');
+  await expect(page.locator('.readable thead')).toContainText('演示数据');
   await page.getByText('查看我的报告').click();
   await expect(page.locator('.reports')).toContainText('复盘报告');
   await capture(page, 'profile');
@@ -66,6 +123,7 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await capture(page, 'home');
   await page.locator('.projects .panel').first().click();
   await page.getByRole('heading', { name: '追因复盘', exact: true }).waitFor();
+  await button('详细设置');
   await button('配置复验');
   await button('确认启动复验');
   await expect(page.getByRole('heading', { name: '模拟对比', exact: true })).toBeVisible();
@@ -94,10 +152,11 @@ test('空白项目、真实上传、手动建模、定版及版本隔离', async
   await page.locator('.welcome').getByText('新建项目').click();
   await page.getByPlaceholder('例如，客户服务 AI 应用工作区').fill('客服流程核对');
   await button('创建并进入');
+  await button('详细设置');
   await page.getByLabel('问题描述').fill('如何减轻人工坐席负担？');
-  await page.getByText('提升客户满意度', { exact: true }).click();
-  await page.getByLabel('业务场景', { exact: true }).selectOption({ label: '客户服务' });
-  await page.locator('.evaluation input[type=checkbox]').first().check();
+  await page.getByLabel('业务目标', { exact: true }).fill('减少客服重复答复次数');
+  await page.getByLabel('业务场景', { exact: true }).fill('物流查询');
+  await page.getByLabel('评估重点', { exact: true }).fill('人工操作量');
   await page.locator('.docs input[type=file]').setInputFiles({
     name: '制度.txt',
     mimeType: 'text/plain',
@@ -136,4 +195,68 @@ test('空白项目、真实上传、手动建模、定版及版本隔离', async
   await button('版本历史');
   await expect(page.locator('dialog')).toContainText('人工基线');
   await expect(page.locator('dialog')).toContainText('增加客服');
+});
+test('仓储项目按当前问题整理并复核，采纳后可以重开和继续编辑', async ({ page }) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const field = (name: string) => page.getByLabel(name, { exact: true });
+  await page.goto('/login');
+  await click('立即注册');
+  await page.locator('input[type=email]').fill('storage-' + Date.now() + '@example.org');
+  await page.locator('input[type=password]').fill('test-online-2026');
+  await click('注册并进入');
+  await page.locator('.welcome').getByText('新建项目').click();
+  await page.locator('dialog input').fill('仓库出库流程');
+  await click('创建并进入');
+  await click('详细设置');
+  for (const name of ['业务目标', '评估重点', '业务场景', '业务约束'])
+    await expect(field(name)).toHaveValue('');
+  await field('问题描述').fill('缩短出库时间。减少仓库人工工作量。');
+  await click('根据问题整理');
+  await expect(page.locator('.proposal')).toContainText('缩短出库时间');
+  await expect(field('业务目标')).toHaveValue('');
+  await page.locator('.proposal .btn').last().click();
+  await page.locator('dialog textarea').first().fill('缩短出库时间\n降低拣货工作量');
+  await click('保存建议');
+  await click('采纳');
+  await expect(field('业务目标')).toHaveValue('缩短出库时间\n降低拣货工作量');
+  await expect(field('评估重点')).toHaveValue('平均办结时长\n人工工作负荷');
+  await field('业务场景').fill('仓库拣货');
+  await field('业务约束').fill('易碎品逐件清点');
+  await click('下一步：业务建模');
+  await page.locator('.modeling').waitFor();
+  await page.reload();
+  await click('提出问题');
+  await click('详细设置');
+  await expect(field('业务目标')).toHaveValue(/拣货/);
+  await expect(field('业务约束')).toHaveValue('易碎品逐件清点');
+  await expect(field('评估重点')).toHaveValue('平均办结时长\n人工工作负荷');
+});
+test('简明视图以业务目标、流程和实际分工为主，保留按需编辑入口', async ({ page }) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
+  await page.goto('/login');
+  await click('立即注册');
+  await page.locator('input[type=email]').fill('guide-' + Date.now() + '@example.org');
+  await page.locator('input[type=password]').fill('guide-check-2026');
+  await click('注册并进入');
+  await click('创建客服示例');
+  const guide = page.locator('.guide');
+  await expect(guide).toContainText('判断依据');
+  await expect(guide.locator('input[type=number],textarea')).toHaveCount(0);
+  await click('进入业务建模');
+  await expect(guide.getByRole('img', { name: '业务流程图' })).toBeVisible();
+  await expect(guide.locator('input[type=number],textarea')).toHaveCount(0);
+  await click('进入方案共创');
+  await expect(guide).toContainText('高额赔付');
+  await expect(guide).toContainText('普通咨询');
+  await click('模拟对比');
+  await expect(guide).toContainText('AI 整理运行条件');
+  await expect(guide.locator('input[type=number]')).toHaveCount(0);
+  await expect(page.getByLabel('向 AI 助手提问')).toBeVisible();
+  await click('详细设置');
+  await expect(page.locator('.compare input[type=number]').first()).toBeVisible();
+  await click('返回简明视图');
+  await expect(guide).toContainText('选择方案与参照');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel('收起 AI 助手').click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

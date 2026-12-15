@@ -7,11 +7,10 @@ import {
   Paperclip,
   ChartColumnIncreasing,
   CloudUpload,
-  Headset,
+  Sparkles,
   Eye,
   Download,
   Trash2,
-  Info,
 } from '@lucide/vue';
 import { clone, api, type Doc } from './api';
 import { useApp, useWorkspace } from './store';
@@ -19,35 +18,39 @@ import DocPreview from './DocPreview.vue';
 import Modal from './Modal.vue';
 const app = useApp(),
   ws = useWorkspace();
-const draft = ref(clone(ws.project!.draft)),
-  goals = ['提升客户问题响应效率', '降低人工坐席工作负荷', '提升客户满意度', '优化服务运营成本'],
-  metrics = ['服务效果', '落地可行性', '投入与成本', '风险与合规'];
-const details = [
-  '问题解决率、响应时效',
-  '数据与系统条件、实施难度',
-  '人力、系统改造、运营成本',
-  '数据安全、内容合规',
-];
-const scenarios: Record<string, string> = {
-  客户服务:
-    '基于企业知识与业务流程，提供智能问答、工单辅助处理、坐席智能助手等能力，支持售前咨询、问题解答、工单分流与处理建议。',
-  财务审核: '提取票据要素，核对费用标准和审批权限，定位需要人工复核的异常项。',
-  人力资源: '整理岗位要求和入职流程，辅助员工查询制度与提交申请。',
-  供应链管理: '核对订单、库存和交付记录，跟进异常订单与补货需求。',
-  营销与销售: '汇总客户需求，辅助线索分类、商机分析和销售跟进。',
-};
-type List = 'goals' | 'evaluation';
-const lists: { field: List; title: string; options: string[]; sub: string }[] = [
-  {
-    field: 'goals',
-    title: '业务目标',
-    options: goals,
-    sub: '期望通过 AI 应用达成的业务结果（可多选）',
-  },
-  { field: 'evaluation', title: '评估重点', options: metrics, sub: '选择希望重点关注的维度（可多选）' },
-];
-const extra = ref({ goals: false, evaluation: false });
-const custom = ref(!Object.keys(scenarios).includes(draft.value.scenario) && !!draft.value.scenario);
+const draft = ref(clone(ws.project!.draft));
+const emit = defineEmits<{ organize: [ids: string[]] }>();
+const selected = ref<string[]>([]);
+const choosing = ref(false);
+const ready = computed(() => ws.docs.filter((d) => d.status === 'ready'));
+function ask() {
+  if (!draft.value.question.trim()) {
+    app.tell('先写下想解决的问题', true);
+    return;
+  }
+  selected.value = ready.value.slice(0, 12).map((d) => d.id);
+  if (ready.value.length && app.provider !== 'offline') choosing.value = true;
+  else emit('organize', []);
+}
+const fields = [
+  { field: 'goals', name: '业务目标', icon: Target },
+  { field: 'evaluation', name: '评估重点', icon: ChartColumnIncreasing },
+  { field: 'constraints', name: '业务约束', icon: Layers },
+] as const;
+type ScopeField = (typeof fields)[number]['field'];
+const textFields = ref({ goals: '', evaluation: '', constraints: '' });
+function syncText() {
+  for (const { field } of fields) textFields.value[field] = draft.value[field].join('\n');
+}
+syncText();
+function updateField(key: ScopeField, e: Event) {
+  const value = (e.target as HTMLTextAreaElement).value;
+  textFields.value[key] = value;
+  draft.value[key] = value
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 const preview = ref<Doc>(),
   clear = ref(false),
   drag = ref(false),
@@ -57,15 +60,6 @@ let timer: number,
   writing: Promise<void> | undefined,
   previous = JSON.stringify(draft.value);
 const dirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(ws.project?.draft));
-function other(key: List, options: string[]) {
-  return draft.value[key].filter((v) => !options.includes(v)).join('、');
-}
-function setOther(key: List, options: string[], value: string) {
-  draft.value[key] = [
-    ...draft.value[key].filter((v) => options.includes(v)),
-    ...value.split('、').filter((v) => v.trim()),
-  ];
-}
 watch(
   draft,
   () => {
@@ -81,8 +75,8 @@ watch(
   (next) => {
     if (next && !writing) {
       draft.value = clone(next);
+      syncText();
       previous = JSON.stringify(next);
-      custom.value = !!next.scenario && !Object.keys(scenarios).includes(next.scenario);
     }
   },
 );
@@ -114,9 +108,8 @@ async function flush() {
 async function resetForm() {
   await flush();
   await ws.changeProject({ clear_draft: true });
-  extra.value = { goals: false, evaluation: false };
+
   clear.value = false;
-  custom.value = false;
 }
 function next() {
   if (
@@ -149,11 +142,6 @@ async function remove(doc: Doc) {
   await api('documents/' + doc.id, 'DELETE');
   ws.docs = ws.docs.filter((d) => d.id !== doc.id);
 }
-function sceneChange(e: Event) {
-  const value = (e.target as HTMLSelectElement).value;
-  custom.value = value === '其他';
-  draft.value.scenario = custom.value ? '' : value;
-}
 onUnmounted(() => {
   clearTimeout(timer);
   ws.liveDraft = undefined;
@@ -162,111 +150,28 @@ onUnmounted(() => {
 });
 defineExpose({ flush, reset: () => (clear.value = true), next });
 </script>
+
 <template>
-  <div class="topic grid">
+  <div class="topic-work stack">
     <section class="panel question">
-      <div class="section-title">
-        <FileText />
-        <div>
-          <h3>问题描述 <em>*</em></h3>
-          <small>请简要描述当前的业务问题、挑战或待改进的痛点（建议 50–300 字）</small>
-        </div>
+      <div class="row wrap">
+        <h3 class="row"><FileText />业务问题</h3>
+        <small class="ml">{{ draft.question.length }} / 300</small>
       </div>
-      <div class="counted">
-        <textarea
-          v-model="draft.question"
-          aria-label="问题描述"
-          maxlength="300"
-          placeholder="描述业务现状、主要痛点，以及希望 AI 帮你解决的问题…"
-        ></textarea
-        ><small>{{ draft.question.length }} / 300</small>
-      </div>
-      <div v-if="error" class="error">{{ error }}，请保留输入并重新核对。</div>
-    </section>
-    <section v-for="entry in lists" :key="entry.field" :class="['panel', entry.field]">
-      <div class="section-title">
-        <component :is="entry.field === 'goals' ? Target : ChartColumnIncreasing" />
-        <div>
-          <h3>{{ entry.title }} <em>*</em> <Info v-if="entry.field === 'goals'" class="tiny" /></h3>
-          <small>{{ entry.sub }}</small>
-        </div>
-      </div>
-      <div class="checks">
-        <label
-          v-for="(choice, i) in entry.options"
-          :key="choice"
-          :class="{ checked: draft[entry.field].includes(choice) }"
-          ><input type="checkbox" :value="choice" v-model="draft[entry.field]" /><span
-            >{{ choice
-            }}<template v-if="entry.field === 'evaluation'">（如：{{ details[i] }}）</template></span
-          ></label
-        >
-        <div class="row custom-check">
-          <label
-            ><input
-              type="checkbox"
-              :checked="extra[entry.field] || !!other(entry.field, entry.options)"
-              @change="
-                extra[entry.field] = ($event.target as HTMLInputElement).checked;
-                if (!extra[entry.field]) setOther(entry.field, entry.options, '');
-              "
-            />其他（可自定义）</label
-          >
-          <input
-            placeholder="请输入具体内容"
-            :value="other(entry.field, entry.options)"
-            @focus="extra[entry.field] = true"
-            @input="setOther(entry.field, entry.options, ($event.target as HTMLInputElement).value)"
-          />
-        </div>
-      </div>
-    </section>
-    <section class="panel scene">
-      <div class="section-title">
-        <Layers />
-        <div>
-          <h3>业务场景 <em>*</em></h3>
-          <small>选择本次重点探索的 AI 应用场景</small>
-        </div>
-      </div>
-      <div class="scene-input">
-        <Headset /><select
-          :value="custom ? '其他' : draft.scenario"
-          @change="sceneChange"
-          aria-label="业务场景"
-        >
-          <option value="" disabled>选择业务场景</option>
-          <option v-for="(_, k) in scenarios" :key="k">{{ k }}</option>
-          <option>其他</option>
-        </select>
-      </div>
-      <input v-if="custom" v-model="draft.scenario" placeholder="输入业务场景" />
-      <div v-else class="hint">
-        <b>场景示例 · {{ draft.scenario || '客户服务' }}</b>
-        <p>{{ scenarios[draft.scenario || '客户服务'] }}</p>
-      </div>
-      <details>
-        <summary>
-          业务约束{{ draft.constraints.length ? '（' + draft.constraints.length + '）' : '（选填）' }}
-        </summary>
-        <textarea
-          placeholder="如审批权限、合规条件，每行一条"
-          :value="draft.constraints.join('\n')"
-          @change="
-            draft.constraints = ($event.target as HTMLTextAreaElement).value
-              .split('\n')
-              .map((s) => s.trim())
-              .filter(Boolean)
-          "
-        ></textarea>
-      </details>
+      <textarea
+        v-model="draft.question"
+        aria-label="问题描述"
+        placeholder="你要决定哪些工作交给 AI？目前最担心什么？"
+        maxlength="300"
+        rows="2"
+      />
     </section>
     <section class="panel docs">
       <div class="section-title">
         <Paperclip />
         <div>
           <h3>相关材料</h3>
-          <small>上传与业务相关的材料（可选），帮助 AI 更准确理解业务背景</small>
+          <small>可上传制度、流程说明或业务记录</small>
         </div>
       </div>
       <input
@@ -312,10 +217,94 @@ defineExpose({ flush, reset: () => (clear.value = true), next });
         ><button title="移出列表" @click="remove(doc)"><Trash2 /></button>
       </div>
     </section>
+    <section class="panel priority">
+      <div class="row wrap">
+        <h3 class="row"><Sparkles />确定评估范围</h3>
+        <small>{{
+          app.provider === 'offline'
+            ? '离线提取，场景和约束请自行核实'
+            : '可直接填写，或让助手根据问题和资料提出建议'
+        }}</small>
+        <button class="btn ml" :disabled="!draft.question.trim() || ws.busy" @click="ask">
+          <Sparkles />{{ app.provider === 'offline' ? '根据问题整理' : 'AI 整理课题' }}
+        </button>
+      </div>
+      <label class="scene-field"
+        >业务场景<input aria-label="业务场景" v-model="draft.scenario"
+      /></label>
+      <div class="grid topic-fields">
+        <label v-for="f in fields" :key="f.field"
+          ><span class="row"
+            ><component :is="f.icon" />{{ f.name
+            }}<small v-if="f.field === 'constraints'">选填</small></span
+          >
+          <textarea
+            :aria-label="f.name"
+            rows="4"
+            :value="textFields[f.field]"
+            @input="updateField(f.field, $event)"
+          />
+        </label>
+      </div>
+      <small>每行一项。评估重点会随本次输入保存，用来确定对比时优先查看的指标。</small>
+    </section>
   </div>
+  <Modal title="选择整理课题的依据" v-if="choosing" @close="choosing = false">
+    <p>助手将参考当前业务问题和勾选的资料。采纳后才会更新左侧表单。</p>
+    <label v-for="d in ready" :key="d.id" class="row"
+      ><input v-model="selected" type="checkbox" :value="d.id" />{{ d.name }}</label
+    >
+    <button
+      class="primary"
+      :disabled="selected.length > 12"
+      @click="
+        choosing = false;
+        emit('organize', selected);
+      "
+    >
+      生成建议
+    </button>
+  </Modal>
   <DocPreview v-if="preview" :id="preview.id" :name="preview.name" @close="preview = undefined" />
   <Modal v-if="clear" title="清空课题填写内容？" @close="clear = false"
     ><p>已上传的材料和历史版本会保留。</p>
     <button class="primary" @click="resetForm">确认清空</button></Modal
   >
 </template>
+<style scoped>
+.topic-work .panel {
+  padding: 0.9rem 1.05rem;
+  margin: 0;
+}
+.topic-work .section-title {
+  margin-bottom: 0.5rem;
+}
+.topic-work .upload {
+  min-height: 3.7rem;
+  padding: 0.5rem;
+}
+.topic-work textarea {
+  margin-top: 0.42rem;
+  min-height: 3rem;
+  line-height: 1.55;
+}
+.scene-field {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.65rem 0;
+  white-space: nowrap;
+}
+.scene-field input {
+  margin: 0;
+  flex: 1;
+}
+.topic-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.54rem;
+}
+.topic-fields svg {
+  color: #bf7d3b;
+}
+</style>

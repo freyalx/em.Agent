@@ -48,12 +48,18 @@ async function submit() {
     <div class="brand"><img src="/mark.svg" />AI 入企沙盘</div>
     <div class="signin">
       <section class="intro">
-        <div class="row eyebrow"><span></span>企业 AI 应用工作台</div>
-        <h1>找到适合业务的<br /><em>AI 落地方案</em></h1>
-        <p>梳理业务流程，对比人机协作方案，<br />让每一次决策都有依据。</p>
+        <div class="row eyebrow"><span></span>企业 AI 决策工作台</div>
+        <h1>企业 AI 部署前的<br /><em>组织级试运行</em></h1>
+        <p>用同一批业务比较不同分工，<br />看清交接、等待和用人成本。</p>
         <div class="journey">
           <div
-            v-for="(icon, i) in [MessagesSquare, Network, UsersRound, ChartNoAxesCombined, ScanSearch]"
+            v-for="(icon, i) in [
+              MessagesSquare,
+              Network,
+              UsersRound,
+              ChartNoAxesCombined,
+              ScanSearch,
+            ]"
             :key="i"
           >
             <span><component :is="icon" /></span>{{ steps[i] }}

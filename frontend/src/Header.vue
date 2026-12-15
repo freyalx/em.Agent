@@ -64,7 +64,9 @@ onMounted(tasks);
         aria-label="任务进度"
       >
         <Bell /><i v-if="jobs.length"></i></button
-      ><button class="icon" @click="panel = '使用帮助'" aria-label="使用帮助"><CircleHelp /></button>
+      ><button class="icon" @click="panel = '使用帮助'" aria-label="使用帮助">
+        <CircleHelp />
+      </button>
       <div class="divider"></div>
       <button class="row account" @click="panel = panel === 'user' ? '' : 'user'">
         <span class="avatar"><UserRound /></span><b>{{ app.user?.nickname }}</b
@@ -93,6 +95,8 @@ onMounted(tasks);
               : app.provider === 'codex_cli'
                 ? 'Codex CLI（完整回复）'
                 : '模型 API（流式回复）'
+          }}<br />任务编排 ·
+          {{ app.orchestrator === 'openjiuwen' ? 'openJiuwen Agent Core' : '直接调用'
           }}<br />执行方式 · {{ app.engine === 'mock' ? '演示数据' : 'AgentSociety 2' }}
         </div></template
       >
