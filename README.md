@@ -1,48 +1,93 @@
-# AI 入企沙盘
+# AI 入企沙盘 · em.Agent
 
-从业务问题开始，上传制度和工单资料，核对业务模型，再对比 AI 与人工的分工方案。右侧助手在五个页面间保留对话。涉及修改时，先看建议，采纳后再写入草稿。
+**企业 AI 部署决策平台**。在上线前预演人和 AI 的分工，比较不同方案对办理时间、人员负荷和成本的影响，帮助团队确定试点范围。
 
-![提出问题和右侧助手](docs/preview/topic.png)
+[演示视频](docs/demo/em-agent.mp4) · [分段解说稿](docs/demo/解说稿.md) · [中文字幕](docs/demo/em-agent.zh-CN.srt) · [复现门店案例](examples/README.md) · [开发联调](docs/真实环境联调.md)
 
-[业务建模](docs/preview/model.png) · [方案共创](docs/preview/plans.png) · [模拟对比](docs/preview/compare.png) · [追因复盘](docs/preview/review.png)
+[![模拟对比页面，按收银故障查看两种分工的平均办结时间，右侧助手解释等待时间的变化](docs/demo/comparison.jpg)](docs/demo/em-agent.mp4)
 
-## 本机运行
+视频为横屏完整讲解版，约 8 分 31 秒，1080p、50 帧、452 MB。**00:00** 介绍平台，**02:53** 解释推演原理，**04:10** 开始门店案例，**07:28** 验证是否值得扩大试点。视频使用 Git LFS 存储，可在文件页下载。
 
-使用 Python 3.12、Node.js 22.12 以上版本和两个 PowerShell 窗口，均从仓库根目录开始。首次体验用本机 SQLite、离线助手和演示执行器，不需要模型密钥。
+## 平台怎样帮助决策
 
-**窗口一启动后端**
+业务人员可以直接描述需求、附上已有资料，在右侧与 AI 助手核对建议。简明视图展示当前结论，详细设置提供逐项编辑、版本管理和完整图表。
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-$env:PYTHONUTF8 = "1"
-.\.venv\Scripts\python.exe -m alembic upgrade head
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+| 环节 | 需要回答的问题 | 交给下一步的结果 |
+| --- | --- | --- |
+| 提出问题 | 企业希望改善什么，怎样衡量？ | 业务目标、评估指标和限制条件 |
+| 业务建模 | 今天由谁处理，工作怎样交接？ | 岗位、人数、流程图、规则来源和待验证假设 |
+| 方案共创 | AI 能分担哪些任务，异常由谁接手？ | 经过权限和复核检查的方案版本 |
+| 模拟对比 | 处理同一批任务，收益和代价各是多少？ | 各方案的可比指标和分项结果 |
+| 追因复盘 | 差异发生在哪里，调整后是否改善？ | 任务证据、单因素复验结果和复盘报告 |
+
+**演示案例**　两名技术专员既回答门店咨询，也排查收银故障。让 AI 分担咨询后，故障能否更早解决？上传[门店服务台工作说明](examples/门店技术支持/门店服务台工作说明.txt)，按[五步示例](examples/README.md)核对模型、比较分工并保存报告。示例数据均为虚构。
+
+## 在 Linux 或 WSL 启动
+
+准备 Python 3.12 和 venv（或 uv）、Linux 版 Node.js 22.12 以上及 npm。以下命令在仓库根目录执行。首次启动会安装依赖、构建前端、迁移数据库，需联网或已有依赖缓存。
+
+```bash
+# 使用已在 Linux 环境登录的 Codex CLI
+codex login status
+bash scripts/linux.sh --provider codex_cli
 ```
 
-**窗口二启动前端**
+打开[本机工作台](http://127.0.0.1:15207/)注册或登录。可以用[健康检查](http://127.0.0.1:15207/health)查看当前配置。按 Ctrl+C 停止服务。
 
-```powershell
-Set-Location frontend
-npm.cmd ci
-npm.cmd run dev
+| 使用方式 | 启动命令 | 说明 |
+| --- | --- | --- |
+| Codex CLI | `bash scripts/linux.sh --provider codex_cli` | 资料提取、对话和建议卡 |
+| HTTP 模型 | `bash scripts/linux.sh --provider http` | 先设置 `EM_LLM_URL`、`EM_LLM_MODEL`、`EM_LLM_KEY` |
+| 离线体验 | `bash scripts/linux.sh` | 可打开示例、手动编辑并运行对比，助手仅提供本地提示 |
+
+模型会接收问题、相关对话和选中的资料片段。请使用允许发送的资料。默认 SQLite 数据库和上传文件在 `~/.local/share/em-agent`，依赖缓存在 `~/.cache/emagent-dev`。其他模型、PostgreSQL 和端口配置见[联调说明](docs/真实环境联调.md)。
+
+<details>
+<summary>仅下载代码，或补取完整视频</summary>
+
+运行工作台无需视频。装有 Git LFS 的环境可在克隆时跳过大文件，需要视频时再拉取。请切换到包含本次改动的分支后执行最后一行。
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/freyalx/em.Agent.git
+cd em.Agent
+git lfs pull --include="docs/demo/em-agent.mp4"
 ```
 
-打开 [本机工作台](http://127.0.0.1:5173)，注册后点击「创建客服示例」。该操作会在当前账号下创建一份虚构资料、一个已确认模型和三份方案。到「方案共创」核对第三份草稿并定版，再到「模拟对比」选择基线并开始对比。「追因复盘」可以对照任务记录保存发现和报告。报告从「我的」重新打开。
+</details>
 
-## 开启真实助手
+## 推演依据与边界
 
-仅在受信任的个人电脑上使用本机 CLI。先确认 `codex login status`，再在窗口一设置下列变量，重新运行启动后端的命令。
+- **openJiuwen** 编排资料提取、规则校验、结果汇总和模型调用。用户采纳后才写入变更，保存运行条件与启动对比分开确认。
+- **AgentSociety 2** 调度岗位智能体。平台固定任务输入与随机种子，按岗位容量、处理耗时、分流和复核规则推进事件，记录任务的处理、转交、等待与办结。
+- **结果解释** 依据当前运行记录。助手可按业务目标选择已有指标。流程图用于核对业务，只有已配置的执行规则参与计算。单次测算依赖输入假设，需用历史数据和实际试点验证。
 
-```powershell
-$env:EM_LLM_PROVIDER = "codex_cli"
+## 目录与维护入口
+
+```text
+backend/
+  app/
+    main.py          FastAPI 入口
+    core/  db/       配置、权限、数据库会话与公共表
+    modules/         账号、项目、助手、建模、方案、对比、报告
+    integrations/    openJiuwen、模型客户端、方案校验、AgentSociety
+    workers/         后台推演任务
+  migrations/        Alembic 数据库迁移
+  tests/  checks/    自动化测试与真实环境联调脚本
+frontend/
+  src/
+    pages/           登录、工作台、个人中心与项目页面
+    workspace/       右侧助手、简明视图与结果分析
+      details/       五个环节的详细设置
+    components/      导航、流程图、预览、预算与报告等组件
+    domain/          业务量导入、指标、分析和示例数据
+    styles/          公共样式与页面样式
+    api.ts  store.ts 公共请求与状态管理
+  tests/             Playwright 浏览器流程
+scripts/             Linux 启动、依赖安装和稳定性检查
+examples/            四组可上传的虚构业务资料
+docs/
+  demo/              成片、字幕、解说稿和界面预览
+  archive/           早期环境记录、验证报告与旧版截图
 ```
 
-可在 [健康检查](http://127.0.0.1:8000/health) 查看当前模式。CLI 返回完整回复，逐段输出用 `http` 模式。只用获准发送给模型的资料。模型选择与执行引擎相互独立，`mock` 的对比结果仅供流程演示。
-
-## 测试与协作
-
-- 在仓库根目录执行 `.\.venv\Scripts\python.exe -m pytest -q`。PostgreSQL 集成测试需要专用的 `TEST_POSTGRES_URL`。无符号链接权限的 Windows 环境可在 WSL 跑全套。
-- 运行 `.\.venv\Scripts\python.exe backend/checks/live_codex.py` 会通过真实 Codex CLI 处理脚本生成的虚构制度并消耗账户额度。该检查独立于自动化测试，使用临时库，回答会因模型而异。
-- 前端使用 Vue 3、TypeScript、Vite、Vue Router 和 Pinia。进入 `frontend` 后执行 `npm.cmd run build`。浏览器测试使用本机 Chrome，先将 `$env:EM_E2E_PYTHON = (Resolve-Path ..\.venv\Scripts\python.exe).Path`，再执行 `npm.cmd run test:e2e`。测试使用独立端口、临时数据库和离线助手。
-- [开发公约](docs/项目开发公约.md) · [配置、接口及验收](docs/后端实施与验收.md) · [完整 OpenAPI](docs/openapi_workspace.json) · [③④⑤交接手册](docs/handoff_to_partner.md)
+**开发与验收**　[项目公约](docs/项目开发公约.md) · [后端实现](docs/后端实施与验收.md) · [完整接口](docs/openapi_workspace.json) · [方案、对比和复盘交接](docs/handoff_to_partner.md) · [测试与复现](docs/真实环境联调.md) · [参赛检查清单](docs/DEMO参赛检查清单.md)
