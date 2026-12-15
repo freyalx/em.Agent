@@ -10,12 +10,12 @@ import {
   type Report,
   type Trial,
   type Inputs,
-} from './api';
-import { useApp, useWorkspace } from './store';
-import { measures, mins, metricTitle } from './insights';
-import { stageName, executionLabel } from './metrics';
-import Modal from './Modal.vue';
-import ReportView from './ReportView.vue';
+} from '../api';
+import { useApp, useWorkspace } from '../store';
+import { measures, mins, metricTitle } from '../domain/insights';
+import { stageName, executionLabel } from '../domain/metrics';
+import Modal from '../components/Modal.vue';
+import ReportView from '../components/ReportView.vue';
 import { Sparkles, ChartColumnIncreasing, Search, ShieldCheck } from '@lucide/vue';
 const props = defineProps<{ step: number }>();
 const ws = useWorkspace(),

@@ -13,11 +13,11 @@ import {
   ArrowLeft,
   ArrowRight,
 } from '@lucide/vue';
-import { all, api, post, type Trial, type Plan, type Report, date, statuses } from './api';
-import { executionSource, stageName, titles, keys, change, metric, fmt } from './metrics';
-import { useApp, useWorkspace } from './store';
-import Modal from './Modal.vue';
-import ReportView from './ReportView.vue';
+import { all, api, post, type Trial, type Plan, type Report, date, statuses } from '../../api';
+import { executionSource, stageName, titles, keys, change, metric, fmt } from '../../domain/metrics';
+import { useApp, useWorkspace } from '../../store';
+import Modal from '../../components/Modal.vue';
+import ReportView from '../../components/ReportView.vue';
 const eventNames: Record<string, string> = {
   task_created: '收到工单',
   ai_processed: 'AI 处理',

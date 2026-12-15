@@ -14,18 +14,18 @@ import {
   Trash2,
   PanelLeft,
 } from '@lucide/vue';
-import { steps, date } from './api';
-import { useApp, useWorkspace } from './store';
-import Header from './Header.vue';
-import Topic from './Topic.vue';
-import Modeling from './Modeling.vue';
-import Plans from './Plans.vue';
-import Compare from './Compare.vue';
-import Review from './Review.vue';
-import Guide from './Guide.vue';
-import Results from './Results.vue';
-import './guide.css';
-import Assistant from './Assistant.vue';
+import { steps, date } from '../api';
+import { useApp, useWorkspace } from '../store';
+import Header from '../components/Header.vue';
+import Topic from '../workspace/details/Topic.vue';
+import Modeling from '../workspace/details/Modeling.vue';
+import Plans from '../workspace/details/Plans.vue';
+import Compare from '../workspace/details/Compare.vue';
+import Review from '../workspace/details/Review.vue';
+import Guide from '../workspace/Guide.vue';
+import Results from '../workspace/Results.vue';
+import '../styles/guide.css';
+import Assistant from '../workspace/Assistant.vue';
 const app = useApp(),
   ws = useWorkspace(),
   router = useRouter(),

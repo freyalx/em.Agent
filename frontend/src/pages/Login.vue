@@ -15,8 +15,8 @@ import {
   ScanSearch,
   Sparkles,
 } from '@lucide/vue';
-import { post, steps } from './api';
-import { useApp } from './store';
+import { post, steps } from '../api';
+import { useApp } from '../store';
 const app = useApp(),
   router = useRouter();
 const signup = ref(false),

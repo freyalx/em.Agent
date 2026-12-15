@@ -1,4 +1,4 @@
-import type { Metric, Run } from './api';
+import type { Metric, Run } from '../api';
 
 export function executionSource(run?: Run) {
   if (!run || run.status !== 'completed') return '';

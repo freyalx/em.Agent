@@ -16,9 +16,9 @@ import {
   LockKeyhole,
   Save,
 } from '@lucide/vue';
-import { clone, date, api, post, patch, download, type Plan, type Model } from './api';
-import { useApp, useWorkspace } from './store';
-import Modal from './Modal.vue';
+import { clone, date, api, post, patch, download, type Plan, type Model } from '../../api';
+import { useApp, useWorkspace } from '../../store';
+import Modal from '../../components/Modal.vue';
 const emit = defineEmits<{ move: [n: number] }>();
 const ws = useWorkspace(),
   app = useApp();

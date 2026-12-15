@@ -21,11 +21,11 @@ import {
   FilePlus,
   MessageSquareText,
 } from '@lucide/vue';
-import { api, all, post, patch, type ChatMessage, type Card } from './api';
-import { useApp, useWorkspace } from './store';
-import { stageName } from './metrics';
-import Modal from './Modal.vue';
-import DocPreview from './DocPreview.vue';
+import { api, all, post, patch, type ChatMessage, type Card } from '../api';
+import { useApp, useWorkspace } from '../store';
+import { stageName } from '../domain/metrics';
+import Modal from '../components/Modal.vue';
+import DocPreview from '../components/DocPreview.vue';
 const props = defineProps<{ step: number }>();
 const emit = defineEmits<{ close: []; move: [n: number] }>();
 const app = useApp(),

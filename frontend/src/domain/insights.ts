@@ -1,4 +1,4 @@
-import type { Comparison, Trial, Metric } from './api';
+import type { Comparison, Trial, Metric } from '../api';
 import { titles, metric, fmt, change } from './metrics';
 const extra: Record<string, string> = {
   wait: '累计排队时间',

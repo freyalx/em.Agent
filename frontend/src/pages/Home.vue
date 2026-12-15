@@ -15,12 +15,12 @@ import {
   ChevronRight,
   LogOut,
 } from '@lucide/vue';
-import { api, all, post, patch, steps, date, type Project, type Report, type User } from './api';
-import { useApp } from './store';
-import Header from './Header.vue';
-import Modal from './Modal.vue';
-import ReportView from './ReportView.vue';
-import { createExample } from './example';
+import { api, all, post, patch, steps, date, type Project, type Report, type User } from '../api';
+import { useApp } from '../store';
+import Header from '../components/Header.vue';
+import Modal from '../components/Modal.vue';
+import ReportView from '../components/ReportView.vue';
+import { createExample } from '../domain/example';
 const app = useApp(),
   route = useRoute(),
   router = useRouter(),

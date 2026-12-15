@@ -15,8 +15,8 @@ import {
   Check,
   Lightbulb,
 } from '@lucide/vue';
-import { useApp, useWorkspace } from './store';
-import { post, statuses, date, type Trial } from './api';
+import { useApp, useWorkspace } from '../../store';
+import { post, statuses, date, type Trial } from '../../api';
 import {
   executionLabel,
   executionSource,
@@ -27,10 +27,10 @@ import {
   metric,
   palette,
   change,
-} from './metrics';
-import { importLoads, columns, type Load } from './loads';
-import Modal from './Modal.vue';
-import ShiftBudget from './ShiftBudget.vue';
+} from '../../domain/metrics';
+import { importLoads, columns, type Load } from '../../domain/loads';
+import Modal from '../../components/Modal.vue';
+import ShiftBudget from '../../components/ShiftBudget.vue';
 const ws = useWorkspace(),
   app = useApp();
 const emit = defineEmits<{ move: [n: number] }>();

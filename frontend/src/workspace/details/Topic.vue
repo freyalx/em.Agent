@@ -12,10 +12,10 @@ import {
   Download,
   Trash2,
 } from '@lucide/vue';
-import { clone, api, type Doc } from './api';
-import { useApp, useWorkspace } from './store';
-import DocPreview from './DocPreview.vue';
-import Modal from './Modal.vue';
+import { clone, api, type Doc } from '../../api';
+import { useApp, useWorkspace } from '../../store';
+import DocPreview from '../../components/DocPreview.vue';
+import Modal from '../../components/Modal.vue';
 const app = useApp(),
   ws = useWorkspace();
 const draft = ref(clone(ws.project!.draft));

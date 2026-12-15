@@ -1,5 +1,5 @@
-import type { Doc } from './api';
-import { api } from './api';
+import type { Doc } from '../api';
+import { api } from '../api';
 
 export type Load = {
   task_type: string;

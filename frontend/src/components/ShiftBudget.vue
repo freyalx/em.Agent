@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { Comparison } from './api';
+import type { Comparison } from '../api';
 const props = defineProps<{ rows: Comparison['stage_distribution'] }>();
 const estimates = computed(() =>
   props.rows.flatMap(({ run_id, plan_title, staffing }) =>

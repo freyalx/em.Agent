@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { titles } from './metrics';
+import { titles } from '../domain/metrics';
 const props = defineProps<{ body: string }>();
 // Keep the complete, immutable report available for audits and older formats.
 const view = computed(() => {

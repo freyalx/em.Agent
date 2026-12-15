@@ -17,11 +17,11 @@ import {
   Copy,
   Database,
 } from '@lucide/vue';
-import { useApp, useWorkspace } from './store';
-import { clone, post, patch, type Content, type Model } from './api';
-import Flow from './Flow.vue';
-import DocPreview from './DocPreview.vue';
-import Modal from './Modal.vue';
+import { useApp, useWorkspace } from '../../store';
+import { clone, post, patch, type Content, type Model } from '../../api';
+import Flow from '../../components/Flow.vue';
+import DocPreview from '../../components/DocPreview.vue';
+import Modal from '../../components/Modal.vue';
 const ws = useWorkspace(),
   app = useApp(),
   m = computed(() => ws.model),

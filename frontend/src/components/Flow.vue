@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Graph, layout } from '@dagrejs/dagre';
-import type { Content } from './api';
+import type { Content } from '../api';
 const props = defineProps<{ workflow: Content['workflow'] }>();
 const drawing = computed(() => {
   const g = new Graph({ multigraph: true }).setGraph({

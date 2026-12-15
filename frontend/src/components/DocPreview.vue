@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue';
 import { Download } from '@lucide/vue';
 import Modal from './Modal.vue';
-import { api } from './api';
+import { api } from '../api';
 const props = defineProps<{ id: string; name?: string; locator?: string }>();
 defineEmits<{ close: [] }>();
 const parts = ref<{ locator: string; text: string }[]>([]),

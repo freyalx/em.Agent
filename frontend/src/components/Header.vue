@@ -10,8 +10,8 @@ import {
   LogOut,
   LayoutGrid,
 } from '@lucide/vue';
-import { all, post, type Trial } from './api';
-import { useApp, useWorkspace } from './store';
+import { all, post, type Trial } from '../api';
+import { useApp, useWorkspace } from '../store';
 import Modal from './Modal.vue';
 defineProps<{ compact?: boolean }>();
 const router = useRouter(),

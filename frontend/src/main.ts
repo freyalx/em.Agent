@@ -3,13 +3,13 @@ import { createPinia } from 'pinia';
 import { createRouter, createWebHistory } from 'vue-router';
 import { ApiError } from './api';
 import App from './App.vue';
-import Login from './Login.vue';
-import Home from './Home.vue';
-import Workspace from './Workspace.vue';
+import Login from './pages/Login.vue';
+import Home from './pages/Home.vue';
+import Workspace from './pages/Workspace.vue';
 import { useApp } from './store';
-import './style.css';
-import './workspace.css';
-import './steps.css';
+import './styles/style.css';
+import './styles/workspace.css';
+import './styles/steps.css';
 
 const router = createRouter({
   history: createWebHistory(),

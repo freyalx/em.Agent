@@ -1,4 +1,4 @@
-import { api, post, type Project, type Model, type Plan, type Doc } from './api';
+import { api, post, type Project, type Model, type Plan, type Doc } from '../api';
 
 import { columns } from './loads';
 

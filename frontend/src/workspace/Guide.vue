@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, inject, ref } from 'vue';
 import { FileText, Paperclip, Sparkles, MessageSquareText, Check, FolderOpen } from '@lucide/vue';
-import { post, patch, clone, type Model, type Plan } from './api';
-import { useApp, useWorkspace } from './store';
-import Flow from './Flow.vue';
-import DocPreview from './DocPreview.vue';
+import { post, patch, clone, type Model, type Plan } from '../api';
+import { useApp, useWorkspace } from '../store';
+import Flow from '../components/Flow.vue';
+import DocPreview from '../components/DocPreview.vue';
 const props = defineProps<{ step: number }>();
 const ws = useWorkspace(),
   app = useApp();
