@@ -10,6 +10,36 @@ from sqlalchemy import select
 from .models import Message
 
 
+def selected_comparison(data, query):
+    """Keep the assistant's totals and evidence in the same slice as the UI."""
+    category = query.business_category
+    bucket = query.time_bucket
+    by_type = category not in (None, "ALL")
+    by_time = bucket not in (None, "ALL")
+    if by_type and category not in data["available_business_categories"]:
+        raise ValidationError(message="当前对比没有这个任务类型，请重新选择")
+    if by_time and bucket not in data["available_time_buckets"]:
+        raise ValidationError(message="当前对比没有这个时段，请重新选择")
+    if by_type or by_time:
+        candidates = data["category_breakdown" if by_type else "trends"]
+        sliced = {
+            s["run_id"]: [
+                m
+                for m in s["metrics"]
+                if m["business_category"] == (category or "ALL")
+                and m["time_bucket"] == (bucket or "ALL")
+            ]
+            for s in candidates
+        }
+        for row in data["summary"]:
+            row["metrics"] = sliced.get(row["run_id"], [])
+        if by_type:
+            data.pop("category_breakdown", None)
+        if by_time:
+            data.pop("trends", None)
+    return data
+
+
 def collect(auth, conversation, q):
     db = auth.db
     pid = conversation.project_id
@@ -36,6 +66,29 @@ def collect(auth, conversation, q):
     ):
         raise ValidationError(message="请选择当前页面中的对象")
     model_id = q.model_id
+    if q.comparison_plan_ids:
+        if (
+            q.step != 4
+            or not model_id
+            or q.experiment_id
+            or len(set(q.comparison_plan_ids)) != len(q.comparison_plan_ids)
+        ):
+            raise ValidationError(message="请在新对比中选择同一模型的已定版方案")
+        facts["candidates"] = {}
+        for key in q.comparison_plan_ids:
+            candidate = plans.get_plan(db, key)
+            if candidate.project_id != pid or candidate.model_version_id != model_id:
+                raise NotFoundError()
+            if candidate.status != "frozen":
+                raise ValidationError(message="请先定版所选方案")
+            facts["candidates"][key] = candidate.config.model_dump(mode="json")
+            citations.append(
+                {
+                    "plan_id": key,
+                    "title": candidate.title,
+                    "revision": candidate.revision,
+                }
+            )
     if q.plan_id:
         plan = plans.get_plan(db, q.plan_id)
         if plan.project_id != pid or model_id and plan.model_version_id != model_id:
@@ -52,7 +105,19 @@ def collect(auth, conversation, q):
             raise NotFoundError()
         model_id = exp.model_version_id
         comparison = experiments.get_comparison(db, exp.id, q.comparison)
-        facts["comparison"] = comparison.model_dump(mode="json")
+        facts["comparison"] = selected_comparison(
+            comparison.model_dump(mode="json"), q.comparison
+        )
+        facts["scope"] = q.comparison.model_dump(exclude_none=True)
+        frozen = exp.snapshot.conditions.extra_conditions.get("topic")
+        if isinstance(frozen, dict) and isinstance(frozen.get("question"), str):
+            facts["topic"] = frozen
+        if q.step == 5:
+            facts["event_filter"] = q.events.model_dump(exclude_none=True)
+        facts["run_sources"] = {
+            r.id: r.execution.model_dump(mode="json") if r.execution else None
+            for r in exp.runs
+        }
         facts["conditions"] = exp.snapshot.conditions.model_dump(mode="json")
         facts["plans"] = {
             run.plan_version_id: plans.get_plan(
@@ -68,9 +133,15 @@ def collect(auth, conversation, q):
             }
         )
         if q.run_id:
+            facts["selected_run_id"] = q.run_id
             if not any(r.id == q.run_id for r in exp.runs):
                 raise NotFoundError()
-            events = experiments.list_run_events(db, q.run_id, q.events)
+            filters = q.events.model_copy()
+            for name, value in facts["scope"].items():
+                if value != "ALL":
+                    setattr(filters, name, value)
+            events = experiments.list_run_events(db, q.run_id, filters)
+            facts["event_total"] = events.total
             facts["events"] = [e.model_dump(mode="json") for e in events.items]
             citations.extend(
                 {
@@ -100,5 +171,23 @@ def collect(auth, conversation, q):
         .order_by(Message.seq.desc())
         .limit(12)
     )
-    facts["history"] = [{"role": m.role, "text": m.text[:3000]} for m in recent][::-1]
+    history = []
+    for m in recent:
+        prior = m.context or {}
+        if prior.get("comparison_plan_ids") and sorted(
+            prior["comparison_plan_ids"]
+        ) != sorted(q.comparison_plan_ids):
+            continue
+        if prior.get("experiment_id") and prior["experiment_id"] != q.experiment_id:
+            continue
+        if (
+            q.experiment_id
+            and prior.get("experiment_id") == q.experiment_id
+            and prior.get("comparison") != context.get("comparison")
+        ):
+            continue
+        history.append(
+            {"role": m.role, "text": m.text[:3000], "page": prior.get("step")}
+        )
+    facts["history"] = history[::-1]
     return context, facts

@@ -396,8 +396,10 @@ def test_full_workflow(client):
     report = ok(
         c.post(path + "/reports", json={"title": "费用审核报告", "run_ids": [run]})
     )
+    assert "排班试算 · " in report["body"] and "未计班后工资" in report["body"]
     c.post("auth/logout")
     ok(c.post("auth/login", json=credentials))
+    assert "排班试算 · " in ok(c.get("reports/" + report["id"]))["body"]
     assert ok(c.get("me/reports"))["items"][0]["id"] == report["id"]
     assert ok(c.get(q))["items"][-1]["actions"][0]["status"] == "applied"
     ok(c.post("auth/register", json={**credentials, "email": "other@example.org"}))
@@ -517,3 +519,97 @@ def test_model_provider_stream_and_failure(client, monkeypatch):
     assert "event: error" in c.get("messages/" + failed["reply_id"] + "/stream").text
     assert requests[-1]["history"][-1]["text"] == reply["text"]
     assert ok(c.get(p))["revision"] == 1
+
+
+def test_conversation_inputs_create_one_reviewed_snapshot(client):
+    c = client
+    p = project(c)
+    q = chat(c, p)
+    m = ok(c.post(p + "/models", json={"content": model(upload(c, p))}))["id"]
+    ok(c.post("models/" + m + "/confirm", json={"expected_revision": 1}))
+    versions = []
+    for n in (1, 2):
+        plan = ok(
+            c.post(
+                p + "/plans",
+                json={
+                    "title": str(n),
+                    "model_version_id": m,
+                    "config": {
+                        "role_capacities": {"finance": n},
+                        "task_allocations": [
+                            {
+                                "task_type": "审核",
+                                "handler_type": "human",
+                                "role_id": "finance",
+                            }
+                        ],
+                    },
+                },
+            )
+        )
+        versions.append(
+            ok(
+                c.post(
+                    "plans/" + plan["id"] + "/freeze",
+                    json={"expected_revision": plan["revision"]},
+                )
+            )["id"]
+        )
+    data = {
+        "duration_minutes": 120,
+        "hourly_rate": None,
+        "ai_price": None,
+        "priorities": ["wait", "response_time_minutes"],
+        "basis": "负责人提供的记录",
+        "tasks": [
+            {
+                "task_type": "审核",
+                "count": 8,
+                "human_minutes": 12,
+                "ai_minutes": None,
+                "handoff_percent": None,
+                "review_minutes": None,
+            }
+        ],
+    }
+    context = {"step": 4, "model_id": m, "comparison_plan_ids": versions}
+    for invalid in [
+        dict(data, tasks=[]),
+        dict(data, tasks=[dict(data["tasks"][0], task_type="其他")]),
+        dict(data, duration_minutes=0),
+    ]:
+        response = c.post(
+            q,
+            json=dict(
+                **context,
+                text="准备",
+                client_id=uuid4().hex,
+                proposal=proposal("prepare_inputs", invalid),
+            ),
+        )
+        assert response.status_code == 422
+    card = action(ask(c, q, **context, proposal=proposal("prepare_inputs", data)))
+    assert ok(c.get(p + "/experiments"))["total"] == 0
+    payload = {"expected_revision": ok(c.get(card))["base_revision"]}
+    receipt = ok(c.post(card + "/apply", json=payload))
+    assert receipt == ok(c.post(card + "/apply", json=payload))
+    assert receipt["target"]["type"] == "snapshot"
+    assert ok(c.get(p + "/experiments"))["total"] == 0
+    request = {
+        "model_version_id": m,
+        "plan_version_ids": versions,
+        "snapshot_id": receipt["target"]["id"],
+        "baseline_plan_version_id": versions[0],
+    }
+    assert (
+        c.post(
+            p + "/experiments", json=dict(request, plan_version_ids=versions[:1])
+        ).status_code
+        == 422
+    )
+    run = ok(c.post(p + "/experiments", json=request))
+    conditions = ok(c.get("experiments/" + run["id"]))["snapshot"]["conditions"]
+    assert conditions["unit_costs"]["human_hourly_cost"] is None
+    assert conditions["workloads"][0]["count"] == 8
+    assert conditions["extra_conditions"]["priorities"] == data["priorities"]

@@ -12,6 +12,7 @@ from pydantic import ValidationError as Invalid
 from sqlalchemy import select
 
 from .models import Action, Conversation, Message
+from .preparation import Scenario, compile_inputs
 
 PLAN_FIELDS = {
     "update_plan_title": "title",
@@ -27,14 +28,19 @@ def validate(kind, value):
             if not value:
                 raise ValidationError(message="请填写课题改动")
             return Topic.model_validate(value).model_dump(exclude_unset=True)
+        if kind == "prepare_inputs":
+            return Scenario.model_validate(value).model_dump()
         if kind == "edit_model":
             return ModelContent.model_validate(value).model_dump()
         if kind == "retest":
             return RetestCreateRequest.model_validate(value).model_dump()
         if kind in ("patch_plan_config", "update_plan_config"):
-            return PlanConfig.model_validate(value).model_dump(
+            update = PlanConfig.model_validate(value).model_dump(
                 exclude_unset=kind == "patch_plan_config"
             )
+            if not update:
+                raise ValidationError(message="请填写要调整的分工、人数或复核规则")
+            return update
         if (
             kind in PLAN_FIELDS
             and isinstance(value, str)
@@ -50,7 +56,14 @@ def make_action(pid, context, facts, proposal):
     step = facts["page"]
     kind = proposal.kind
     value = validate(kind, proposal.value)
-    if step == 1 and kind == "edit_topic":
+    if step == 4 and kind == "prepare_inputs" and facts.get("candidates"):
+        if facts["model"]["status"] != "confirmed":
+            raise ValidationError(message="仅支持已确认的业务模型")
+        compile_inputs(
+            value, facts["model"]["content"], facts["candidates"], facts["topic"]
+        )
+        target, rev, old = context["model_id"], context["project_revision"], None
+    elif step == 1 and kind == "edit_topic":
         target, rev, old = (
             pid,
             context["project_revision"],
@@ -145,7 +158,44 @@ def apply_action(auth, key, body, worker):
         "action_id": key,
         "final_value": value,
     }
-    if card.kind in PLAN_FIELDS:
+    if card.kind == "prepare_inputs":
+        from app.modules.experiments.schemas import SnapshotCreateRequest
+
+        project = auth.project(pid, lock=True)
+        if project.revision != card.base_revision:
+            raise ConflictError(
+                "revision_conflict",
+                "课题已变更，请重新整理条件",
+                current_revision=project.revision,
+            )
+        context = db.get(Message, card.message_id).context
+        model = reader.load(target, pid)
+        candidates = {}
+        for version_id in context["comparison_plan_ids"]:
+            candidate = PlanService(auth, reader).get_plan(db, version_id)
+            if (
+                candidate.project_id != pid
+                or candidate.model_version_id != target
+                or candidate.status != "frozen"
+            ):
+                raise ValidationError(message="方案已变更，请重新整理条件")
+            candidates[version_id] = candidate.config.model_dump(mode="json")
+        conditions = compile_inputs(value, model.content, candidates, project.draft)
+        snap = ExperimentService(auth, reader).create_snapshot(
+            db,
+            pid,
+            SnapshotCreateRequest(
+                model_version_id=target,
+                conditions=conditions,
+                name="对话确认的运行条件",
+            ),
+        )
+        receipt = {
+            "action_id": card.id,
+            "status": "applied",
+            "target": {"type": "snapshot", "id": snap.id},
+        }
+    elif card.kind in PLAN_FIELDS:
         result = PlanService(auth, reader).apply_plan_action(
             db,
             plan_id=target,

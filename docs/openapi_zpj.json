@@ -271,6 +271,60 @@
         "title": "EvidenceRef",
         "type": "object"
       },
+      "ExecutionInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "enum": [
+              "mock",
+              "agentsociety2"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,47}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "engine"
+        ],
+        "title": "ExecutionInfo",
+        "type": "object"
+      },
       "ExperimentComparisonResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1645,6 +1699,11 @@
             "title": "Change Note",
             "type": "string"
           },
+          "compare_with_source": {
+            "default": false,
+            "title": "Compare With Source",
+            "type": "boolean"
+          },
           "keep_baseline": {
             "default": true,
             "title": "Keep Baseline",
@@ -1844,6 +1903,16 @@
             ],
             "title": "Engine Run Id"
           },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "experiment_id": {
             "minLength": 1,
             "title": "Experiment Id",
@@ -1968,6 +2037,16 @@
             "minLength": 1,
             "title": "Run Id",
             "type": "string"
+          },
+          "staffing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffingEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "stages": {
             "items": {
@@ -2142,6 +2221,76 @@
         "title": "SnapshotDetail",
         "type": "object"
       },
+      "StaffingEstimate": {
+        "additionalProperties": false,
+        "properties": {
+          "after_hours_minutes": {
+            "title": "After Hours Minutes",
+            "type": "number"
+          },
+          "ai_charge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Charge"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "human_minutes": {
+            "title": "Human Minutes",
+            "type": "number"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          },
+          "scheduled_minutes": {
+            "title": "Scheduled Minutes",
+            "type": "integer"
+          },
+          "shift_budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Budget"
+          },
+          "shift_payroll": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Payroll"
+          }
+        },
+        "required": [
+          "people",
+          "scheduled_minutes",
+          "human_minutes",
+          "after_hours_minutes",
+          "shift_payroll",
+          "ai_charge",
+          "shift_budget",
+          "currency"
+        ],
+        "title": "StaffingEstimate",
+        "type": "object"
+      },
       "StageWorkloadItem": {
         "additionalProperties": false,
         "properties": {
@@ -2163,6 +2312,22 @@
           "human_ops": {
             "title": "Human Ops",
             "type": "integer"
+          },
+          "longest_wait_minutes": {
+            "default": 0,
+            "title": "Longest Wait Minutes",
+            "type": "number"
+          },
+          "longest_wait_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Wait Task Id"
           },
           "stage": {
             "title": "Stage",

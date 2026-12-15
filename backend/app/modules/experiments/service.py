@@ -2,7 +2,6 @@
 
 import json
 from collections import defaultdict
-from dataclasses import dataclass, field
 from typing import cast, get_args
 
 from app.integrations.agentsociety.schemas import (
@@ -35,7 +34,7 @@ from ..zpj_contracts import (
     ValidationError,
 )
 from .models import Experiment, InputSnapshot, Run, RunMetric
-from .replay import ReplayUnavailable, iter_run_events
+from .replay import ReplayUnavailable, execution_info, iter_run_events
 from .schemas import (
     ComparisonQuery,
     ExperimentComparisonResponse,
@@ -54,11 +53,13 @@ from .schemas import (
     SingleChangeSpec,
     SnapshotCreateRequest,
     SnapshotDetail,
-    StageWorkloadItem,
 )
+from .workload import ShiftWorkload, summarize_stages
 
 
-def _summary(exp: Experiment, total: int, completed: int, failed: int) -> ExperimentSummary:
+def _summary(
+    exp: Experiment, total: int, completed: int, failed: int
+) -> ExperimentSummary:
     return ExperimentSummary(
         id=exp.id,
         project_id=exp.project_id,
@@ -76,7 +77,9 @@ def _summary(exp: Experiment, total: int, completed: int, failed: int) -> Experi
     )
 
 
-def _page(db: Session, query: MyExperimentListQuery, filters: list) -> Page[ExperimentSummary]:
+def _page(
+    db: Session, query: MyExperimentListQuery, filters: list
+) -> Page[ExperimentSummary]:
     total = db.scalar(select(func.count()).select_from(Experiment).where(*filters))
     stmt = (
         select(
@@ -134,6 +137,7 @@ def _detail(exp: Experiment, snapshot: InputSnapshot, rows) -> ExperimentDetail:
             is_baseline=run.is_baseline,
             status=run.status,
             engine_run_id=run.engine_run_id,
+            execution=execution_info(exp.project_id, run),
             failure_reason=run.failure_reason,
             step_failures=run.step_failures,
             started_at=run.started_at,
@@ -155,59 +159,12 @@ def _detail(exp: Experiment, snapshot: InputSnapshot, rows) -> ExperimentDetail:
     )
 
 
-@dataclass
-class _Stage:
-    count: int = 0
-    samples: int = 0
-    wait: float = 0
-    work: float = 0
-    ops: int = 0
-    roles: set[str] = field(default_factory=set)
-
-    def add(self, event: BusinessEvent) -> None:
-        self.count += 1
-        # A queue entry and its completion describe one wait, not two.
-        self.samples += event.event_type != "review_queued"
-        self.wait += event.wait_minutes
-        self.work += event.work_minutes
-        self.ops += event.human_ops
-        if event.actor_role_id:
-            self.roles.add(event.actor_role_id)
-
-    def item(self, stage: str) -> StageWorkloadItem:
-        return StageWorkloadItem(
-            stage=stage,
-            event_count=self.count,
-            total_wait_minutes=self.wait,
-            avg_wait_minutes=self.wait / self.samples if self.samples else 0,
-            total_work_minutes=self.work,
-            human_ops=self.ops,
-            actor_roles=sorted(self.roles),
-        )
-
-
-def _stages(
-    project_id: str, run: Run, query: ComparisonQuery
-) -> tuple[list[StageWorkloadItem], str | None]:
-    stages = defaultdict(_Stage)
-    try:
-        for event in iter_run_events(project_id, run):
-            if query.time_bucket not in (None, "ALL", event.time_bucket):
-                continue
-            if query.business_category not in (None, "ALL", event.business_category):
-                continue
-            stages[event.stage].add(event)
-    except ReplayUnavailable as exc:
-        return [], str(exc)
-    if not stages:
-        return [], "当前筛选范围内没有业务事件"
-    return [stages[key].item(key) for key in sorted(stages)], None
-
-
 def _time_key(bucket: str):
     # H100 must follow H99 even though the string sort order is reversed.
     return (
-        (0, int(bucket[1:])) if bucket.startswith("H") and bucket[1:].isdecimal() else (1, bucket)
+        (0, int(bucket[1:]))
+        if bucket.startswith("H") and bucket[1:].isdecimal()
+        else (1, bucket)
     )
 
 
@@ -248,7 +205,9 @@ def _run_requests(
             experiment_id=exp.id,
             run_id=run.id,
             model=model,
-            plan=PlanDetail.model_validate(plans[run.plan_version_id], from_attributes=True),
+            plan=PlanDetail.model_validate(
+                plans[run.plan_version_id], from_attributes=True
+            ),
             snapshot=conditions,
             is_baseline=run.is_baseline,
         )
@@ -292,8 +251,13 @@ class ExperimentService:
         payload: ExperimentCreateRequest,
     ) -> tuple[ExperimentDetail, list[SimulationRunRequest]]:
         self.auth.assert_project_owner(project_id, self.auth.current_user.user_id)
-        model = self.model_reader.get_confirmed_model(project_id, payload.model_version_id)
+        model = self.model_reader.get_confirmed_model(
+            project_id, payload.model_version_id
+        )
         snapshot = _snapshot(db, project_id, payload.snapshot_id)
+        prepared = snapshot.conditions.get("extra_conditions", {}).get("prepared_for")
+        if prepared is not None and prepared != sorted(payload.plan_version_ids):
+            raise ValidationError(message="方案选择已改变，请重新整理运行条件")
         if snapshot.model_version_id != model.id:
             raise ConflictError("plan_version_mismatch", "快照与实验的模型版本不匹配")
         return self._prepare(db, project_id, payload, model, snapshot)
@@ -365,7 +329,9 @@ class ExperimentService:
 
     def get_experiment(self, db: Session, experiment_id: str) -> ExperimentDetail:
         exp = self._owned(db, experiment_id)
-        return _detail(exp, _snapshot(db, exp.project_id, exp.snapshot_id), _runs(db, exp))
+        return _detail(
+            exp, _snapshot(db, exp.project_id, exp.snapshot_id), _runs(db, exp)
+        )
 
     def get_comparison(
         self, db: Session, experiment_id: str, query: ComparisonQuery
@@ -375,8 +341,12 @@ class ExperimentService:
         completed = [run.id for run, _, _ in rows if run.status == "completed"]
         by_run = defaultdict(list)
         buckets, categories = set(), set()
-        for metric in db.scalars(select(RunMetric).where(RunMetric.run_id.in_(completed))):
-            by_run[metric.run_id].append(MetricRecord.model_validate(metric, from_attributes=True))
+        for metric in db.scalars(
+            select(RunMetric).where(RunMetric.run_id.in_(completed))
+        ):
+            by_run[metric.run_id].append(
+                MetricRecord.model_validate(metric, from_attributes=True)
+            )
             buckets.add(metric.time_bucket)
             categories.add(metric.business_category)
         result = ExperimentComparisonResponse(
@@ -394,6 +364,25 @@ class ExperimentService:
             stage_distribution=[],
         )
         order = get_args(MetricKey)
+        inputs = None
+        if (
+            completed
+            and query.business_category in (None, "ALL")
+            and query.time_bucket in (None, "ALL")
+        ):
+            # Use the frozen version and the original arrival window. Never
+            # attribute a full shift to an individual category or time bucket.
+            raw = _snapshot(db, exp.project_id, exp.snapshot_id)
+            inputs = InputSnapshotData.model_validate(raw.conditions)
+            model = self.model_reader.get_confirmed_model(
+                exp.project_id, exp.model_version_id
+            )
+            versions = _frozen_plans(
+                db,
+                exp.project_id,
+                exp.model_version_id,
+                [r.plan_version_id for r, _, _ in rows],
+            )
         for run, title, version in rows:
             common = {
                 "run_id": run.id,
@@ -416,7 +405,11 @@ class ExperimentService:
                     is_baseline=run.is_baseline,
                     failure_reason=run.failure_reason,
                     step_failures=run.step_failures,
-                    metrics=[m for m in metrics if m.time_bucket == m.business_category == "ALL"],
+                    metrics=[
+                        m
+                        for m in metrics
+                        if m.time_bucket == m.business_category == "ALL"
+                    ],
                 )
             )
             result.trends.append(
@@ -441,9 +434,21 @@ class ExperimentService:
                     ],
                 )
             )
-            stages, note = _stages(exp.project_id, run, query)
+            labor = (
+                ShiftWorkload(inputs.horizon_minutes)
+                if inputs and run.status == "completed"
+                else None
+            )
+            stages, note = summarize_stages(exp.project_id, run, query, labor)
+            staffing = None
+            if labor and not note:
+                config = versions[run.plan_version_id].config
+                staff = model.capacities | config.get("role_capacities", {})
+                staffing = labor.estimate(sum(staff.values()), inputs.unit_costs)
             result.stage_distribution.append(
-                RunStageDistribution(**common, stages=stages, note=note)
+                RunStageDistribution(
+                    **common, stages=stages, note=note, staffing=staffing
+                )
             )
         return result
 
@@ -487,7 +492,9 @@ class ExperimentService:
         model = self.model_reader.get_confirmed_model(project, parent.model_version_id)
         base_id = payload.base_plan_version_id
         if not db.scalar(
-            select(Run.id).where(Run.experiment_id == parent.id, Run.plan_version_id == base_id)
+            select(Run.id).where(
+                Run.experiment_id == parent.id, Run.plan_version_id == base_id
+            )
         ):
             raise ConflictError("plan_version_mismatch", "原方案不属于父实验")
         snapshot = _snapshot(db, project, parent.snapshot_id)
@@ -517,16 +524,22 @@ class ExperimentService:
             candidate_id = service.freeze_plan(db, draft.id).id
         else:
             # The entire candidate must equal the base with exactly the specified leaf replaced.
-            actual = PlanConfig.model_validate(plans[candidate_id].config).model_dump(mode="json")
+            actual = PlanConfig.model_validate(plans[candidate_id].config).model_dump(
+                mode="json"
+            )
             if change.path.startswith("role_capacities."):
                 role = change.path.split(".")[1]
-                actual["role_capacities"].setdefault(role, model.capacities.get(role, 0))
+                actual["role_capacities"].setdefault(
+                    role, model.capacities.get(role, 0)
+                )
             if json.dumps(actual, sort_keys=True) != json.dumps(
                 config.model_dump(mode="json"), sort_keys=True
             ):
                 raise _violation("候选方案必须且只能包含声明的这一处改动")
 
         baseline = parent.baseline_plan_version_id if payload.keep_baseline else None
+        if payload.compare_with_source:
+            baseline = base_id
         if baseline == candidate_id:
             baseline = None
         selection = ExperimentCreateRequest(
@@ -546,9 +559,13 @@ class ExperimentService:
             change=change.model_dump(mode="json"),
         )
 
-    def build_run_requests(self, db: Session, experiment_id: str) -> list[SimulationRunRequest]:
+    def build_run_requests(
+        self, db: Session, experiment_id: str
+    ) -> list[SimulationRunRequest]:
         exp = self._owned(db, experiment_id)
-        model = self.model_reader.get_confirmed_model(exp.project_id, exp.model_version_id)
+        model = self.model_reader.get_confirmed_model(
+            exp.project_id, exp.model_version_id
+        )
         snapshot = _snapshot(db, exp.project_id, exp.snapshot_id)
         runs = list(
             db.scalars(
@@ -558,11 +575,17 @@ class ExperimentService:
                 .execution_options(populate_existing=True)
             )
         )
-        if exp.status != "queued" or not runs or any(run.status != "queued" for run in runs):
+        if (
+            exp.status != "queued"
+            or not runs
+            or any(run.status != "queued" for run in runs)
+        ):
             raise ConflictError("plan_version_mismatch", "仅可派发尚未启动的排队实验")
         if snapshot.model_version_id != model.id:
             raise ConflictError("plan_version_mismatch", "快照与实验的模型版本不匹配")
-        plans = _frozen_plans(db, exp.project_id, model.id, [r.plan_version_id for r in runs])
+        plans = _frozen_plans(
+            db, exp.project_id, model.id, [r.plan_version_id for r in runs]
+        )
         return _run_requests(exp, runs, model, plans, snapshot)
 
     def apply_retest_action(
@@ -581,14 +604,18 @@ class ExperimentService:
         self.auth.assert_project_owner(project_id, user_id)
         session = cast(Session, db)
         if (
-            session.scalar(select(Experiment.project_id).where(Experiment.id == experiment_id))
+            session.scalar(
+                select(Experiment.project_id).where(Experiment.id == experiment_id)
+            )
             != project_id
         ):
             raise NotFoundError()
         try:
             payload = RetestCreateRequest.model_validate(final_value)
         except SchemaError as exc:
-            raise ValidationError(message="复验建议的最终值不符合单变量复验格式") from exc
+            raise ValidationError(
+                message="复验建议的最终值不符合单变量复验格式"
+            ) from exc
         detail, _ = self.prepare_retest(session, experiment_id, payload)
         return RetestActionResult(
             action_id=action_id,
@@ -621,7 +648,9 @@ def _changed_config(
     ):
         if candidate:
             raise _violation("声明的原值与原方案不符")
-        raise ConflictError("plan_version_mismatch", "原值与原方案不符，请核对后重新提交")
+        raise ConflictError(
+            "plan_version_mismatch", "原值与原方案不符，请核对后重新提交"
+        )
     target[key] = change.new_value
     try:
         config = PlanConfig.model_validate(data, strict=True)
@@ -649,7 +678,10 @@ class _DispatchError(ContractError):
 
 
 def dispatch_experiment(
-    db: Session, worker: SimulationWorker, experiment_id: str, requests: list[SimulationRunRequest]
+    db: Session,
+    worker: SimulationWorker,
+    experiment_id: str,
+    requests: list[SimulationRunRequest],
 ) -> None:
     """Dispatch only after the caller has committed the experiment and its runs."""
     try:
@@ -669,4 +701,6 @@ def dispatch_experiment(
             .values(status="failed", finished_at=now)
         )
         db.commit()
-        raise _DispatchError("dispatch_failed", reason, {"experiment_id": experiment_id}) from exc
+        raise _DispatchError(
+            "dispatch_failed", reason, {"experiment_id": experiment_id}
+        ) from exc

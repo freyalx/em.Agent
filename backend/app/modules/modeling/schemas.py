@@ -29,6 +29,7 @@ class Rule(Schema):
     role_id: NonBlank
     human_only: bool = False
     ai_allowed: bool
+    ai_reviewer_id: NonBlank | None = None
     manual_basis: str = ""
 
 

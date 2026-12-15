@@ -6,6 +6,7 @@ __pycache__/
 .env
 *.db
 .local/
+/logs/
 node_modules/
 dist/
 playwright-report/

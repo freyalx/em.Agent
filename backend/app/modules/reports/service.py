@@ -6,8 +6,10 @@ from typing import TypeVar
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, defer
 
+from ..experiments.schemas import ComparisonQuery, StaffingEstimate
+from ..experiments.service import ExperimentService
 from ..experiments.models import Experiment, Run, RunMetric
-from ..experiments.replay import ReplayUnavailable, iter_run_events
+from ..experiments.replay import ReplayUnavailable, execution_info, iter_run_events
 from ..plans.models import PlanVersion
 from ..zpj_contracts import (
     AuthContext,
@@ -64,7 +66,9 @@ def _verify_event(project_id: str, run: Run, payload: FindingCreateRequest) -> N
                     for k in ("stage", "task_id", "seq")
                     if getattr(ref, k) is not None
                 ):
-                    raise ValidationError("invalid_evidence_ref", "证据定位字段与指定事件不符")
+                    raise ValidationError(
+                        "invalid_evidence_ref", "证据定位字段与指定事件不符"
+                    )
                 return
     except ReplayUnavailable:
         # Some engines do not expose a standard business replay.
@@ -85,7 +89,9 @@ def _line(text: str) -> str:
     return " ".join(text.splitlines())
 
 
-def _measurements(db: Session, project_id: str, runs: list[Run]) -> list[str]:
+def _measurements(
+    db: Session, project_id: str, runs: list[Run], budgets: dict[str, StaffingEstimate]
+) -> list[str]:
     plans = {
         p.id: p
         for p in db.scalars(
@@ -118,8 +124,31 @@ def _measurements(db: Session, project_id: str, runs: list[Run]) -> list[str]:
     for run in runs:
         plan = plans[run.plan_version_id]
         lines.extend(
-            ["", f"### {_line(plan.title)} V{plan.version}", "", f"运行 `{run.id}` · {run.status}"]
+            [
+                "",
+                f"### {_line(plan.title)} V{plan.version}",
+                "",
+                f"运行 `{run.id}` · {run.status}",
+            ]
         )
+        proof = execution_info(project_id, run)
+        if proof:
+            source = (
+                "演示数据"
+                if proof.engine == "mock"
+                else f"AgentSociety {proof.version} · {proof.steps} 步 · {proof.events} 条事件"
+            )
+            lines.append(f"执行来源 · {source}")
+        if stats := budgets.get(run.id):
+            unit = "元" if stats.currency == "CNY" else stats.currency
+            cost = (
+                "单价缺失"
+                if stats.shift_budget is None
+                else f"{stats.shift_budget:.2f} {unit}"
+            )
+            lines.append(
+                f"排班试算 · {stats.people} 人 · {cost} · 班后处理 {stats.after_hours_minutes:.1f} 分钟"
+            )
         if run.failure_reason:
             lines.append(f"- 失败原因：{_line(run.failure_reason)}")
         for failure in run.step_failures:
@@ -136,6 +165,8 @@ def _measurements(db: Session, project_id: str, runs: list[Run]) -> list[str]:
             lines.append(
                 f"- {label}（{metric.metric_key}）：{value} {metric.unit}，样本数 {metric.sample_count}。{metric.calculation_basis}"
             )
+    if budgets:
+        lines.extend(["", "整班预算含来单时段内的排班工资和 AI 费用，未计班后工资。"])
     return lines
 
 
@@ -145,11 +176,14 @@ def _render(
     payload: ReportCreateRequest,
     runs: list[Run],
     findings: list[Finding],
+    budgets: dict[str, StaffingEstimate],
 ) -> str:
     sections = defaultdict(list)
     for finding in findings:
         refs = "，".join(
-            f"{k}={_line(str(v))}" for k, v in finding.evidence_ref.items() if v is not None
+            f"{k}={_line(str(v))}"
+            for k, v in finding.evidence_ref.items()
+            if v is not None
         )
         sections[finding.kind].append(
             f"{_line(finding.content)}（运行 `{finding.run_id}`，{refs}）"
@@ -160,7 +194,7 @@ def _render(
         lines = [f"# {_line(payload.title)}", ""]
         if payload.summary_text:
             lines.extend([_line(payload.summary_text), ""])
-        lines.extend(_measurements(db, project_id, runs))
+        lines.extend(_measurements(db, project_id, runs, budgets))
     else:
         lines = [payload.body]
     for kind, heading in (
@@ -176,7 +210,8 @@ def _render(
 
 
 class ReportService:
-    def __init__(self, auth: AuthContext):
+    def __init__(self, auth: AuthContext, experiments: ExperimentService | None = None):
+        self.experiments = experiments
         self.auth = auth
 
     def _owned(self, db: Session, experiment_id: str) -> Experiment:
@@ -228,11 +263,19 @@ class ReportService:
         exp = self._owned(db, experiment_id)
         runs = _references(db, exp, Run, payload.run_ids)
         findings = _references(db, exp, Finding, payload.finding_ids)
+        budgets = {}
+        if self.experiments and payload.body is None:
+            comparison = self.experiments.get_comparison(db, exp.id, ComparisonQuery())
+            budgets = {
+                row.run_id: row.staffing
+                for row in comparison.stage_distribution
+                if row.staffing and row.run_id in payload.run_ids
+            }
         report = Report(
             project_id=exp.project_id,
             experiment_id=exp.id,
             title=payload.title,
-            body=_render(db, exp.project_id, payload, runs, findings),
+            body=_render(db, exp.project_id, payload, runs, findings, budgets),
             run_ids=list(payload.run_ids),
         )
         db.add(report)
@@ -252,7 +295,9 @@ class ReportService:
             .limit(query.page_size)
         )
         return ReportPage(
-            items=[ReportSummary.model_validate(row, from_attributes=True) for row in rows],
+            items=[
+                ReportSummary.model_validate(row, from_attributes=True) for row in rows
+            ],
             total=total,
             page=query.page,
             page_size=query.page_size,

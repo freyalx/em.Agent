@@ -107,7 +107,7 @@ class _Simulation:
             yield now, "human_processed", work
         for rule in self.reviews:
             if rule.trigger not in ("all", item.task_type, item.business_category) and not (
-                rule.trigger == "ai_handled" and ai
+                ai and rule.trigger in ("ai_handled", f"ai_task:{item.task_type}")
             ):
                 continue
             reviewer = rule.reviewer_role_id

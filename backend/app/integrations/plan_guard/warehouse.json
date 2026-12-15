@@ -1,0 +1,29 @@
+{
+  "model": {
+    "roles": [
+      {
+        "id": "clerk"
+      }
+    ],
+    "capacities": {
+      "clerk": 2
+    },
+    "rules": [
+      {
+        "task_type": "易碎品清点",
+        "ai_allowed": false,
+        "human_only": true
+      }
+    ]
+  },
+  "plan": {
+    "task_allocations": [
+      {
+        "task_type": "易碎品清点",
+        "role_id": "clerk",
+        "handler_type": "ai",
+        "ai_share": 1
+      }
+    ]
+  }
+}

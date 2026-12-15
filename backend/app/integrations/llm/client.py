@@ -51,17 +51,35 @@ def complete(settings, system, context, *, stream=False):
         ) as response:
             response.raise_for_status()
             if not stream:
-                yield json.loads(response.read())["choices"][0]["message"]["content"]
+                content = json.loads(response.read())["choices"][0]["message"][
+                    "content"
+                ]
+                if not isinstance(content, str) or not content.strip():
+                    raise ModelUnavailable()
+                yield content
                 return
+            received = False
             for line in response.iter_lines():
                 if not line.startswith("data:"):
                     continue
                 data = line[5:].strip()
                 if data == "[DONE]":
+                    if not received:
+                        raise ModelUnavailable()
                     return
                 choices = json.loads(data)["choices"]
-                if choices and (chunk := choices[0]["delta"].get("content")):
-                    yield chunk
+                if choices:
+                    delta = choices[0]["delta"]
+                    if not isinstance(delta, dict):
+                        raise ModelUnavailable()
+                    chunk = delta.get("content")
+                    if chunk is None:
+                        continue
+                    if not isinstance(chunk, str):
+                        raise ModelUnavailable()
+                    if chunk:
+                        received = received or bool(chunk.strip())
+                        yield chunk
             raise ModelUnavailable()
     except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
         raise ModelUnavailable() from exc

@@ -1,3 +1,4 @@
+import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
@@ -5,7 +6,7 @@ from app.core.config import Settings
 from app.core.dependencies import COOKIE, Auth, get_db
 from app.db.base import engine_for
 from app.integrations.agentsociety.mock_adapter import MockSimulationAdapter
-from app.integrations.agentsociety.sdk_adapter import AgentSocietySDKAdapter
+from app.integrations.agentsociety.local_adapter import LocalSocietyAdapter
 from app.integrations.llm.client import enabled
 from app.integrations.llm.codex_cli import require_local_request
 from app.modules.accounts import router as accounts
@@ -37,11 +38,32 @@ def experiment_service(auth: Auth):
 
 
 def report_service(auth: Auth):
-    return ReportService(auth)
+    return ReportService(auth, experiment_service(auth))
 
 
 def get_worker(request: Request):
     return request.app.state.worker
+
+
+def claim_local_owner(storage):
+    """Keep an exclusive OS lock until the local application exits, even on a crash."""
+    marker = (storage / ".worker.lock").open("a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            marker.seek(0)
+            msvcrt.locking(marker.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(marker, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        marker.close()
+        raise RuntimeError(
+            "该工作区正在运行，或无法锁定数据目录。请检查原服务和目录权限。"
+        ) from exc
+    return marker
 
 
 def create_app(settings: Settings | None = None, adapter=None):
@@ -51,16 +73,27 @@ def create_app(settings: Settings | None = None, adapter=None):
     async def lifespan(app):
         adapters = {
             "mock": MockSimulationAdapter,
-            "agentsociety": AgentSocietySDKAdapter,
+            "agentsociety": lambda: LocalSocietyAdapter(cfg.society_python),
         }
         if adapter is None and cfg.engine not in adapters:
             raise ValueError("EM_ENGINE 仅支持 mock 或 agentsociety")
+        if cfg.orchestrator not in ("direct", "openjiuwen"):
+            raise ValueError("EM_ORCHESTRATOR 仅支持 direct 或 openjiuwen")
+        if cfg.orchestrator == "openjiuwen":
+            from app.integrations.jiuwen import ensure_runtime
+
+            ensure_runtime()
         cfg.storage.mkdir(parents=True, exist_ok=True)
         engine = engine_for(cfg.database_url)
         factory = sessionmaker(engine, expire_on_commit=False)
         app.state.settings = cfg
         app.state.sessions = factory
+        store = SqlAlchemyRunStore(factory)
+        owner = None
         try:
+            if cfg.recover_local_runs:
+                owner = claim_local_owner(cfg.storage)
+                store.settle_interrupted_runs()
             # One API process owns the local executors. Recover replies interrupted on restart.
             with factory.begin() as db:
                 db.execute(
@@ -73,7 +106,7 @@ def create_app(settings: Settings | None = None, adapter=None):
                 )
             app.state.worker = SimulationWorker(
                 adapter or adapters[cfg.engine](),
-                SqlAlchemyRunStore(factory),
+                store,
                 cfg.storage / "runs",
             )
             with ThreadPoolExecutor(
@@ -85,14 +118,16 @@ def create_app(settings: Settings | None = None, adapter=None):
             if hasattr(app.state, "worker"):
                 app.state.worker.shutdown(wait=True)
             engine.dispose()
+            if owner:
+                owner.close()
 
     app = FastAPI(
         title="AI 入企沙盘",
         version="0.4.0",
         lifespan=lifespan,
-        dependencies=[Depends(require_local_request)]
-        if cfg.provider == "codex_cli"
-        else [],
+        dependencies=(
+            [Depends(require_local_request)] if cfg.provider == "codex_cli" else []
+        ),
     )
     plans.register_contract_error_handlers(app)
     app.dependency_overrides.update(
@@ -125,6 +160,7 @@ def create_app(settings: Settings | None = None, adapter=None):
             "assistant": "configured" if enabled(cfg) else "offline",
             "llm_provider": cfg.provider,
             "engine": cfg.engine,
+            "orchestrator": cfg.orchestrator,
         }
 
     # Overrides supply auth to the partner routers at runtime. Document it there too.

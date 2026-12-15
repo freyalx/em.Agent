@@ -29,6 +29,17 @@ class Settings:
     codex_model: str = field(default_factory=lambda: os.getenv("EM_CODEX_MODEL", ""))
     engine: str = field(default_factory=lambda: os.getenv("EM_ENGINE", "mock"))
 
+    society_python: str = field(
+        default_factory=lambda: os.getenv("EM_SOCIETY_PYTHON", "")
+    )
+    orchestrator: str = field(
+        default_factory=lambda: os.getenv("EM_ORCHESTRATOR", "direct")
+    )
+
+    recover_local_runs: bool = field(
+        default_factory=lambda: os.getenv("EM_RECOVER_LOCAL_RUNS") == "1"
+    )
+
     @property
     def provider(self) -> str:
         if self.llm_provider == "auto":

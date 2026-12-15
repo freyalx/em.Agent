@@ -22,6 +22,8 @@ from ..zpj_contracts import (
     Revision,
     ValidationError,
 )
+from app.integrations.plan_guard import check_plan
+
 from .models import PlanVersion, utcnow
 from .schemas import (
     PlanConfig,
@@ -36,43 +38,14 @@ from .schemas import (
 
 
 def _freeze_issues(config: PlanConfig, model: ConfirmedModel) -> list[str]:
-    issues = []
-    roles = {role["id"] for role in model.roles if isinstance(role.get("id"), str)}
-    capacities = model.capacities | config.role_capacities
-    human_only = {
-        rule["task_type"]
-        for rule in model.rules
-        if isinstance(rule.get("task_type"), str)
-        and (rule.get("ai_allowed") is False or rule.get("human_only") is True)
-    }
-
-    def check_role(path: str, role_id: str, required: bool) -> None:
-        capacity = capacities.get(role_id, 0)
-        if role_id not in roles:
-            issues.append(f"{path}：岗位 {role_id} 不存在")
-        elif required and (type(capacity) not in (int, float) or capacity <= 0):
-            issues.append(f"{path}：岗位 {role_id} 无可用容量")
-
-    if not config.task_allocations:
-        issues.append("task_allocations：至少需要一条任务分工")
-    for i, task in enumerate(config.task_allocations):
-        path = f"task_allocations[{i}]"
-        needs_human = task.handler_type in ("human", "hybrid")
-        if task.role_id:
-            check_role(f"{path}.role_id", task.role_id, needs_human)
-        elif needs_human:
-            issues.append(f"{path}.role_id：人工或混合处理必须指定岗位")
-        if task.handler_type == "ai" and task.ai_share <= 0:
-            issues.append(f"{path}.ai_share：AI 处理占比必须大于 0")
-        if task.handler_type == "human" and task.ai_share > 0:
-            issues.append(f"{path}.ai_share：纯人工处理的 AI 占比必须为 0")
-        if task.task_type in human_only and (task.handler_type != "human" or task.ai_share > 0):
-            issues.append(f"{path}：{task.task_type} 仅允许人工处理")
-    for i, rule in enumerate(config.review_rules):
-        check_role(f"review_rules[{i}].reviewer_role_id", rule.reviewer_role_id, rule.required)
-    for role_id in config.role_capacities:
-        check_role("role_capacities", role_id, False)
-    return issues
+    return check_plan(
+        {
+            "roles": model.roles,
+            "capacities": model.capacities,
+            "rules": [r for r in model.rules if r.get("task_type")],
+        },
+        config.model_dump(mode="json"),
+    )["issues"]
 
 
 def _load(db: Session, plan_id: str, project_id: str | None = None) -> PlanVersion:
@@ -137,7 +110,9 @@ class PlanService:
         self.auth.assert_project_owner(plan.project_id, user.user_id)
         return plan
 
-    def list_plans(self, db: Session, project_id: str, query: PlanListQuery) -> Page[PlanSummary]:
+    def list_plans(
+        self, db: Session, project_id: str, query: PlanListQuery
+    ) -> Page[PlanSummary]:
         self.auth.assert_project_owner(project_id, self.auth.current_user.user_id)
         filters = [PlanVersion.project_id == project_id]
         if query.model_version_id is not None:
@@ -157,15 +132,23 @@ class PlanService:
             .execution_options(populate_existing=True)
         )
         return Page[PlanSummary](
-            items=[PlanSummary.model_validate(row, from_attributes=True) for row in rows],
+            items=[
+                PlanSummary.model_validate(row, from_attributes=True) for row in rows
+            ],
             total=total,
             page=query.page,
             page_size=query.page_size,
         )
 
-    def create_plan(self, db: Session, project_id: str, payload: PlanCreateRequest) -> PlanDetail:
+    def create_plan(
+        self, db: Session, project_id: str, payload: PlanCreateRequest
+    ) -> PlanDetail:
         self.auth.assert_project_owner(project_id, self.auth.current_user.user_id)
-        model_id, series_id, title = payload.model_version_id, payload.series_id, payload.title
+        model_id, series_id, title = (
+            payload.model_version_id,
+            payload.series_id,
+            payload.title,
+        )
         config = payload.config.model_dump(mode="json") if payload.config else None
         if payload.previous_version_id is not None:
             source = _load(db, payload.previous_version_id, project_id)
@@ -173,7 +156,9 @@ class PlanService:
                 None,
                 source.model_version_id,
             ):
-                raise ConflictError("plan_version_mismatch", "原方案的系列或模型版本不匹配")
+                raise ConflictError(
+                    "plan_version_mismatch", "原方案的系列或模型版本不匹配"
+                )
             model_id, series_id = source.model_version_id, source.series_id
             if title is None:
                 title = source.title
@@ -188,7 +173,9 @@ class PlanService:
             series_id=series_id or str(uuid4()),
             previous_version_id=payload.previous_version_id,
             title=title.strip(),
-            config=config if config is not None else PlanConfig().model_dump(mode="json"),
+            config=(
+                config if config is not None else PlanConfig().model_dump(mode="json")
+            ),
             change_note=payload.change_note,
         )
         db.add(plan)
@@ -196,7 +183,9 @@ class PlanService:
         return PlanDetail.model_validate(plan, from_attributes=True)
 
     def get_plan(self, db: Session, plan_id: str) -> PlanDetail:
-        return PlanDetail.model_validate(self._owned_plan(db, plan_id), from_attributes=True)
+        return PlanDetail.model_validate(
+            self._owned_plan(db, plan_id), from_attributes=True
+        )
 
     def _update_draft_in_tx(
         self,
@@ -218,7 +207,9 @@ class PlanService:
             changes["change_note"] = change_note
         return _write_draft(db, project_id, plan_id, expected_revision, changes)
 
-    def update_plan(self, db: Session, plan_id: str, payload: PlanUpdateRequest) -> PlanDetail:
+    def update_plan(
+        self, db: Session, plan_id: str, payload: PlanUpdateRequest
+    ) -> PlanDetail:
         plan = self._owned_plan(db, plan_id)
         updated = self._update_draft_in_tx(
             db,
@@ -241,7 +232,9 @@ class PlanService:
         payload = payload or PlanFreezeRequest()
         _check_draft(plan, payload.expected_revision)
         revision = plan.revision
-        model = self.model_reader.get_confirmed_model(plan.project_id, plan.model_version_id)
+        model = self.model_reader.get_confirmed_model(
+            plan.project_id, plan.model_version_id
+        )
         issues = _freeze_issues(PlanConfig.model_validate(plan.config), model)
         if issues:
             raise ValidationError(
@@ -302,7 +295,11 @@ class PlanService:
             "update_plan_config": "config",
             "patch_plan_config": "config",
         }
-        if not isinstance(action_type, str) or action_type not in fields or final_value is None:
+        if (
+            not isinstance(action_type, str)
+            or action_type not in fields
+            or final_value is None
+        ):
             raise ValidationError(message="不支持的方案动作或缺少最终值")
         if action_type == "patch_plan_config":
             if not isinstance(final_value, dict):

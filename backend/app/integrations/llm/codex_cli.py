@@ -110,7 +110,7 @@ def run_codex(settings, system, context):
                 shell=False,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
-                timeout=120,
+                timeout=180,
                 check=True,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )

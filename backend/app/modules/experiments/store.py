@@ -1,6 +1,6 @@
 """Each sessionmaker.begin() block commits on success, rolls back on error and closes."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from app.integrations.agentsociety.schemas import (
@@ -18,10 +18,50 @@ class SqlAlchemyRunStore:
     def __init__(self, session_factory: sessionmaker[Session]):
         self.session_factory = session_factory
 
+    def settle_interrupted_runs(self) -> int:
+        """Single-server startup only. Don't replay external work without confirmation."""
+        from app.workers.runner import aggregate_experiment_status
+
+        count = 0
+        now = datetime.now(UTC)
+        with self.session_factory.begin() as db:
+            pending = ("queued", "running")
+            experiments = db.scalars(
+                select(Experiment)
+                .where(Experiment.status.in_(pending))
+                .with_for_update()
+            ).all()
+            for experiment in experiments:
+                runs = db.scalars(
+                    select(Run)
+                    .where(Run.experiment_id == experiment.id)
+                    .with_for_update()
+                ).all()
+                for run in runs:
+                    if run.status in pending:
+                        run.status = "failed"
+                        run.failure_reason = (
+                            "服务重启中断了本次运行。可按原条件重新对比。"
+                        )
+                        run.finished_at = now
+                        count += 1
+                experiment.status = (
+                    aggregate_experiment_status([r.status for r in runs])
+                    if runs
+                    else "failed"
+                )
+                experiment.finished_at = now
+        return count
+
     def _update(self, model: type[Run] | type[Experiment], key: str, **values) -> None:
         with self.session_factory.begin() as db:
             if (
-                db.scalar(update(model).where(model.id == key).values(**values).returning(model.id))
+                db.scalar(
+                    update(model)
+                    .where(model.id == key)
+                    .values(**values)
+                    .returning(model.id)
+                )
                 is None
             ):
                 raise NotFoundError()
@@ -47,20 +87,31 @@ class SqlAlchemyRunStore:
             metric.model_dump()
             | {
                 "run_id": run_id,
-                "value": Decimal(str(metric.value)) if metric.value is not None else None,
+                "value": (
+                    Decimal(str(metric.value)) if metric.value is not None else None
+                ),
             }
             for metric in metrics
         ]
         with self.session_factory.begin() as db:
             # Serialize concurrent replacement of the same set of slices on PostgreSQL.
-            if db.scalar(select(Run.id).where(Run.id == run_id).with_for_update()) is None:
+            if (
+                db.scalar(select(Run.id).where(Run.id == run_id).with_for_update())
+                is None
+            ):
                 raise NotFoundError()
             db.execute(delete(RunMetric).where(RunMetric.run_id == run_id))
             if rows:
-                db.execute(insert(RunMetric), rows, execution_options={"render_nulls": True})
+                db.execute(
+                    insert(RunMetric), rows, execution_options={"render_nulls": True}
+                )
 
     def mark_run_completed(
-        self, run_id: str, replay_path: str | None, step_failures: list[str], finished_at: datetime
+        self,
+        run_id: str,
+        replay_path: str | None,
+        step_failures: list[str],
+        finished_at: datetime,
     ) -> None:
         self._update(
             Run,
@@ -72,12 +123,21 @@ class SqlAlchemyRunStore:
             failure_reason=None,
         )
 
-    def mark_run_failed(self, run_id: str, failure_reason: str, finished_at: datetime) -> None:
+    def mark_run_failed(
+        self, run_id: str, failure_reason: str, finished_at: datetime
+    ) -> None:
         self._update(
-            Run, run_id, status="failed", failure_reason=failure_reason, finished_at=finished_at
+            Run,
+            run_id,
+            status="failed",
+            failure_reason=failure_reason,
+            finished_at=finished_at,
         )
 
     def update_experiment_status(
-        self, experiment_id: str, status: ExperimentAggregateStatus, finished_at: datetime | None
+        self,
+        experiment_id: str,
+        status: ExperimentAggregateStatus,
+        finished_at: datetime | None,
     ) -> None:
         self._update(Experiment, experiment_id, status=status, finished_at=finished_at)

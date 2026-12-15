@@ -24,6 +24,7 @@ class Proposal(Schema):
     kind: Literal[
         "edit_topic",
         "edit_model",
+        "prepare_inputs",
         "update_plan_title",
         "update_plan_change_note",
         "update_plan_config",
@@ -40,6 +41,7 @@ class Question(Schema):
     step: int = Field(ge=1, le=5)
     model_id: Id | None = None
     plan_id: Id | None = None
+    comparison_plan_ids: list[Id] = Field(default_factory=list, max_length=12)
     experiment_id: Id | None = None
     run_id: Id | None = None
     document_ids: list[Id] = Field(default_factory=list, max_length=12)
@@ -63,7 +65,7 @@ class Apply(Schema):
 
 
 class Target(Schema):
-    type: Literal["project", "model", "plan", "experiment"]
+    type: Literal["project", "model", "plan", "experiment", "snapshot"]
     id: Id
     revision: Revision | None = None
 

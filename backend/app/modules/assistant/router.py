@@ -127,9 +127,12 @@ def snapshot(sessions, key):
             msg.text,
             msg.status,
             msg.citations,
-            [a.model_dump(mode="json") for a in cards(db, key)]
-            if msg.status != "generating"
-            else [],
+            msg.context.get("workflow"),
+            (
+                [a.model_dump(mode="json") for a in cards(db, key)]
+                if msg.status != "generating"
+                else []
+            ),
         )
 
 
@@ -147,8 +150,9 @@ def stream(message_id: str, auth: Auth, db: DB, request: Request):
 
     async def events():
         previous = None
+        last_workflow = None
         while True:
-            text, status, citations, actions = await run_in_threadpool(
+            text, status, citations, workflow, actions = await run_in_threadpool(
                 snapshot, request.app.state.sessions, message_id
             )
             if previous is None or not text.startswith(previous):
@@ -156,6 +160,9 @@ def stream(message_id: str, auth: Auth, db: DB, request: Request):
             elif text != previous:
                 yield event("delta", {"text": text[len(previous) :]})
             previous = text
+            if workflow and workflow != last_workflow:
+                yield event("workflow", workflow)
+                last_workflow = workflow
             if status != "generating":
                 yield event("citations", citations)
                 yield event("actions", actions)

@@ -53,6 +53,23 @@ class ExperimentListQuery(MyExperimentListQuery):
     model_version_id: Id | None = None
 
 
+class ExecutionInfo(Schema):
+    engine: Literal["mock", "agentsociety2"]
+    version: str | None = Field(
+        default=None, pattern=r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,47}$"
+    )
+    steps: int | None = Field(default=None, gt=0, strict=True)
+    events: int | None = Field(default=None, gt=0, strict=True)
+
+    @model_validator(mode="after")
+    def complete_receipt(self) -> Self:
+        if self.engine == "agentsociety2" and not (
+            self.version and self.steps and self.events
+        ):
+            raise ValueError("缺少运行回执")
+        return self
+
+
 class RunProgress(Schema):
     id: Id
     experiment_id: Id
@@ -62,6 +79,7 @@ class RunProgress(Schema):
     is_baseline: bool
     status: EngineRunStatus
     engine_run_id: str | None
+    execution: ExecutionInfo | None = None
     failure_reason: str | None
     step_failures: list[str]
     started_at: AwareDatetime | None
@@ -103,6 +121,8 @@ class StageWorkloadItem(Schema):
     total_work_minutes: float
     human_ops: int
     actor_roles: list[str]
+    longest_wait_task_id: str | None = None
+    longest_wait_minutes: float = 0
 
 
 class _RunView(Schema):
@@ -128,7 +148,19 @@ class RunComparisonSummary(_RunView):
     metrics: list[MetricRecord]
 
 
+class StaffingEstimate(Schema):
+    people: int
+    scheduled_minutes: int
+    human_minutes: float
+    after_hours_minutes: float
+    shift_payroll: float | None
+    ai_charge: float | None
+    shift_budget: float | None
+    currency: str
+
+
 class RunStageDistribution(_RunView):
+    staffing: StaffingEstimate | None = None
     stages: list[StageWorkloadItem]
     note: str | None = None
 
@@ -155,7 +187,9 @@ class RunEventsQuery(PageParams):
     business_category: str | None = None
     time_bucket: str | None = None
     actor_role_id: str | None = None
-    outcome: Literal["resolved", "rework", "escalated", "failed", "pending"] | None = None
+    outcome: Literal["resolved", "rework", "escalated", "failed", "pending"] | None = (
+        None
+    )
 
 
 class SingleChangeSpec(Schema):
@@ -182,6 +216,7 @@ class RetestCreateRequest(Schema):
     single_change: SingleChangeSpec
     candidate_plan_version_id: Id | None = None
     keep_baseline: bool = True
+    compare_with_source: bool = False
     title: str = ""
     plan_title: NonBlank | None = None
     change_note: str = ""
