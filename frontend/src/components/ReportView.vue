@@ -43,6 +43,13 @@ const view = computed(() => {
     note: lines.slice(1, lines.indexOf('## 运行数据（来自沙盘实测）')).join('\n').trim(),
     groups,
     findings,
+    insights: lines
+      .slice(
+        lines.findIndex((l) => l === '## 关键发现摘要') < 0
+          ? lines.length
+          : lines.indexOf('## 关键发现摘要'),
+      )
+      .filter(Boolean),
   };
 });
 </script>
@@ -87,6 +94,10 @@ const view = computed(() => {
     </div>
     <h4 v-if="view.findings.length">复盘发现</h4>
     <p v-for="(finding, i) in view.findings" :key="i">{{ finding }}</p>
+    <template v-for="(line, i) in view.insights" :key="i">
+      <h4 v-if="line.startsWith('## ')">{{ line.slice(3) }}</h4>
+      <p v-else>{{ line.replace(/^- /, '') }}</p>
+    </template>
     <details>
       <summary>完整报告与计算依据</summary>
       <div class="pre">{{ body }}</div>

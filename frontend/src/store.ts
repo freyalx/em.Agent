@@ -76,10 +76,16 @@ export const useWorkspace = defineStore('workspace', () => {
     readyDocs,
     (next, prev) => {
       const available = new Set(next.map((d) => d.id));
-      const added = next.filter((d) => !prev.some((old) => old.id === d.id));
+      const latest = next.filter(
+        (d) => !next.some((other) => other.name === d.name && other.version > d.version),
+      );
+      const added = latest.filter((d) => !prev.some((old) => old.id === d.id));
       attachedIds.value = [
         ...added.map((d) => d.id),
-        ...attachedIds.value.filter((id) => available.has(id)),
+        ...attachedIds.value.filter(
+          (id) =>
+            available.has(id) && !added.some((d) => d.name === prev.find((x) => x.id === id)?.name),
+        ),
       ].slice(0, 12);
     },
     { flush: 'sync' },
@@ -427,7 +433,12 @@ export const useWorkspace = defineStore('workspace', () => {
     if (!row.runs.some((x) => x.id === runId.value))
       runId.value = (row.runs.find((x) => !x.is_baseline) || row.runs[0])?.id || '';
   }
-  async function refresh(target: { type: string; id: string }) {
+  async function refresh(target: { type: string; id: string; plan_ids?: string[] }) {
+    if (target.type === 'plan_bundle') {
+      plans.value = await all<PlanHead>(root.value + '/plans');
+      modelId.value = target.id;
+      if (target.plan_ids?.length) await selectPlan(target.plan_ids[0]);
+    }
     if (target.type === 'project') project.value = await api<Project>(root.value);
     if (target.type === 'model') setModel(await api<Model>('models/' + target.id));
     if (target.type === 'plan') await selectPlan(target.id);

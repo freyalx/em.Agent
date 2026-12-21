@@ -59,13 +59,27 @@ def test_attachment_scope_and_ui_state(client, monkeypatch):  # noqa: F811
         == 404
     )
     assert not ask(c, other_chat, 1)["citations"]
-    docs = [upload(c, other) for _ in range(13)]
+    docs = [
+        ok(c.post(other + "/documents", files={"file": (f"{i}.txt", b"ready")}))
+        for i in range(13)
+    ]
     assert ask(c, other_chat, 1)["context"]["document_ids"] == [
         d["id"] for d in docs[:0:-1]
     ]
     assert ask(c, other_chat, 1, document_ids=[docs[0]["id"]])["context"][
         "document_ids"
     ] == [docs[0]["id"]]
+
+
+def test_latest_ready_version_unless_explicit(client):  # noqa: F811
+    p = project(client)
+    old = upload(client, p)
+    new = upload(client, p)
+    q = chat(client, p)
+    assert ask(client, q, 1)["context"]["document_ids"] == [new["id"]]
+    assert ask(client, q, 1, document_ids=[old["id"]])["context"]["document_ids"] == [
+        old["id"]
+    ]
 
 
 def test_evidence_on_extract_and_apply(client, monkeypatch):  # noqa: F811

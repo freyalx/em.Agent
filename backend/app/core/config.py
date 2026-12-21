@@ -1,5 +1,6 @@
 import os
 from dataclasses import dataclass, field
+from importlib.util import find_spec
 from pathlib import Path
 
 
@@ -33,7 +34,9 @@ class Settings:
         default_factory=lambda: os.getenv("EM_SOCIETY_PYTHON", "")
     )
     orchestrator: str = field(
-        default_factory=lambda: os.getenv("EM_ORCHESTRATOR", "direct")
+        default_factory=lambda: os.getenv(
+            "EM_ORCHESTRATOR", "openjiuwen" if find_spec("openjiuwen") else "direct"
+        )
     )
 
     recover_local_runs: bool = field(

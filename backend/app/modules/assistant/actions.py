@@ -3,7 +3,7 @@ from app.modules.experiments.schemas import RetestCreateRequest
 from app.modules.experiments.service import ExperimentService, dispatch_experiment
 from app.modules.modeling.schemas import ModelContent
 from app.modules.modeling.service import Reader, reconcile_evidence
-from app.modules.plans.schemas import PlanConfig
+from app.modules.plans.schemas import PlanConfig, PlanCreateRequest
 from app.modules.plans.service import PlanService
 from app.modules.projects.schemas import ProjectEdit, Topic
 from app.modules.projects.service import edit_project
@@ -11,6 +11,7 @@ from app.modules.zpj_contracts import ConflictError, NotFoundError, ValidationEr
 from pydantic import ValidationError as Invalid
 from sqlalchemy import select
 
+from .bundles import PlanBundle, checked_bundle
 from .models import Action, Conversation, Message
 from .preparation import Scenario, compile_inputs
 
@@ -24,6 +25,8 @@ PLAN_FIELDS = {
 
 def validate(kind, value):
     try:
+        if kind == "create_plan_bundle":
+            return PlanBundle.model_validate(value).model_dump(mode="json")
         if kind == "edit_topic":
             if not value:
                 raise ValidationError(message="请填写课题改动")
@@ -56,7 +59,14 @@ def make_action(pid, context, facts, proposal):
     step = facts["page"]
     kind = proposal.kind
     value = validate(kind, proposal.value)
-    if step == 4 and kind == "prepare_inputs" and facts.get("candidates"):
+    if (
+        step == 3
+        and kind == "create_plan_bundle"
+        and facts.get("model", {}).get("status") == "confirmed"
+    ):
+        value = checked_bundle(facts["model"]["content"], value)
+        target, rev, old = context["model_id"], None, None
+    elif step == 4 and kind == "prepare_inputs" and facts.get("candidates"):
         if facts["model"]["status"] != "confirmed":
             raise ValidationError(message="仅支持已确认的业务模型")
         compile_inputs(
@@ -194,6 +204,39 @@ def apply_action(auth, key, body, worker):
             "action_id": card.id,
             "status": "applied",
             "target": {"type": "snapshot", "id": snap.id},
+        }
+    elif card.kind == "create_plan_bundle":
+        model = reader.load(target, pid)
+        reader.get_confirmed_model(pid, target)
+        bundle = checked_bundle(model.content, value)
+        service = PlanService(auth, reader)
+        created = []
+        for item in bundle["plans"]:
+            config = PlanConfig.model_validate(item["config"])
+            config.notes.update(
+                {
+                    k: item[k]
+                    for k in ("design_goal", "expected_benefit", "potential_risk")
+                }
+            )
+            config.assumptions = list(
+                dict.fromkeys(config.assumptions + item["assumptions"])
+            )
+            draft = service.create_plan(
+                db,
+                pid,
+                PlanCreateRequest(
+                    model_version_id=target,
+                    title=item["title"],
+                    change_note=item["change_note"],
+                    config=config,
+                ),
+            )
+            created.append(draft.id)
+        receipt = {
+            "action_id": key,
+            "status": "applied",
+            "target": {"type": "plan_bundle", "id": target, "plan_ids": created},
         }
     elif card.kind in PLAN_FIELDS:
         result = PlanService(auth, reader).apply_plan_action(

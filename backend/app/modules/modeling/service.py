@@ -143,7 +143,7 @@ def check_sources(db, project_id, body, allowed=None):
             )
 
 
-def extract(settings, draft, fragments):
+def extract(settings, draft, db, project_id, document_ids):
     prompt = """依据课题和资料提取现行流程，输出符合 schema 的 JSON 对象。summary 简要概括流程。
 只按实际来单类型各生成一条规则，task_type 与业务量表中的任务名称逐字一致。处理、复核、返工是环节，不另算来单。
 如果规定某类任务经 AI 处理后必须复核，ai_reviewer_id 填复核岗位 id，否则为 null。主责 role_id 填接手该任务的人工岗位。
@@ -153,46 +153,52 @@ def extract(settings, draft, fragments):
 workflow.steps 按资料中的业务分流、各岗位处理、异常转交和结果汇合绘制，节点用简短中文，禁止把不同任务画成串行。没有依据的环节不要添加。workflow.steps 是环节名称数组，连线端点必须用相同名称。每个任务规则用唯一 id，
 evidence 按 rule_id 逐条关联，原文连续逐字引用，保留 document_id 和 locator。
 不得填写 manual_basis。只将阻碍确认模型的关键缺口列入 unresolved，假设列入 assumptions。"""
-    context = {
-        "schema": ModelContent.model_json_schema(),
-        "topic": draft,
-        "sources": fragments,
-    }
-    data = {}
 
-    def prepare():
+    def prepare(data):
+        from app.modules.projects.service import selected_fragments
+
+        fragments = selected_fragments(
+            db, project_id, data["document_ids"], data["topic"].get("question", "")
+        )
+        db.commit()
         if not fragments:
             raise ModelUnavailable()
-        data["context"] = context
+        return {
+            "schema": ModelContent.model_json_schema(),
+            "topic": data["topic"],
+            "sources": fragments,
+        }
 
-    def generate():
-        data["text"] = "".join(complete(settings, prompt, data["context"]))
+    def generate(data):
+        return {"text": "".join(complete(settings, prompt, data))}
 
-    def verify():
+    def verify(data):
         body = ModelContent.model_validate_json(data["text"])
         for rule in body.rules:
             rule.manual_basis = ""
-        data["model"] = body
+        reconcile_evidence(db, project_id, body, document_ids)
+        check_sources(db, project_id, body, document_ids)
+        return {"model": body.model_dump(mode="json"), "issues": issues(body)}
 
+    payload = {"document_ids": document_ids, "topic": draft}
     try:
         if settings.orchestrator == "openjiuwen":
             from app.integrations.jiuwen import run_workflow
 
-            run_workflow(
-                "business_model",
+            result = run_workflow(
+                "business_model_flow",
                 [
-                    ("prepare", "检查课题与资料", prepare),
-                    ("extract", "提取岗位与流程", generate),
-                    ("verify", "校验模型结构", verify),
+                    ("prepare", "资料预处理与片段检索", prepare, "tool"),
+                    ("extract", "提取岗位与业务流程", generate, "llm"),
+                    ("verify", "原文证据锚定与规则冲突校验", verify, "verifier"),
                 ],
+                payload=payload,
             )
         else:
-            prepare()
-            generate()
-            verify()
+            result = verify(generate(prepare(payload)))
     except (Invalid, TypeError, RuntimeError) as exc:
         raise ModelUnavailable() from exc
-    return data["model"]
+    return ModelContent.model_validate(result["model"])
 
 
 class Reader:

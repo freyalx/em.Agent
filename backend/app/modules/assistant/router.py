@@ -151,6 +151,8 @@ def stream(message_id: str, auth: Auth, db: DB, request: Request):
     async def events():
         previous = None
         last_workflow = None
+        seen = 0
+        steps = []
         while True:
             text, status, citations, workflow, actions = await run_in_threadpool(
                 snapshot, request.app.state.sessions, message_id
@@ -161,7 +163,27 @@ def stream(message_id: str, auth: Auth, db: DB, request: Request):
                 yield event("delta", {"text": text[len(previous) :]})
             previous = text
             if workflow and workflow != last_workflow:
-                yield event("workflow", workflow)
+                # Fast tools can start and finish between two polls. Replay only
+                # actual recorded transitions, preserving the snapshot wire format.
+                transitions = workflow.get("transitions", [])
+                if transitions:
+                    for change in transitions[seen:]:
+                        if change["status"] == "running":
+                            steps.append(change)
+                        else:
+                            steps[-1] = change
+                        yield event(
+                            "workflow",
+                            {
+                                **workflow,
+                                "steps": steps,
+                                "plan": [s["name"] for s in steps],
+                                "transitions": transitions[: seen + 1],
+                            },
+                        )
+                        seen += 1
+                else:
+                    yield event("workflow", workflow)
                 last_workflow = workflow
             if status != "generating":
                 yield event("citations", citations)
@@ -184,12 +206,19 @@ def action(action_id: str, auth: Auth) -> Card:
 
 @router.patch("/assistant-actions/{action_id}")
 def edit(action_id: str, body: EditCard, auth: Auth, db: DB) -> Card:
-    card, _ = owned_action(auth, action_id, lock=True)
+    card, pid = owned_action(auth, action_id, lock=True)
     require_pending(card)
     if body.skip and body.edited_value is None:
         card.status = "skipped"
     elif not body.skip and body.edited_value is not None:
         card.edited = validate(card.kind, body.edited_value)
+        if card.kind == "create_plan_bundle":
+            from app.modules.modeling.service import Reader
+
+            from .bundles import checked_bundle
+
+            model = Reader(auth).load(card.target_id, pid)
+            card.edited = checked_bundle(model.content, card.edited)
         if card.kind == "edit_model":
             manual = {
                 r["id"]: r.get("manual_basis", "") for r in card.old_value["rules"]

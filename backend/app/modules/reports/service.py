@@ -6,10 +6,10 @@ from typing import TypeVar
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, defer
 
-from ..experiments.schemas import ComparisonQuery, StaffingEstimate
-from ..experiments.service import ExperimentService
 from ..experiments.models import Experiment, Run, RunMetric
 from ..experiments.replay import ReplayUnavailable, execution_info, iter_run_events
+from ..experiments.schemas import ComparisonQuery, StaffingEstimate
+from ..experiments.service import ExperimentService
 from ..plans.models import PlanVersion
 from ..zpj_contracts import (
     AuthContext,
@@ -271,11 +271,48 @@ class ReportService:
                 for row in comparison.stage_distribution
                 if row.staffing and row.run_id in payload.run_ids
             }
+        body = _render(db, exp.project_id, payload, runs, findings, budgets)
+        if self.experiments and payload.body is None:
+            from ..experiments.insights import insights_for
+
+            detail = self.experiments.get_experiment(db, exp.id)
+            result = insights_for(
+                db, self.experiments, detail, comparison, selected=set(payload.run_ids)
+            )
+
+            def number(x):
+                return "缺少依据" if x is None else f"{x:.2f}"
+
+            lines = ["", "## 关键发现摘要"]
+            lines.extend(
+                ["- " + _line(f["observation"]) for f in result["key_findings"]]
+                or ["暂无可核对的差异。"]
+            )
+            lines.extend(
+                [
+                    "",
+                    "## 成本三口径说明",
+                    "运营成本按实际工时和 AI 调用计费。整班预算含 AI 调用费，不含班后加班费。释放工时不等于直接节省现金工资。",
+                ]
+            )
+            for c in result["cost_perspectives"]:
+                lines.append(
+                    f"- {_line(c['plan_title'])} · 运营成本（{c['currency']}）{number(c['operating_cost'])} · 整班预算（{c['currency']}）{number(c['shift_budget'])} · 释放工时（小时）{number(c['released_hours'])}"
+                )
+            lines.extend(["", "## 按决策目标推荐方案"])
+            lines.extend(
+                [
+                    f"- {m['goal']} · {_line(m['plan_title'])}，{m['reason']}。{m['pilot']}"
+                    for m in result["decision_matrix"]
+                ]
+                or ["暂无完整指标。"]
+            )
+            body += "\n" + "\n".join(lines)
         report = Report(
             project_id=exp.project_id,
             experiment_id=exp.id,
             title=payload.title,
-            body=_render(db, exp.project_id, payload, runs, findings, budgets),
+            body=body,
             run_ids=list(payload.run_ids),
         )
         db.add(report)

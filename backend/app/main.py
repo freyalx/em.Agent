@@ -12,6 +12,7 @@ from app.integrations.llm.codex_cli import require_local_request
 from app.modules.accounts import router as accounts
 from app.modules.assistant import router as assistant
 from app.modules.assistant.models import Message
+from app.modules.experiments import decision_router
 from app.modules.experiments import router as experiments
 from app.modules.experiments.service import ExperimentService
 from app.modules.experiments.store import SqlAlchemyRunStore
@@ -158,6 +159,7 @@ def create_app(settings: Settings | None = None, adapter=None):
         modeling,
         plans,
         experiments,
+        decision_router,
         reports,
         assistant,
     ):

@@ -3,6 +3,7 @@ import { computed, inject, ref } from 'vue';
 import { FileText, Paperclip, Sparkles, MessageSquareText, Check, FolderOpen } from '@lucide/vue';
 import { post, patch, clone, type Model, type Plan } from '../api';
 import { useApp, useWorkspace } from '../store';
+import PlanComparison from './PlanComparison.vue';
 import RuleSource from '../components/RuleSource.vue';
 import Flow from '../components/Flow.vue';
 import DocPreview from '../components/DocPreview.vue';
@@ -345,7 +346,8 @@ defineExpose({ next, prepare });
         <h2>需要已确认的业务模型</h2>
         <p>返回业务建模，核实岗位和权限。</p>
       </section>
-      <section v-else class="brief">
+      <PlanComparison v-else :model="m" />
+      <section v-if="c && m?.status === 'confirmed'" class="brief">
         <div class="row wrap">
           <div class="kicker"><Sparkles />人机分工</div>
           <select
@@ -361,9 +363,7 @@ defineExpose({ next, prepare });
           </select>
         </div>
         <h2>{{ plan?.title || '以现有岗位的人工处理方式作为参照' }}</h2>
-        <p v-if="!plan">
-          系统按模型中的主责岗位建立人工参照。助手会在独立的试点草稿中设计分工，供你核对。
-        </p>
+        <p v-if="!plan">可生成三套候选方案，核对差异后再决定是否建稿。</p>
         <p v-else>
           {{ fixed.length ? '对照方案 · ' + fixed.at(-1)?.title : '尚未建立参照方案' }}　{{
             plan.status === 'draft' ? '可通过对话修改' : '已定版'

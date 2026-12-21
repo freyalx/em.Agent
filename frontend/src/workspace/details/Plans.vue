@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PlanComparison from '../PlanComparison.vue';
 import { ref, computed, watch } from 'vue';
 import {
   Layers,
@@ -218,6 +219,7 @@ defineExpose({ flush, next });
       <button class="primary" @click="emit('move', 2)">前往业务建模</button>
     </div>
     <template v-else>
+      <PlanComparison :model="model" />
       <section class="panel row wrap model-band">
         <h3 class="row"><Layers />基于业务模型 V{{ model.version }}</h3>
         <small>业务场景 · {{ ws.project?.draft.scenario || '自定义' }}</small

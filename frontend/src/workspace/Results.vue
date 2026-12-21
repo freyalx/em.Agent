@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DecisionInsights from './DecisionInsights.vue';
 import { ref, computed, inject, watch, onUnmounted } from 'vue';
 import { api, all, post, date, statuses, type Comparison, type Report } from '../api';
 import { useApp, useWorkspace } from '../store';
@@ -463,6 +464,7 @@ defineExpose({ next, saveReport });
           </select>
           <span class="muted ml">{{ engine }}</span>
         </div>
+        <DecisionInsights v-if="finished" :category="category" />
         <template v-if="step === 4 && chart">
           <div class="pills">
             <button

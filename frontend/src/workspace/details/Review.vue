@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DecisionInsights from '../DecisionInsights.vue';
 import { computed, ref, watch } from 'vue';
 import {
   Target,
@@ -14,7 +15,15 @@ import {
   ArrowRight,
 } from '@lucide/vue';
 import { all, api, post, type Trial, type Plan, type Report, date, statuses } from '../../api';
-import { executionSource, stageName, titles, keys, change, metric, fmt } from '../../domain/metrics';
+import {
+  executionSource,
+  stageName,
+  titles,
+  keys,
+  change,
+  metric,
+  fmt,
+} from '../../domain/metrics';
 import { useApp, useWorkspace } from '../../store';
 import Modal from '../../components/Modal.vue';
 import ReportView from '../../components/ReportView.vue';
@@ -244,6 +253,7 @@ defineExpose({ saveReport });
       </button>
     </section>
     <template v-else>
+      <DecisionInsights v-if="ws.trial?.status === 'completed'" />
       <div class="grid two">
         <section class="panel">
           <h3 class="row"><TrendingUp />相对基线的变化</h3>
@@ -304,7 +314,7 @@ defineExpose({ saveReport });
               /><button class="btn">查找</button>
             </form>
           </div>
-          <table>
+          <table aria-label="任务记录">
             <thead>
               <tr>
                 <th>任务</th>

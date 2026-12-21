@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DecisionInsights from '../DecisionInsights.vue';
 import { computed, ref, toRefs, watch, onUnmounted } from 'vue';
 import {
   ChartColumnIncreasing,
@@ -508,6 +509,7 @@ defineExpose({ next, retryTrial });
           </button>
         </div>
       </section>
+      <DecisionInsights v-if="ws.trial.status === 'completed'" :category="category" />
       <template v-if="rows.some((s) => s.metrics.length)">
         <section class="panel">
           <div class="row">

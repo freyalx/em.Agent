@@ -2,6 +2,7 @@ import json
 import re
 from time import monotonic
 
+from app.integrations.bottleneck_advisor import analyze_experiment_insights
 from app.integrations.llm.client import ModelUnavailable, complete, enabled
 from app.modules.experiments.schemas import RetestCreateRequest
 from app.modules.modeling.schemas import ModelContent
@@ -12,6 +13,7 @@ from app.modules.zpj_contracts import ValidationError
 from pydantic import ValidationError as Invalid
 
 from .actions import make_action
+from .bundles import PlanBundle, build_plan_bundle_candidates
 from .models import Message
 from .preparation import Scenario
 from .schemas import Proposal
@@ -25,7 +27,9 @@ SYSTEM = """你是企业项目的右栏助手。用简短中文直接回答当�
 如用户需要可执行改动且有目标，正文后追加 <suggestion> 和一个 JSON 对象，只能有 kind、value 和 reason 三个字段。输出到 JSON 结束即停止。不要代码块或结束标签。
 形如 {"kind":"update_plan_title","value":"华南试点","reason":"说明范围"}。
 第1页用 edit_topic，value 只含变动字段。用户直接描述待解决的业务时，不依赖表单，先帮用户整理为建议卡。第2页用 edit_model，value 是完整内容，不代填人工依据。
-第3页可选 update_plan_title、update_plan_change_note、patch_plan_config（顶层合并，完整保留子字段）。
+第3页 bundle_requested 为 true 时生成 create_plan_bundle 建议，value 为含 plans 的对象。以 bundle_template 的三套分工为准，保留原顺序、业务化标题、比例、岗位、复核及全部配置，结合课题完善每项设计目标、预计收益、风险与假设，严格按 value_schema。不得声称已建稿。
+有 insights 时，仅依据本轮 evidence_bank 的编号和指标数值说明事实，数字后附 [E1] 等对应证据，保留两位小数。区分已观测事实和待复验假设，不得推测因果或虚构编号。
+第3页其他情况可选 update_plan_title、update_plan_change_note、patch_plan_config（顶层合并，完整保留子字段）。
 第4页在准备阶段用 prepare_inputs，有 comparison 时只解释结果。第5页用 retest，基于当前实验只改一项。只读版本不生成编辑卡。
 面向业务用户，用方案名、岗位名及工单号，不在正文输出内部编号、字段名或 JSON。正文最多两句，建议理由一句话。
 用户首次描述需求或补充信息时，主动从对话整理课题。question 未填写时提炼为可检验的业务问题写入 question，不追问内部字段，不假设具体阈值。整理课题时，以当前业务问题和所选原文为准，给一张 edit_topic 建议卡，value 包含 scenario（短语）、goals（1到3个具体业务目标）、evaluation（2到4个可核对指标）、constraints（原文明确的限制）。保留原问题，不自行编造数字。标注需另行采集的数据。
@@ -51,6 +55,12 @@ def parse_suggestion(card):
 def local_reply(facts):
     prefix = "当前为离线模式。"
     page = facts["page"]
+    if facts.get("bundle_requested"):
+        return prefix + "已按确认模型整理三套候选方案，请核对后建稿。", Proposal(
+            kind="create_plan_bundle",
+            value=facts["bundle_template"],
+            reason="保持当前岗位容量、人工限制及强制复核。",
+        )
     if page == 1:
         question = facts["topic"].get("question", "").strip()
         if "整理课题" in facts["question"] and question:
@@ -172,7 +182,7 @@ def generate(sessions, settings, reply_id, pid, facts, explicit):
                 target = {
                     1: Topic,
                     2: ModelContent,
-                    3: PlanConfig,
+                    3: PlanBundle if facts.get("bundle_requested") else PlanConfig,
                     4: Scenario if facts.get("candidates") else None,
                     5: RetestCreateRequest,
                 }.get(facts["page"])
@@ -184,7 +194,11 @@ def generate(sessions, settings, reply_id, pid, facts, explicit):
                     raw += part
                     if len(raw) > 100000:
                         raise ValueError("回复过长")
-                    if MARKER not in raw and monotonic() - last > 0.12:
+                    if (
+                        "insights" not in facts
+                        and MARKER not in raw
+                        and monotonic() - last > 0.12
+                    ):
                         # Never emit a partial suggestion marker as ordinary prose.
                         start = raw.rfind("<")
                         reply.text = (
@@ -208,13 +222,28 @@ def generate(sessions, settings, reply_id, pid, facts, explicit):
             return proposal
 
         def validate_proposal(proposal):
+            if (
+                "insights" in facts
+                and enabled(settings)
+                and settings.orchestrator == "direct"
+            ):
+                from .verification import verify_explanation
+
+                reply.text = verify_explanation(reply.text, facts["insights"])
+            if facts.get("bundle_requested") and (
+                not proposal or proposal.kind != "create_plan_bundle"
+            ):
+                reply.text += "\n未得到完整的三套方案，请重新生成。"
+                return
             if proposal:
                 try:
                     if proposal.kind == "edit_model":
                         content = ModelContent.model_validate(proposal.value)
                         prior = {
                             r["id"]: r["manual_basis"]
-                            for r in facts.get("model", {}).get("content", {}).get("rules", [])
+                            for r in facts.get("model", {})
+                            .get("content", {})
+                            .get("rules", [])
                         }
                         for rule in content.rules:
                             rule.manual_basis = prior.get(rule.id, "")
@@ -249,8 +278,23 @@ def generate(sessions, settings, reply_id, pid, facts, explicit):
                 if settings.orchestrator == "openjiuwen":
                     from app.integrations.jiuwen import assist
 
-                    action = assist(db, reply, facts, answer, validate_proposal)
+                    action = assist(
+                        db,
+                        reply,
+                        facts,
+                        answer,
+                        validate_proposal,
+                        online=enabled(settings),
+                    )
                 else:
+                    if facts.get("bundle_requested"):
+                        facts["bundle_template"] = build_plan_bundle_candidates(
+                            facts["model"]["content"]
+                        )
+                    if "advisor_inputs" in facts:
+                        facts["insights"] = analyze_experiment_insights(
+                            **facts.pop("advisor_inputs")
+                        )
                     action = validate_proposal(answer())
                 if action:
                     db.add(action)

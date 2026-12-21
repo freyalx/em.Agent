@@ -1,14 +1,15 @@
 from typing import Annotated
 
 from app.core.dependencies import DB, Auth, paginate
-from app.modules.projects.service import selected_fragments
+from app.integrations.plan_guard import check_plan
+from app.modules.plans.models import PlanVersion
 from app.modules.zpj_contracts import ConflictError, Page, PageParams, ValidationError
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import func, select
 
 from .models import ModelVersion
 from .schemas import Expected, ModelContent, ModelCreate, ModelUpdate, ModelView
-from .service import Reader, check_sources, extract, issues, reconcile_evidence, view
+from .service import Reader, extract, issues, view
 
 router = APIRouter(prefix="/api/v1", tags=["业务建模"])
 
@@ -49,13 +50,9 @@ def create_model(
         if body.content:
             raise ValidationError(message="生成和提交内容请选择一种")
         revision = project.revision
-        sources = selected_fragments(
-            db, project_id, body.document_ids, project.draft.get("question", "")
+        content = extract(
+            request.app.state.settings, project.draft, db, project_id, body.document_ids
         )
-        db.commit()
-        content = extract(request.app.state.settings, project.draft, sources)
-        reconcile_evidence(db, project_id, content, body.document_ids)
-        check_sources(db, project_id, content, body.document_ids)
         if auth.project(project_id, lock=True).revision != revision:
             raise ConflictError(
                 "revision_conflict",
@@ -84,9 +81,28 @@ def create_model(
     return view(row)
 
 
+class ModelWithPlans(ModelView):
+    plan_checks: dict[str, dict]
+
+
 @router.get("/models/{model_id}")
-def get_model(model_id: str, auth: Auth) -> ModelView:
-    return view(Reader(auth).load(model_id))
+def get_model(model_id: str, auth: Auth) -> ModelWithPlans:
+    model = view(Reader(auth).load(model_id))
+    plans = auth.db.scalars(
+        select(PlanVersion).filter_by(
+            model_version_id=model_id, project_id=model.project_id
+        )
+    )
+    return ModelWithPlans(
+        **model.model_dump(),
+        plan_checks={
+            p.id: {
+                "config": p.config,
+                **check_plan(model.content.model_dump(), p.config),
+            }
+            for p in plans
+        },
+    )
 
 
 @router.patch("/models/{model_id}")

@@ -22,6 +22,7 @@ class Chat(Schema):
 
 class Proposal(Schema):
     kind: Literal[
+        "create_plan_bundle",
         "edit_topic",
         "edit_model",
         "prepare_inputs",
@@ -45,6 +46,7 @@ class Question(Schema):
     experiment_id: Id | None = None
     run_id: Id | None = None
     document_ids: list[Id] = Field(default_factory=list, max_length=12)
+    request_plan_bundle: bool = False
     auto_attach_documents: bool = True
     ui_state: dict[str, JsonValue] | None = None
     comparison: ComparisonQuery = ComparisonQuery()
@@ -67,9 +69,10 @@ class Apply(Schema):
 
 
 class Target(Schema):
-    type: Literal["project", "model", "plan", "experiment", "snapshot"]
+    type: Literal["project", "model", "plan", "experiment", "snapshot", "plan_bundle"]
     id: Id
     revision: Revision | None = None
+    plan_ids: list[Id] | None = None
 
 
 class Receipt(Schema):

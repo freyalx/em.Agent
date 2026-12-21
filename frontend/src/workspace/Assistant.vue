@@ -88,6 +88,7 @@ watch(
 );
 const draft = computed(() => ws.liveDraft || ws.project!.draft);
 const names: Record<string, string> = {
+  create_plan_bundle: '候选方案',
   edit_topic: '完善课题',
   prepare_inputs: '运行条件',
   edit_model: '修订业务模型',
@@ -329,19 +330,28 @@ async function organize(ids: string[]) {
     ids,
   );
 }
-defineExpose({ organize, send, focus });
-async function send(text = input.value, documents = selected.value) {
+function generateBundle(modelId: string) {
+  return send(
+    '请生成三套候选方案，分别为人工参照、AI 全量和部分预审。岗位人数不变，仅调整允许 AI 的任务，附上设计理由、收益和风险。',
+    selected.value,
+    modelId,
+  );
+}
+defineExpose({ organize, send, focus, generateBundle });
+async function send(text = input.value, documents = selected.value, bundleModel = '') {
   if (!chat.value || pending.value || !text.trim()) {
     if (!chat.value || pending.value) app.tell('请等待助手就绪');
     return false;
   }
   error.value = '';
+  if (!bundleModel && props.step === 3 && /(生成|设计|创建|拟定).*(多套|三套|3\s*套)/.test(text))
+    bundleModel = ws.model?.id || '';
   pending.value = true;
   attach.value = false;
   try {
     await flush();
     const step = props.step;
-    if (ws.guided && !(await prepareChat())) {
+    if (!bundleModel && ws.guided && !(await prepareChat())) {
       pending.value = false;
       return;
     }
@@ -353,7 +363,9 @@ async function send(text = input.value, documents = selected.value) {
       step === 2
         ? { model_id: ws.model?.id }
         : step === 3
-          ? { plan_id: ws.plan?.id }
+          ? bundleModel
+            ? { model_id: bundleModel, request_plan_bundle: true }
+            : { plan_id: ws.plan?.id, model_id: ws.plan?.model_version_id || ws.model?.id }
           : step === 4 && ws.compareSetup.setupMode
             ? {
                 model_id: ws.compareSetup.modelId || undefined,
@@ -556,6 +568,17 @@ function editing(c: Card) {
   if (typeof raw === 'string') value.value = raw;
   else form.value = JSON.parse(JSON.stringify(raw));
 }
+type Candidate = {
+  title: string;
+  design_goal: string;
+  expected_benefit: string;
+  potential_risk: string;
+  guard_check: { valid: boolean };
+  config: { task_allocations: { task_type: string; ai_share: number }[] };
+};
+function candidates(c: Card) {
+  return ((c.edited ?? c.proposed) as { plans: Candidate[] }).plans;
+}
 async function saveEdit() {
   const c = edit.value;
   if (!c || saving.value) return;
@@ -600,6 +623,7 @@ async function apply(c: Card, skip = false) {
     }
     await ws.refresh(result.target);
     const next = ['', 'project', 'model', 'plan', 'experiment'].indexOf(result.target.type);
+    if (result.target.type === 'plan_bundle' && props.step !== 3) emit('move', 3);
     if (next > 0 && next !== props.step) emit('move', next);
     app.tell(c.kind === 'retest' ? '已启动复验' : '已采纳，主区域已更新');
   } finally {
@@ -725,18 +749,31 @@ async function apply(c: Card, skip = false) {
             <summary>查看原值</summary>
             <div class="pre">{{ describe(c.old_value) }}</div>
           </details>
-          <div class="pre proposed">{{ describe(c.edited ?? c.proposed) }}</div>
+          <div v-if="c.kind === 'create_plan_bundle'">
+            <section v-for="(p, i) in candidates(c)" :key="i" class="guide-note">
+              <b>{{ p.title }}</b> · {{ p.guard_check?.valid ? '合规通过' : '需核对' }}
+              <p v-for="a in p.config.task_allocations" :key="a.task_type">
+                {{ a.task_type }} · AI {{ Number((a.ai_share * 100).toFixed(2)) }}%
+              </p>
+              <p>目标 · {{ p.design_goal }}</p>
+              <p>预期收益 · {{ p.expected_benefit }}</p>
+              <p>风险 · {{ p.potential_risk }}</p>
+            </section>
+          </div>
+          <div v-else class="pre proposed">{{ describe(c.edited ?? c.proposed) }}</div>
           <div class="row wrap" v-if="c.status === 'pending'">
             <button @click="apply(c, true)" :disabled="saving">略过</button
             ><button v-if="c.kind !== 'prepare_inputs'" class="btn ml" @click="editing(c)">
               <Pencil />编辑</button
             ><button class="primary" :disabled="saving" @click="apply(c)">
               <Check />{{
-                c.kind === 'retest'
-                  ? '确认启动复验'
-                  : c.kind === 'prepare_inputs'
-                    ? '保存条件'
-                    : '采纳'
+                c.kind === 'create_plan_bundle'
+                  ? '一键全部建为草稿'
+                  : c.kind === 'retest'
+                    ? '确认启动复验'
+                    : c.kind === 'prepare_inputs'
+                      ? '保存条件'
+                      : '采纳'
               }}
             </button>
           </div>
@@ -853,6 +890,9 @@ async function apply(c: Card, skip = false) {
         <label class="row"
           ><input type="checkbox" v-model="form.compare_with_source" />与改动前的方案直接对比</label
         >
+      </template>
+      <template v-else-if="edit.kind === 'create_plan_bundle'">
+        <label v-for="(p, i) in form.plans" :key="i">方案名称<input v-model="p.title" /></label>
       </template>
       <template v-else-if="edit.kind === 'edit_model'"
         ><label>流程概述<textarea v-model="form.summary" /></label>

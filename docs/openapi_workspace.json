@@ -1257,6 +1257,81 @@
         "title": "InputSnapshotData",
         "type": "object"
       },
+      "Insights": {
+        "additionalProperties": false,
+        "properties": {
+          "allocation_actuals": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Allocation Actuals",
+            "type": "array"
+          },
+          "cost_perspectives": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Cost Perspectives",
+            "type": "array"
+          },
+          "decision_matrix": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Decision Matrix",
+            "type": "array"
+          },
+          "evidence_bank": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Evidence Bank",
+            "type": "object"
+          },
+          "human_ops_breakdown": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Human Ops Breakdown",
+            "type": "array"
+          },
+          "key_findings": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Key Findings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "allocation_actuals",
+          "human_ops_breakdown",
+          "cost_perspectives",
+          "key_findings",
+          "decision_matrix",
+          "evidence_bank"
+        ],
+        "title": "Insights",
+        "type": "object"
+      },
       "JsonValue": {},
       "MessageView": {
         "additionalProperties": false,
@@ -1591,6 +1666,86 @@
           "saved_at"
         ],
         "title": "ModelView",
+        "type": "object"
+      },
+      "ModelWithPlans": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/ModelContent"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "plan_checks": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Plan Checks",
+            "type": "object"
+          },
+          "previous_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Version Id"
+          },
+          "project_id": {
+            "minLength": 1,
+            "title": "Project Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "version",
+          "status",
+          "previous_version_id",
+          "content",
+          "revision",
+          "created_at",
+          "saved_at",
+          "plan_checks"
+        ],
+        "title": "ModelWithPlans",
         "type": "object"
       },
       "NewProject": {
@@ -2510,6 +2665,7 @@
         "properties": {
           "kind": {
             "enum": [
+              "create_plan_bundle",
               "edit_topic",
               "edit_model",
               "prepare_inputs",
@@ -2627,6 +2783,11 @@
                 "type": "null"
               }
             ]
+          },
+          "request_plan_bundle": {
+            "default": false,
+            "title": "Request Plan Bundle",
+            "type": "boolean"
           },
           "run_id": {
             "anyOf": [
@@ -3817,6 +3978,21 @@
             "title": "Id",
             "type": "string"
           },
+          "plan_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Ids"
+          },
           "revision": {
             "anyOf": [
               {
@@ -3835,7 +4011,8 @@
               "model",
               "plan",
               "experiment",
-              "snapshot"
+              "snapshot",
+              "plan_bundle"
             ],
             "title": "Type",
             "type": "string"
@@ -5582,6 +5759,104 @@
         ]
       }
     },
+    "/api/v1/experiments/{experiment_id}/insights": {
+      "get": {
+        "operationId": "insights_api_v1_experiments__experiment_id__insights_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "business_category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Business Category"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Insights"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Insights",
+        "tags": [
+          "决策洞察"
+        ]
+      }
+    },
     "/api/v1/experiments/{experiment_id}/reports": {
       "post": {
         "operationId": "create_report_api_v1_experiments__experiment_id__reports_post",
@@ -6190,7 +6465,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ModelView"
+                  "$ref": "#/components/schemas/ModelWithPlans"
                 }
               }
             },

@@ -1,3 +1,4 @@
+from app.modules.experiments.insights import advisor_inputs
 from app.modules.experiments.service import ExperimentService
 from app.modules.modeling.service import Reader, view
 from app.modules.plans.service import PlanService
@@ -6,7 +7,7 @@ from app.modules.projects.service import selected_fragments
 from app.modules.reports.schemas import FindingListQuery
 from app.modules.reports.service import ReportService
 from app.modules.zpj_contracts import NotFoundError, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .models import Message
 
@@ -53,6 +54,17 @@ def collect(auth, conversation, q):
     )
     if q.document_ids or not q.auto_attach_documents:
         documents = documents.where(Document.id.in_(q.document_ids))
+    else:
+        latest = (
+            select(Document.name, func.max(Document.version).label("version"))
+            .filter_by(project_id=pid, removed=False, status="ready")
+            .group_by(Document.name)
+            .subquery()
+        )
+        documents = documents.join(
+            latest,
+            (Document.name == latest.c.name) & (Document.version == latest.c.version),
+        )
     docs = db.scalars(
         documents.order_by(Document.created_at.desc(), Document.id).limit(12)
     ).all()
@@ -123,6 +135,10 @@ def collect(auth, conversation, q):
         facts["comparison"] = selected_comparison(
             comparison.model_dump(mode="json"), q.comparison
         )
+        if q.comparison.time_bucket in (None, "ALL"):
+            facts["advisor_inputs"] = advisor_inputs(
+                db, experiments, exp, comparison, q.comparison.business_category
+            )
         facts["scope"] = q.comparison.model_dump(exclude_none=True)
         frozen = exp.snapshot.conditions.extra_conditions.get("topic")
         if isinstance(frozen, dict) and isinstance(frozen.get("question"), str):
@@ -180,6 +196,14 @@ def collect(auth, conversation, q):
             {"model_id": model.id, "version": model.version, "revision": model.revision}
         )
         citations.extend(ref.model_dump() for ref in model.content.evidence)
+    if q.request_plan_bundle or (
+        q.step == 3
+        and any(k in q.text for k in ("生成", "设计", "创建", "拟定"))
+        and any(k in q.text.replace(" ", "") for k in ("多套", "三套", "3套"))
+    ):
+        if q.step != 3 or facts.get("model", {}).get("status") != "confirmed":
+            raise ValidationError(message="请在方案共创页选择已确认的业务模型")
+        facts["bundle_requested"] = True
     recent = db.scalars(
         select(Message)
         .filter_by(conversation_id=conversation.id, status="done")

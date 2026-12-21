@@ -156,10 +156,16 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await page.locator('.stagebar .primary').click();
   await page.getByTitle('记录发现').first().waitFor();
   await capture(page, 'review');
+  await expect(page.locator('.insights')).toContainText('人工操作构成拆解');
+  await expect(page.locator('.insights')).toContainText('面向管理层');
   await page.getByLabel('筛选环节').selectOption('task_completed');
-  await expect(page.locator('.review tbody tr').first().locator('td').nth(2)).toHaveText('办结');
-  await page.locator('.review tbody .textbutton').first().click();
-  await expect(page.locator('.review tbody')).toContainText('收到工单');
+  await expect(
+    page.locator('.review table[aria-label="任务记录"] tbody tr').first().locator('td').nth(2),
+  ).toHaveText('办结');
+  await page.locator('.review table[aria-label="任务记录"] tbody .textbutton').first().click();
+  await expect(page.locator('.review table[aria-label="任务记录"] tbody')).toContainText(
+    '收到工单',
+  );
   await expect(page.getByLabel('筛选环节')).toHaveValue('');
   await page.getByTitle('记录发现').first().click();
   await page.locator('dialog textarea').fill('已核对首条业务记录');
@@ -322,4 +328,30 @@ test('简明视图以业务目标、流程和实际分工为主，保留按需�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByLabel('收起 AI 助手').click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('方案共创保留审批边界并允许在建稿前改名', async ({ page }) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
+  await page.goto('/login');
+  await click('立即注册');
+  await page.locator('input[type=email]').fill('bundle-' + Date.now() + '@example.org');
+  await page.locator('input[type=password]').fill('bundle-test-2026');
+  await click('注册并进入');
+  await click('创建客服示例');
+  await click('方案共创');
+  const table = page.locator('.plan-comparison');
+  await expect(table.locator('thead th')).toHaveCount(4);
+  await click('AI 智能生成多套候选方案');
+  const card = page.locator('.proposal').last();
+  await expect(card).toContainText('合规通过', { timeout: 20000 });
+  await expect(table.locator('thead th')).toHaveCount(4);
+  await card.getByRole('button', { name: '编辑' }).click();
+  await page.locator('dialog input').first().fill('人工参照 · 确认前改名');
+  await click('保存建议');
+  await click('一键全部建为草稿');
+  await expect(table.locator('thead th')).toHaveCount(7);
+  await expect(table).toContainText('人工参照 · 确认前改名');
+  await expect(table.getByRole('button', { name: '定版此稿' })).toHaveCount(4);
+  await click('详细设置');
+  await expect(table.locator('thead th')).toHaveCount(7);
 });
