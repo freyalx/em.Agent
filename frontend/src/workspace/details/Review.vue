@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import DecisionInsights from '../DecisionInsights.vue';
+import ResultViews from '../../components/ResultViews.vue';
 import { computed, ref, watch } from 'vue';
 import {
   Target,
@@ -253,7 +253,7 @@ defineExpose({ saveReport });
       </button>
     </section>
     <template v-else>
-      <DecisionInsights v-if="ws.trial?.status === 'completed'" />
+      <ResultViews :key="ws.trial?.id" :step="5" detailed />
       <div class="grid two">
         <section class="panel">
           <h3 class="row"><TrendingUp />相对基线的变化</h3>
@@ -389,7 +389,7 @@ defineExpose({ saveReport });
   </div>
   <Modal v-if="panel" :title="panel" @close="panel = ''">
     <template v-if="panel === '已保存到我的报告'"
-      ><ReportView v-if="report" :body="report.body" />
+      ><ReportView v-if="report" :body="report.body" :report="report" />
       <RouterLink class="primary" to="/me">查看我的报告</RouterLink></template
     >
     <form v-else @submit.prevent="submit">

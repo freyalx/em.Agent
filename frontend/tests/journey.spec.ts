@@ -157,6 +157,7 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await page.getByTitle('记录发现').first().waitFor();
   await capture(page, 'review');
   await expect(page.locator('.insights')).toContainText('人工操作构成拆解');
+  await button('决策建议与复验');
   await expect(page.locator('.insights')).toContainText('面向管理层');
   await page.getByLabel('筛选环节').selectOption('task_completed');
   await expect(
@@ -354,4 +355,55 @@ test('方案共创保留审批边界并允许在建稿前改名', async ({ page 
   await expect(table.getByRole('button', { name: '定版此稿' })).toHaveCount(4);
   await click('详细设置');
   await expect(table.locator('thead th')).toHaveCount(7);
+});
+
+test('运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ page }) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await page.goto('/login');
+  await click('立即注册');
+  await page.locator('input[type=email]').fill('replay-' + Date.now() + '@example.org');
+  await page.locator('input[type=password]').fill('replay-check-2026');
+  await click('注册并进入');
+  await click('创建客服示例');
+  await click('模拟对比');
+  await click('确认条件并启动仿真');
+  await page.locator('.insights .kpis').waitFor({ timeout: 40000 });
+  await page.locator('.audit > summary').click();
+  await expect(page.locator('.audit')).toContainText('调度 mock');
+  await expect(page.locator('.audit')).not.toContainText('2.9.3');
+  await page.locator('.audit > summary').click();
+  await click('过程动态回放');
+  const slider = page.getByLabel('回放进度');
+  await expect(slider).toHaveValue('0');
+  await click('下一时段');
+  await expect(slider).toHaveValue('1');
+  await click('上一时段');
+  await page.getByLabel('播放速度').selectOption('4');
+  await click('播放');
+  await expect(slider).not.toHaveValue('0');
+  await click('暂停');
+  await page.locator('.choices button').nth(1).click();
+  await expect(page.locator('.replay .map')).toContainText('AI 预审服务');
+  await slider.fill('23');
+  await expect(page.locator('[data-metric=completed_tasks] strong')).toHaveText('160');
+  await click('回到起点');
+  await expect(slider).toHaveValue('0');
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.locator('.replay').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+  }
+  await click('决策简报');
+  await page.getByRole('button', { name: /证据库 \(/ }).click();
+  for (const [id, source] of [
+    ['E1', 'comparison'],
+    ['E2', 'events.jsonl'],
+  ]) {
+    await page.locator('[data-evidence=' + id + ']').click();
+    await expect(page.locator('.proof')).toContainText(source);
+    await expect(page.getByLabel('证据明细')).toBeVisible();
+    await page.locator('.proof summary').click();
+    await expect(page.locator('.proof pre')).toContainText('run_id');
+  }
 });

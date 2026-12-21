@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import DecisionInsights from './DecisionInsights.vue';
+import ResultViews from '../components/ResultViews.vue';
 import { ref, computed, inject, watch, onUnmounted } from 'vue';
 import { api, all, post, date, statuses, type Comparison, type Report } from '../api';
 import { useApp, useWorkspace } from '../store';
@@ -464,7 +464,7 @@ defineExpose({ next, saveReport });
           </select>
           <span class="muted ml">{{ engine }}</span>
         </div>
-        <DecisionInsights v-if="finished" :category="category" />
+        <ResultViews :key="trial.id" :step="step" :category="category" />
         <template v-if="step === 4 && chart">
           <div class="pills">
             <button
@@ -543,7 +543,7 @@ defineExpose({ next, saveReport });
           </p>
           <div class="actions row wrap">
             <button class="btn" :disabled="disabled" @click="interpret">
-              {{ insight ? '重新分析' : '请 AI 分析' }}
+              {{ step === 5 ? 'AI 深度复盘解读' : insight ? '重新分析' : '请 AI 分析' }}
             </button>
             <button
               v-if="step === 5"
@@ -586,7 +586,7 @@ defineExpose({ next, saveReport });
       </button></Modal
     >
     <Modal v-if="report" title="已保存到我的报告" @close="report = undefined"
-      ><ReportView :body="report.body"
+      ><ReportView :body="report.body" :report="report"
     /></Modal>
   </div>
 </template>

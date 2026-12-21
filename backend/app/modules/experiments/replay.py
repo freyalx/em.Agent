@@ -37,12 +37,12 @@ def _canonical_replay(project_id: str, run: Run) -> Path:
     return replay
 
 
-def execution_info(project_id: str, run: Run) -> ExecutionInfo | None:
+def execution_receipt(project_id: str, run: Run) -> dict | None:
     """Read only a validated runner receipt. A new engine setting cannot relabel old results."""
     if run.status != "completed":
         return None
     if run.engine_run_id == f"mock-{run.id}":
-        return ExecutionInfo(engine="mock")
+        return {"engine": "mock"}
     try:
         replay = _canonical_replay(project_id, run)
         path = replay.with_name("execution.json")
@@ -62,12 +62,7 @@ def execution_info(project_id: str, run: Run) -> ExecutionInfo | None:
             or payload.get("run_id") != run.id
         ):
             return None
-        return ExecutionInfo(
-            engine="agentsociety2",
-            version=payload["version"],
-            steps=payload["steps"],
-            events=payload["events"],
-        )
+        return payload
     except (
         ReplayUnavailable,
         OSError,
@@ -79,6 +74,18 @@ def execution_info(project_id: str, run: Run) -> ExecutionInfo | None:
     ):
         # Old runs and missing receipts remain readable without inventing a source.
         return None
+
+
+def execution_info(project_id: str, run: Run) -> ExecutionInfo | None:
+    payload = execution_receipt(project_id, run)
+    if payload:
+        try:
+            return ExecutionInfo.model_validate(
+                {k: payload[k] for k in ExecutionInfo.model_fields if k in payload}
+            )
+        except ValueError:
+            return None
+    return None
 
 
 def iter_run_events(project_id: str, run: Run) -> Iterator[BusinessEvent]:

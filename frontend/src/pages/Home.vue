@@ -240,7 +240,7 @@ async function logout() {
           autofocus /></label
       ><button class="primary" :disabled="busy || !name">创建并进入 <ArrowRight /></button>
     </form>
-    <ReportView v-else-if="modal === '查看报告' && report" :body="report.body" />
+    <ReportView v-else-if="modal === '查看报告' && report" :body="report.body" :report="report" />
     <form v-else @submit.prevent="saveProfile">
       <template v-if="modal === '修改密码'"
         ><label

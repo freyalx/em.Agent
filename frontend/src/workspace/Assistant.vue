@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AgentPipeline from '../components/AgentPipeline.vue';
 import { computed, inject, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import {
   Sparkles,
@@ -682,6 +683,7 @@ async function apply(c: Card, skip = false) {
         :class="['message', m.role === 'user' ? 'user' : 'reply']"
       >
         <div class="bubble">
+          <AgentPipeline v-if="m.role === 'assistant'" :message="m" />
           <div class="pre">
             <template v-for="(piece, i) in m.text.split('**')" :key="i"
               ><b v-if="i % 2">{{ piece }}</b
@@ -690,36 +692,6 @@ async function apply(c: Card, skip = false) {
               m.text ? '…' : '正在整理回答…'
             }}</span>
           </div>
-          <details
-            class="flow-record"
-            v-if="m.context?.workflow"
-            :open="!ws.guided && m.status === 'generating'"
-          >
-            <summary>
-              {{ m.context.workflow.provider }} ·
-              {{
-                m.status === 'error'
-                  ? '执行中断'
-                  : m.status === 'generating'
-                    ? '正在执行'
-                    : '查看执行记录'
-              }}
-            </summary>
-            <div v-for="(title, i) in m.context.workflow.plan" :key="i" class="row">
-              <span>{{ title }}</span>
-              <small class="ml">{{
-                m.context.workflow.steps[i]?.status === 'done'
-                  ? '完成'
-                  : m.context.workflow.steps[i]?.status === 'running' && m.status === 'generating'
-                    ? '执行中'
-                    : m.context.workflow.steps[i]
-                      ? '中断'
-                      : m.status === 'error'
-                        ? '未执行'
-                        : '等待'
-              }}</small>
-            </div>
-          </details>
           <details v-if="m.citations.length">
             <summary>查看依据</summary>
             <div v-for="(ref, i) in sources(m)" :key="i" class="citation">

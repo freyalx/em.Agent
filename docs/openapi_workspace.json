@@ -4143,6 +4143,420 @@
         "title": "TaskWorkloadItem",
         "type": "object"
       },
+      "Timeline": {
+        "additionalProperties": false,
+        "properties": {
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimelineAudit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineFrame"
+            },
+            "title": "Frames",
+            "type": "array"
+          },
+          "horizon_minutes": {
+            "title": "Horizon Minutes",
+            "type": "number"
+          },
+          "plan_title": {
+            "title": "Plan Title",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineRole"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow"
+          }
+        },
+        "required": [
+          "run_id",
+          "plan_title",
+          "horizon_minutes",
+          "execution",
+          "roles",
+          "frames"
+        ],
+        "title": "Timeline",
+        "type": "object"
+      },
+      "TimelineAudit": {
+        "additionalProperties": false,
+        "properties": {
+          "actors": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actors"
+          },
+          "elapsed_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Seconds"
+          },
+          "engine": {
+            "enum": [
+              "mock",
+              "agentsociety2"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "scheduler": {
+            "anyOf": [
+              {
+                "enum": [
+                  "local",
+                  "sdk_batch",
+                  "mock"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduler"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,47}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "engine"
+        ],
+        "title": "TimelineAudit",
+        "type": "object"
+      },
+      "TimelineEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_role_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Role Id"
+          },
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "task_type": {
+            "title": "Task Type",
+            "type": "string"
+          },
+          "timestamp_minutes": {
+            "title": "Timestamp Minutes",
+            "type": "number"
+          },
+          "wait_minutes": {
+            "title": "Wait Minutes",
+            "type": "number"
+          },
+          "work_minutes": {
+            "title": "Work Minutes",
+            "type": "number"
+          }
+        },
+        "required": [
+          "timestamp_minutes",
+          "task_id",
+          "task_type",
+          "event_type",
+          "stage",
+          "actor_role_id",
+          "wait_minutes",
+          "work_minutes",
+          "outcome"
+        ],
+        "title": "TimelineEvent",
+        "type": "object"
+      },
+      "TimelineFlow": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "count"
+        ],
+        "title": "TimelineFlow",
+        "type": "object"
+      },
+      "TimelineFrame": {
+        "additionalProperties": false,
+        "properties": {
+          "cumulative_metrics": {
+            "$ref": "#/components/schemas/TimelineTotals"
+          },
+          "edge_flows": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineFlow"
+            },
+            "title": "Edge Flows",
+            "type": "array"
+          },
+          "end_minute": {
+            "title": "End Minute",
+            "type": "number"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "node_states": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TimelineNode"
+            },
+            "title": "Node States",
+            "type": "object"
+          },
+          "recent_events": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            },
+            "title": "Recent Events",
+            "type": "array"
+          },
+          "start_minute": {
+            "title": "Start Minute",
+            "type": "number"
+          }
+        },
+        "required": [
+          "index",
+          "start_minute",
+          "end_minute",
+          "label",
+          "node_states",
+          "edge_flows",
+          "cumulative_metrics",
+          "recent_events"
+        ],
+        "title": "TimelineFrame",
+        "type": "object"
+      },
+      "TimelineNode": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_total": {
+            "default": 0,
+            "title": "Completed Total",
+            "type": "integer"
+          },
+          "handoff_total": {
+            "default": 0,
+            "title": "Handoff Total",
+            "type": "integer"
+          },
+          "in_progress": {
+            "default": 0,
+            "title": "In Progress",
+            "type": "integer"
+          },
+          "waiting_queue": {
+            "default": 0,
+            "title": "Waiting Queue",
+            "type": "integer"
+          }
+        },
+        "title": "TimelineNode",
+        "type": "object"
+      },
+      "TimelineRole": {
+        "additionalProperties": false,
+        "properties": {
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_ai": {
+            "title": "Is Ai",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "capacity",
+          "is_ai"
+        ],
+        "title": "TimelineRole",
+        "type": "object"
+      },
+      "TimelineTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_handled": {
+            "default": 0,
+            "title": "Ai Handled",
+            "type": "integer"
+          },
+          "avg_response_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Response Minutes"
+          },
+          "completed_tasks": {
+            "default": 0,
+            "title": "Completed Tasks",
+            "type": "integer"
+          },
+          "cumulative_review_wait": {
+            "default": 0,
+            "title": "Cumulative Review Wait",
+            "type": "number"
+          },
+          "handoff_count": {
+            "default": 0,
+            "title": "Handoff Count",
+            "type": "integer"
+          },
+          "human_ops": {
+            "default": 0,
+            "title": "Human Ops",
+            "type": "integer"
+          }
+        },
+        "title": "TimelineTotals",
+        "type": "object"
+      },
       "Topic": {
         "additionalProperties": false,
         "properties": {
@@ -8773,6 +9187,110 @@
         "summary": "List Run Events",
         "tags": [
           "experiments"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}/timeline": {
+      "get": {
+        "operationId": "timeline_api_v1_runs__run_id__timeline_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "buckets",
+            "required": false,
+            "schema": {
+              "default": 24,
+              "maximum": 60,
+              "minimum": 10,
+              "title": "Buckets",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_workflow",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Workflow",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Timeline"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Timeline",
+        "tags": [
+          "决策洞察"
         ]
       }
     },

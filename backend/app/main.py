@@ -174,6 +174,7 @@ def create_app(settings: Settings | None = None, adapter=None):
             "status": "ok",
             "assistant": "configured" if enabled(cfg) else "offline",
             "llm_provider": cfg.provider,
+            **({"llm_model": cfg.llm_model} if cfg.provider == "http" else {}),
             "engine": cfg.engine,
             "orchestrator": cfg.orchestrator,
         }

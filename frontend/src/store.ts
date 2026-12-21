@@ -24,6 +24,7 @@ export const useApp = defineStore('session', () => {
     notice = ref(''),
     error = ref(false),
     provider = ref('offline'),
+    modelName = ref(''),
     orchestrator = ref('direct'),
     engine = ref('');
   let timeout: number;
@@ -40,16 +41,33 @@ export const useApp = defineStore('session', () => {
     projects.value = await all<Project>('projects');
   }
   async function init() {
-    const status = await api<{ llm_provider: string; engine: string; orchestrator?: string }>(
-      '/health',
-    );
+    const status = await api<{
+      llm_provider: string;
+      llm_model?: string;
+      engine: string;
+      orchestrator?: string;
+    }>('/health');
     provider.value = status.llm_provider;
+    modelName.value = status.llm_model || '';
     engine.value = status.engine;
     orchestrator.value = status.orchestrator || 'direct';
     user.value = await api<User>('me');
     await load();
   }
-  return { user, projects, notice, error, provider, orchestrator, engine, tell, fail, init, load };
+  return {
+    user,
+    projects,
+    notice,
+    error,
+    provider,
+    modelName,
+    orchestrator,
+    engine,
+    tell,
+    fail,
+    init,
+    load,
+  };
 });
 export const useWorkspace = defineStore('workspace', () => {
   const project = ref<Project>(),

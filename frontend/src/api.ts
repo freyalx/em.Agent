@@ -170,6 +170,8 @@ export type Comparison = {
   }[];
 };
 export type Report = {
+  experiment_id?: string;
+  run_ids?: string[];
   id: string;
   title: string;
   project_id: string;
@@ -204,11 +206,20 @@ export type Card = {
   reason: string;
   status: string;
 };
+export type WorkflowStep = {
+  name: string;
+  type?: string;
+  status: 'running' | 'failed' | 'done';
+  duration_ms: number;
+  summary?: string;
+};
 export type WorkflowTrace = {
+  name?: string;
+  transitions?: WorkflowStep[];
   provider: string;
   version: string;
   plan: string[];
-  steps: { name: string; status: 'running' | 'failed' | 'done'; duration_ms: number }[];
+  steps: WorkflowStep[];
 };
 export type ChatMessage = {
   context?: {

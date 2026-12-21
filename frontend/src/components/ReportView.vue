@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import ExecutionAudit from './ExecutionAudit.vue';
+import type { Report } from '../api';
 import { computed } from 'vue';
 import { titles } from '../domain/metrics';
-const props = defineProps<{ body: string }>();
+const props = defineProps<{ body: string; report?: Report }>();
 // Keep the complete, immutable report available for audits and older formats.
 const view = computed(() => {
   const lines = props.body.split(/\r?\n/);
@@ -54,6 +56,7 @@ const view = computed(() => {
 });
 </script>
 <template>
+  <ExecutionAudit v-if="report?.experiment_id" :key="report.id" :report="report" />
   <article class="readable" v-if="view">
     <h3>{{ view.title }}</h3>
     <p v-if="view.note">{{ view.note }}</p>
