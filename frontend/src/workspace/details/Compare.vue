@@ -304,7 +304,7 @@ defineExpose({ next, retryTrial });
               class="option-card"
               :class="{ selected: ids.includes(p.id) }"
               ><h4 class="row">
-                <Layers />{{ p.title
+                <Layers />{{ ws.choiceTitle(p)
                 }}<input
                   type="checkbox"
                   v-model="ids"
@@ -339,7 +339,7 @@ defineExpose({ next, retryTrial });
                   :value="p.id"
                   :key="p.id"
                 >
-                  {{ p.title }}
+                  {{ ws.choiceTitle(p) }}
                 </option>
               </select></label
             >
@@ -500,7 +500,7 @@ defineExpose({ next, retryTrial });
             @click="ws.runId = r.id"
           >
             <h4 class="row">
-              <Layers />{{ r.plan_title }}<span class="radio ml"><Check /></span>
+              <Layers />{{ ws.runTitle(r.id, r.plan_title) }}<span class="radio ml"><Check /></span>
             </h4>
             <small
               >{{ r.is_baseline ? '基线 · ' : '' }}{{ statuses[r.status] }}
@@ -540,7 +540,7 @@ defineExpose({ next, retryTrial });
                 v-for="(r, j) in activeRows"
                 :key="r.run_id"
                 class="row"
-                :title="metric(r, k)?.missing_reason || r.plan_title"
+                :title="metric(r, k)?.missing_reason || ws.runTitle(r.run_id, r.plan_title)"
               >
                 <i :style="{ background: palette[j % 6] }"></i><span>{{ j + 1 }}</span
                 ><b class="ml">{{ fmt(metric(r, k)) }}</b>
@@ -550,7 +550,7 @@ defineExpose({ next, retryTrial });
           <div class="row wrap legend">
             <small v-for="(r, i) in rows" :key="r.run_id"
               ><i :style="{ background: palette[i % 6] }"></i>{{ i + 1 }} ·
-              {{ r.plan_title }}</small
+              {{ ws.runTitle(r.run_id, r.plan_title) }}</small
             >
           </div>
         </section>
@@ -594,7 +594,7 @@ defineExpose({ next, retryTrial });
             ><span v-if="x.review_minutes"> · 复核 {{ x.review_minutes }} 分钟 / 单</span>
           </div>
           <p v-for="run in ws.trial.runs.filter((r) => r.status === 'completed')" :key="run.id">
-            {{ run.plan_title }} · {{ executionSource(run)
+            {{ ws.runTitle(run.id, run.plan_title) }} · {{ executionSource(run)
             }}<template v-if="run.execution?.engine === 'agentsociety2'">
               · {{ run.execution.steps }} 步 · {{ run.execution.events }} 条事件</template
             >
@@ -612,7 +612,11 @@ defineExpose({ next, retryTrial });
                 <span
                   v-for="(v, j) in group"
                   :key="j"
-                  :title="rows[j].plan_title + ' · ' + fmt(metric(rows[j], keys[i]))"
+                  :title="
+                    ws.runTitle(rows[j].run_id, rows[j].plan_title) +
+                    ' · ' +
+                    fmt(metric(rows[j], keys[i]))
+                  "
                   :style="{ height: v + '%', background: palette[j % 6] }"
                 ></span
                 ><small>{{ ['办结时长', '解决率', '操作量', '人工负荷', '运营成本'][i] }}</small>
@@ -652,7 +656,7 @@ defineExpose({ next, retryTrial });
                   :stroke="palette[i % 6]"
                 >
                   <title>
-                    {{ rows[i].plan_title }} · {{ p.time_bucket }} ·
+                    {{ ws.runTitle(rows[i].run_id, rows[i].plan_title) }} · {{ p.time_bucket }} ·
                     {{ fmt(p) }}
                   </title>
                 </circle>
@@ -700,7 +704,10 @@ defineExpose({ next, retryTrial });
     >
   </div>
   <Modal v-if="condition" title="指标计算口径" @close="condition = false"
-    ><p>{{ current?.plan_title }} · {{ category || '全部任务' }}</p>
+    ><p>
+      {{ current && ws.runTitle(current.run_id, current.plan_title) }} ·
+      {{ category || '全部任务' }}
+    </p>
     <div
       v-for="m in activeRows.find((r) => r.run_id === current?.run_id)?.metrics"
       :key="m.metric_key"

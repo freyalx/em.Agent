@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retestQuestion, retestSummary } from '../domain/planLabel';
 import ResultViews from '../components/ResultViews.vue';
 import { ref, computed, inject, watch, onUnmounted } from 'vue';
 import { api, all, post, date, statuses, type Comparison, type Report } from '../api';
@@ -47,25 +48,7 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 );
-function versionName(id: string, title: string) {
-  const change = trial.value?.single_change;
-  const run = trial.value?.runs.find((r) => r.id === id);
-  if (change?.path.endsWith('.ai_share') && run)
-    return (
-      'AI 分担 ' +
-      Number((Number(run.is_baseline ? change.old_value : change.new_value) * 100).toFixed(1)) +
-      '%'
-    );
-  if (change?.path.startsWith('role_capacities.') && run) {
-    const name = ws.models
-      .find((m) => m.id === trial.value?.model_version_id)
-      ?.content.roles.find((r) => r.id === change.path.split('.')[1])?.name;
-    if (name) return name + ' ' + (run.is_baseline ? change.old_value : change.new_value) + ' 人';
-  }
-  return trial.value?.runs.filter((r) => r.plan_title === title).length === 1
-    ? title
-    : title + ' · ' + (run?.is_baseline ? '原方案' : '调整后');
-}
+const versionName = ws.runTitle;
 const analysis = computed(() =>
   trial.value && c.value
     ? measures(
@@ -105,17 +88,18 @@ const distribution = computed(() =>
 );
 const engine = computed(() => executionLabel(trial.value?.runs));
 const source = computed(() => trial.value?.snapshot?.conditions);
-const comparisonText = computed(() =>
-  featured.value
-    .map(
-      (s) =>
-        s.label +
-        ' · ' +
-        s.samples
-          .map((a) => versionName(a.row.run_id, a.row.plan_title) + ' ' + a.formatted)
-          .join('，'),
-    )
-    .join('。'),
+const comparisonText = computed(
+  () =>
+    featured.value
+      .map(
+        (s) =>
+          s.label +
+          ' · ' +
+          s.samples
+            .map((a) => versionName(a.row.run_id, a.row.plan_title) + ' ' + a.formatted)
+            .join('，'),
+      )
+      .join('。') + '。',
 );
 type Evidence = {
   event_id: string;
@@ -222,9 +206,11 @@ onUnmounted(() => {
 });
 async function interpret() {
   await discuss(
-    props.step === 4
-      ? '对照本次课题，哪种方案更接近目标？用记录中的具体差异和代价回答，说明哪些结果还缺证据。'
-      : '请结合本轮方案、任务记录和环节统计，解释最影响业务目标的差异，区分事实与待验证原因，建议如何验证。',
+    trial.value?.parent_experiment_id
+      ? retestQuestion
+      : props.step === 4
+        ? '对照本次课题，哪种方案更接近目标？用记录中的具体差异和代价回答，说明哪些结果还缺证据。'
+        : '请结合本轮方案、任务记录和环节统计，解释最影响业务目标的差异，区分事实与待验证原因，建议如何验证。',
   );
 }
 watch(
@@ -272,8 +258,10 @@ function saveReport() {
   }
   note.value = [
     category.value ? '本次分析范围为' + category.value + '。' : '',
-    comparisonText.value,
-    insight.value?.text,
+    trial.value?.parent_experiment_id && !category.value
+      ? retestSummary(trial.value, c.value, ws.trialModel)
+      : comparisonText.value,
+    insight.value?.text ? '解读 · ' + insight.value.text : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -338,7 +326,7 @@ defineExpose({ next, saveReport });
           <span
             v-for="p in frozen.filter((x) => ws.compareSetup.selectedPlans.includes(x.id))"
             :key="p.id"
-            >{{ p.title }}{{ p.id === base ? ' · 参照' : '' }}</span
+            >{{ ws.choiceTitle(p) }}{{ p.id === base ? ' · 参照' : '' }}</span
           >
         </div>
         <details>
@@ -353,7 +341,7 @@ defineExpose({ next, saveReport });
                   !ws.compareSetup.selectedPlans.includes(p.id))
               "
               :value="p.id"
-            />{{ p.title }}</label
+            />{{ ws.choiceTitle(p) }}</label
           >
           <select class="auto" v-model="base" :disabled="disabled" aria-label="参照方案">
             <option
@@ -361,7 +349,7 @@ defineExpose({ next, saveReport });
               :value="p.id"
               :key="p.id"
             >
-              {{ p.title }}
+              {{ ws.choiceTitle(p) }}
             </option>
           </select>
         </details>
@@ -447,7 +435,9 @@ defineExpose({ next, saveReport });
           <select class="auto" aria-label="分析方案" v-model="ws.runId" :disabled="ws.answering">
             <option v-for="r in runs" :key="r.id" :value="r.id">
               {{ versionName(r.id, r.plan_title)
-              }}{{ r.is_baseline && !r.plan_title.includes('参照') ? ' · 参照' : '' }}
+              }}{{
+                r.is_baseline && !versionName(r.id, r.plan_title).includes('参照') ? ' · 参照' : ''
+              }}
             </option>
           </select>
           <select
@@ -585,7 +575,7 @@ defineExpose({ next, saveReport });
         确认保存报告
       </button></Modal
     >
-    <Modal v-if="report" title="已保存到我的报告" @close="report = undefined"
+    <Modal document-view v-if="report" title="已保存到我的报告" @close="report = undefined"
       ><ReportView :body="report.body" :report="report"
     /></Modal>
   </div>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useWorkspace } from '../store';
 import { computed } from 'vue';
 import type { Comparison } from '../api';
+const ws = useWorkspace();
 const props = defineProps<{ rows: Comparison['stage_distribution'] }>();
 const estimates = computed(() =>
   props.rows.flatMap(({ run_id, plan_title, staffing }) =>
@@ -26,7 +28,7 @@ const estimates = computed(() =>
         </thead>
         <tbody>
           <tr v-for="r in estimates" :key="r.run_id">
-            <td>{{ r.plan_title }}</td>
+            <td>{{ ws.runTitle(r.run_id, r.plan_title) }}</td>
             <td>{{ r.staffing.people }}</td>
             <td>{{ Number((r.staffing.scheduled_minutes / 60).toFixed(2)) }} 小时</td>
             <td>{{ Number((r.staffing.human_minutes / 60).toFixed(2)) }} 小时</td>

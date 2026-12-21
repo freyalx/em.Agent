@@ -1,11 +1,58 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useApp, useWorkspace } from '../store';
+import { Maximize2, Layers } from '@lucide/vue';
 import { api, type Run } from '../api';
 import type { Frame, Timeline } from '../domain/timeline';
 import ReplayCanvas from './ReplayCanvas.vue';
 import { stageName, executionSource } from '../domain/metrics';
-const props = defineProps<{ runs: Run[]; initial: string }>();
-const selected = ref(props.runs.find((r) => r.id === props.initial)?.id || props.runs[0].id);
+const props = defineProps<{ runs: Run[] }>();
+const ws = useWorkspace(),
+  app = useApp();
+const zoom = ref(false);
+const now = ref(Date.now());
+const active = computed(() =>
+  props.runs.some((r) => r.status === 'running' || r.status === 'queued'),
+);
+watch(
+  active,
+  (on, _, cleanup) => {
+    if (!on) return;
+    const timer = window.setInterval(() => (now.value = Date.now()), 1000);
+    cleanup(() => clearInterval(timer));
+  },
+  { immediate: true },
+);
+function status(r: Run) {
+  if (r.status === 'completed') return '已完成 ✓';
+  if (r.status === 'queued') return '排队中';
+  if (r.status === 'failed') return '运行失败';
+  const start = r.started_at ? Date.parse(r.started_at) : NaN;
+  const engine =
+    app.engine === 'agentsociety' ? 'AgentSociety 2.9.3' : app.engine === 'mock' ? '演示数据' : '';
+  return (
+    engine +
+    ' 推演中' +
+    (Number.isFinite(start)
+      ? ' · 已用 ' + Math.max(0, Math.floor((now.value - start) / 1000)) + 's'
+      : '')
+  );
+}
+function configuredRoles(r: Run): Timeline['roles'] {
+  const config = ws.trialPlans[r.id]?.config,
+    model = ws.trialModel;
+  if (!config || !model) return [];
+  const staff = model.roles.map((role) => ({
+    id: role.id,
+    name: role.name,
+    capacity: config.role_capacities[role.id] ?? model.capacities[role.id] ?? null,
+    is_ai: false,
+  }));
+  return config.task_allocations.some((t) => t.ai_share > 0)
+    ? [{ id: '@ai', name: 'AI 预审服务', capacity: null, is_ai: true }, ...staff]
+    : staff;
+}
+const selected = ref('');
 const cache = ref<Record<string, Timeline>>({}),
   errors = ref<Record<string, string>>({});
 const playing = ref(false),
@@ -13,7 +60,37 @@ const playing = ref(false),
   speed = ref(1);
 const current = computed(() => cache.value[selected.value]);
 const frame = computed(() => current.value?.frames[index.value]);
-const last = computed(() => (current.value?.frames.length || 1) - 1);
+const ready = computed(() => props.runs.filter((r) => !!cache.value[r.id]));
+const last = computed(() => (cache.value[ready.value[0]?.id]?.frames.length ?? 1) - 1);
+const progress = ref<Record<string, number>>({});
+const panels = computed(() =>
+  props.runs.map((run) => {
+    const timeline = cache.value[run.id];
+    const n = active.value ? (progress.value[run.id] ?? 0) : index.value;
+    const f = timeline?.frames[n];
+    const peak = timeline
+      ? Math.max(
+          0,
+          ...timeline.frames
+            .slice(0, n + 1)
+            .map((item) =>
+              Object.values(item.node_states).reduce((s, r) => s + r.waiting_queue, 0),
+            ),
+        )
+      : 0;
+    return {
+      run,
+      timeline,
+      n,
+      frame: f,
+      peak,
+      roles: timeline?.roles ?? configuredRoles(run),
+      label: ws.runLabel(run.id, run.plan_title),
+    };
+  }),
+);
+const inFlight = new Set<string>();
+
 const names: Record<string, string> = {
   task_created: '任务进入',
   human_processed: '人工处理',
@@ -26,20 +103,55 @@ const names: Record<string, string> = {
   task_failed: '失败',
 };
 async function load(id: string) {
+  if (inFlight.has(id) || cache.value[id]) return;
+  inFlight.add(id);
   errors.value[id] = '';
   try {
-    cache.value[id] = await api<Timeline>('runs/' + id + '/timeline');
+    const data = await api<Timeline>('runs/' + id + '/timeline');
+    if (data.run_id !== id || !data.frames.length) throw Error('缺少可用的回放记录');
+    progress.value[id] = 0;
+    cache.value[id] = data;
   } catch (e) {
     errors.value[id] = (e as Error).message;
+  } finally {
+    inFlight.delete(id);
   }
 }
 watch(
-  () => props.runs.map((r) => r.id).join(','),
+  () => props.runs.map((r) => r.id + r.status).join(','),
   () => {
-    for (const run of props.runs) if (!cache.value[run.id]) void load(run.id);
+    for (const r of props.runs)
+      if (r.status === 'completed' && !errors.value[r.id]) void load(r.id);
   },
   { immediate: true },
 );
+// Each early finisher starts at its own first frame. Once all requests settle,
+// start the common clock once, without overriding later seeks or pauses.
+const settled = computed(
+  () =>
+    !active.value &&
+    props.runs.every((r) => r.status !== 'completed' || cache.value[r.id] || errors.value[r.id]),
+);
+let started = false;
+watch([settled, () => ready.value.length], () => {
+  if (settled.value && ready.value.length && !started) {
+    started = true;
+    index.value = 0;
+    playing.value = true;
+  }
+});
+watch([active, () => ready.value.length], ([on, count], _, cleanup) => {
+  if (!on || !count) return;
+  const timer = window.setInterval(() => {
+    for (const r of ready.value)
+      progress.value[r.id] = Math.min(last.value, progress.value[r.id] + 1);
+  }, 1200);
+  cleanup(() => clearInterval(timer));
+});
+function inspect(id: string) {
+  selected.value = id;
+  zoom.value = true;
+}
 function seek(n: number) {
   playing.value = false;
   index.value = n;
@@ -88,28 +200,82 @@ const trends = computed(() =>
     };
   }),
 );
-const cursor = computed(() => (index.value * 100) / last.value);
+const cursor = computed(() => (index.value * 100) / (last.value || 1));
 </script>
 <template>
   <section class="replay">
-    <div class="choices">
-      <button
-        v-for="r in runs"
-        :key="r.id"
-        :aria-pressed="selected === r.id"
-        @click="
-          playing = false;
-          selected = r.id;
-        "
+    <div v-if="!zoom" class="deck" :data-size="runs.length">
+      <article
+        v-for="p in panels"
+        :key="p.run.id"
+        class="run-panel"
+        :data-frame="p.frame ? p.n + 1 : undefined"
       >
-        {{ r.plan_title }}
-      </button>
+        <div class="card-heading">
+          <strong>{{ p.label.title }}</strong>
+          <button
+            v-if="settled && p.timeline"
+            @click="inspect(p.run.id)"
+            title="放大详看（事件流 + 趋势图）"
+          >
+            <Maximize2 /> 放大详看
+          </button>
+        </div>
+        <div class="pills-line">
+          <span :class="p.run.status">{{ status(p.run) }}</span>
+          <span v-if="p.label.badge">{{ p.label.badge }}</span>
+          <small v-if="p.label.subtitle">{{ p.label.subtitle }}</small>
+          <small v-if="p.frame">{{ p.n + 1 }} / {{ p.timeline?.frames.length }}</small>
+        </div>
+        <div class="map">
+          <ReplayCanvas
+            v-if="p.roles.length"
+            :title="p.label.title"
+            :roles="p.roles"
+            :timeline="p.timeline"
+            :frame="p.frame"
+            :running="p.run.status === 'running'"
+            :playing="active ? p.n < last : playing"
+          />
+          <small v-else>{{ p.timeline ? '本次未记录岗位活动' : '等待岗位配置' }}</small>
+        </div>
+        <p v-if="errors[p.run.id]" class="error">
+          {{ errors[p.run.id] }} <button @click="load(p.run.id)">重试</button>
+        </p>
+        <div v-else-if="p.frame" class="live-values">
+          <div>
+            <small>累计办结 · 单</small><b>{{ p.frame.cumulative_metrics.completed_tasks }}</b>
+          </div>
+          <div>
+            <small>平均办结 · 分</small
+            ><b>{{ fmt(p.frame.cumulative_metrics.avg_response_minutes) }}</b>
+          </div>
+          <div>
+            <small>累计复核等待 · 分</small
+            ><b>{{ fmt(p.frame.cumulative_metrics.cumulative_review_wait) }}</b>
+          </div>
+          <div>
+            <small>排队峰值 · 单</small><b>{{ p.peak }}</b>
+          </div>
+        </div>
+        <small v-else>{{
+          p.run.failure_reason ||
+          (p.run.status === 'completed' ? '正在读取业务事件…' : '完成后将自动回放实际业务事件')
+        }}</small>
+      </article>
     </div>
-    <p v-if="errors[selected]" class="error">
-      {{ errors[selected] }} <button class="btn" @click="load(selected)">重试</button>
-    </p>
-    <p v-else-if="!current">正在读取业务事件…</p>
-    <template v-else-if="frame">
+    <template v-else-if="current && frame">
+      <div class="choices">
+        <button @click="zoom = false"><Layers /> 多方案同屏对比</button>
+        <button
+          v-for="r in ready"
+          :key="r.id"
+          :aria-pressed="selected === r.id"
+          @click="selected = r.id"
+        >
+          {{ ws.runTitle(r.id, r.plan_title) }}
+        </button>
+      </div>
       <div class="head">
         <b>{{ frame.label }}</b><small
           >{{ executionSource(runs.find((r) => r.id === selected)) }} · 全部任务 · {{ index + 1 }} /
@@ -118,7 +284,13 @@ const cursor = computed(() => (index.value * 100) / last.value);
       </div>
       <div class="scene">
         <div class="map">
-          <ReplayCanvas :timeline="current" :frame="frame" :playing="playing" />
+          <ReplayCanvas
+            :roles="current.roles"
+            :title="current.plan_title"
+            :timeline="current"
+            :frame="frame"
+            :playing="playing"
+          />
           <small>时段末排队 · 橙色有等待，红色超过岗位人数。连线为本时段流转量。</small>
         </div>
         <div class="feed">
@@ -138,23 +310,6 @@ const cursor = computed(() => (index.value * 100) / last.value);
             </article>
           </div>
         </div>
-      </div>
-      <input
-        aria-label="回放进度"
-        type="range"
-        min="0"
-        :max="last"
-        :value="index"
-        @input="seek(($event.target as HTMLInputElement).valueAsNumber)"
-      />
-      <div class="transport">
-        <button @click="seek(0)">回到起点</button>
-        <button :disabled="index === 0" @click="seek(index - 1)">上一时段</button>
-        <button class="play" @click="toggle">{{ playing ? '暂停' : '播放' }}</button>
-        <button :disabled="index === last" @click="seek(index + 1)">下一时段</button>
-        <select aria-label="播放速度" v-model.number="speed">
-          <option v-for="rate in [0.5, 1, 2, 4]" :key="rate" :value="rate">{{ rate }}x</option>
-        </select>
       </div>
       <div class="trends">
         <div v-for="c in trends" :key="c.key" :data-metric="c.key">
@@ -177,9 +332,151 @@ const cursor = computed(() => (index.value * 100) / last.value);
         >切换回放不改变分析对象。曲线按各方案回放进度对齐，共用同一指标的纵轴。等待按完成复核时入账。事件流仅展示本时段最近记录。</small
       >
     </template>
+    <div class="clock" v-if="settled && ready.length">
+      <div class="head" v-if="!zoom">
+        <b>同步回放 · 时段 {{ index + 1 }} / {{ last + 1 }}</b
+        ><small>按各方案进度对齐 · 峰值按各时段末排队总数统计</small>
+      </div>
+      <input
+        aria-label="回放进度"
+        type="range"
+        min="0"
+        :max="last"
+        :value="index"
+        @input="seek(($event.target as HTMLInputElement).valueAsNumber)"
+      />
+      <div class="transport">
+        <button @click="seek(0)">回到起点</button>
+        <button :disabled="index === 0" @click="seek(index - 1)">上一时段</button>
+        <button class="play" @click="toggle">{{ playing ? '暂停' : '播放' }}</button>
+        <button :disabled="index === last" @click="seek(index + 1)">下一时段</button>
+        <select aria-label="播放速度" v-model.number="speed">
+          <option v-for="rate in [0.5, 1, 2, 4]" :key="rate" :value="rate">{{ rate }}x</option>
+        </select>
+      </div>
+    </div>
   </section>
 </template>
 <style scoped>
+.deck {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.deck[data-size='1'] {
+  grid-template-columns: minmax(0, 540px);
+  justify-content: center;
+}
+.deck[data-size='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.run-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #d6e1ee;
+  border-radius: 14px;
+  background: linear-gradient(#f3f7fc, #fff 29%);
+}
+.run-panel:nth-child(2) {
+  background: linear-gradient(#ecf8f6, #fff 29%);
+}
+.run-panel:nth-child(3) {
+  background: linear-gradient(#fdf5ea, #fff 29%);
+}
+.card-heading,
+.pills-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.card-heading strong {
+  font-size: 1.07rem;
+  line-height: 1.4;
+  flex: 1 1 134px;
+}
+.replay .card-heading button {
+  font-size: 12px;
+  padding: 4px 6px;
+  color: #36557d;
+}
+.replay button svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+}
+.pills-line {
+  margin: 8px 0 10px;
+  font-size: 0.86rem;
+}
+.pills-line small:last-child {
+  margin-left: auto;
+}
+.pills-line span {
+  border-radius: 7px;
+  padding: 2px 7px;
+  background: #e7edf6;
+  color: #3f5876;
+}
+.pills-line .completed {
+  background: #dcf4ed;
+  color: #15675b;
+}
+.pills-line .running {
+  background: #fff0dd;
+  color: #94590f;
+}
+.pills-line .failed {
+  background: #fce3dd;
+  color: #903527;
+}
+.deck .map {
+  flex: 1;
+  min-height: 174px;
+  margin-bottom: 10px;
+  padding: 4px;
+}
+.live-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  line-height: 1.4;
+}
+.live-values div {
+  border-radius: 9px;
+  background: #f3f7fb;
+  padding: 7px 9px;
+}
+.live-values div:nth-child(3) {
+  background: #fff5ea;
+  color: #a65a1e;
+}
+.live-values small {
+  font-size: clamp(11px, 1.3cqw, 13px);
+}
+.live-values b {
+  display: block;
+  font-size: 1.18rem;
+}
+@container (min-width:546px) and (max-width:869px) {
+  .deck[data-size='3'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .deck[data-size='3'] .run-panel:last-child {
+    grid-column: 1/-1;
+    width: calc(50% - 6px);
+    justify-self: center;
+  }
+}
+@container (max-width:545px) {
+  .deck,
+  .deck[data-size='3'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .replay {
   container-type: inline-size;
   min-width: 0;

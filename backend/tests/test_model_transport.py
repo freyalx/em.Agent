@@ -205,7 +205,8 @@ def test_http_check_script(wire, tmp_path):
     assert [stream for stream, _ in calls] == [False, True, True]
 
 
-def test_workspace_http_flows(client, wire):  # noqa: F811
+@pytest.fixture
+def http_trial(client, wire):  # noqa: F811
     pytest.importorskip("openjiuwen")
     url, calls = wire
     c = client
@@ -268,14 +269,46 @@ def test_workspace_http_flows(client, wire):  # noqa: F811
     path = "experiments/" + exp["id"]
     finished(c, path)
     bank = ok(c.get(path + "/insights"))["evidence_bank"]
+    return c, q, path, ids, bank, calls
+
+
+def test_workspace_http_flows(http_trial):
+    c, q, path, _, bank, calls = http_trial
+    experiment_id = path.split("/")[-1]
     for step in (4, 5):
-        answer = ask(c, q, step, experiment_id=exp["id"])
+        answer = ask(c, q, step, experiment_id=experiment_id)
         trace = answer["context"]["workflow"]
         assert (
             trace["name"] == "decision_review_flow"
             and "analyze_experiment_insights" in trace["plan"]
         )
+        assert "is_retest" not in calls[-1][1]
         assert bank and calls[-1][1]["insights"]["evidence_bank"] == bank
         assert "未通过核对" in answer["text"] and "E99" not in answer["text"]
         assert "确定性摘要" in trace["steps"][-1]["summary"]
     assert [stream for stream, _ in calls] == [False, True, True, True]
+
+
+def test_retest_context_over_http(http_trial):
+    c, q, path, ids, _, calls = http_trial
+    change = {
+        "path": "role_capacities.finance",
+        "old_value": 1,
+        "new_value": 2,
+        "reason": "检验增加财务人员能否减少等待",
+    }
+    child = ok(
+        c.post(
+            path + "/retests",
+            json={
+                "base_plan_version_id": ids[1],
+                "compare_with_source": True,
+                "single_change": change,
+            },
+        )
+    )
+    finished(c, "experiments/" + child["id"])
+    for step in (4, 5):
+        ask(c, q, step, experiment_id=child["id"])
+        assert calls[-1][1]["is_retest"] is True
+        assert calls[-1][1]["single_change"] == change

@@ -99,6 +99,16 @@ async function freeze(p: Plan) {
   ws.setPlan(saved);
   return saved;
 }
+function trialName() {
+  const task =
+    c.value?.rules.find((r) => r.ai_allowed && !r.human_only)?.task_type ||
+    c.value?.rules[0]?.task_type ||
+    '业务';
+  const prefix = task.slice(0, 24) + ' · 分工试点 ';
+  let number = drafts.value.length + 1;
+  while (drafts.value.some((p) => p.title === prefix + number)) number++;
+  return prefix + number;
+}
 async function makePlan(title: string, source?: string) {
   const data = source
     ? { title, previous_version_id: source }
@@ -120,7 +130,7 @@ async function compareHuman() {
       }
       base = await freeze(await makePlan('人工参照'));
     }
-    if (plan.value?.status !== 'draft') await makePlan('协作试点', base.id);
+    if (plan.value?.status !== 'draft') await makePlan(trialName(), base.id);
   } finally {
     ws.busy = false;
   }
@@ -133,7 +143,7 @@ async function prepare() {
   if (props.step === 2 && !m.value) await createModel();
   if (props.step === 3) {
     if (m.value?.status !== 'confirmed') throw Error('请先确认业务模型');
-    if (!plan.value) await makePlan('协作试点', fixed.value[0]?.id);
+    if (!plan.value) await makePlan(trialName(), fixed.value[0]?.id);
   }
   return true;
 }
@@ -412,7 +422,7 @@ defineExpose({ next, prepare });
           <button
             v-if="plan?.status === 'frozen'"
             class="btn"
-            @click="makePlan(plan.title + ' · 调整', plan.id)"
+            @click="makePlan(trialName(), plan.id)"
             :disabled="disabled"
           >
             复制为新草稿

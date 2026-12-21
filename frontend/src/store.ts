@@ -1,3 +1,4 @@
+import { capacityLabel, describeRun, readFrozenPlans, planLabel } from './domain/planLabel';
 import { defineStore } from 'pinia';
 import { importLoads, type Load } from './domain/loads';
 import { ref, computed, reactive, watch } from 'vue';
@@ -139,6 +140,28 @@ export const useWorkspace = defineStore('workspace', () => {
       .filter((p) => p.status === 'frozen' && p.model_version_id === s.modelId)
       .sort((a, b) => a.created_at.localeCompare(b.created_at)),
   );
+  const checks = ref<Record<string, { config: Plan['config'] }>>({});
+  watch(
+    () => s.setupMode && s.modelId && s.planKey,
+    async (key, _, cleanup) => {
+      checks.value = {};
+      if (!key) return;
+      let live = true;
+      cleanup(() => (live = false));
+      try {
+        const model = await api<{ plan_checks: typeof checks.value }>('models/' + s.modelId);
+        if (live) checks.value = model.plan_checks;
+      } catch {
+        /* The original title remains available if label enrichment fails. */
+      }
+    },
+  );
+  function choiceTitle(p: PlanHead) {
+    const config = checks.value[p.id]?.config;
+    const m = models.value.find((m) => m.id === p.model_version_id);
+    const l = planLabel(p.title, config, [], capacityLabel(config, m?.content));
+    return [l.title, l.badge].filter(Boolean).join(' · ');
+  }
   let changing = false;
   let request = 0;
   function invalidate() {
@@ -434,6 +457,36 @@ export const useWorkspace = defineStore('workspace', () => {
     plan.value = row;
     plans.value = [row, ...plans.value.filter((x) => x.id !== row.id)];
   }
+  const trialPlans = ref<Record<string, Plan>>({});
+  const trialModel = computed(
+    () => models.value.find((m) => m.id === trial.value?.model_version_id)?.content,
+  );
+  watch(
+    () => trial.value?.id,
+    async (id, _, cleanup) => {
+      let active = true;
+      cleanup(() => (active = false));
+      trialPlans.value = {};
+      if (!id || !trial.value) return;
+      const plans = await readFrozenPlans(trial.value);
+      if (active) trialPlans.value = plans;
+    },
+  );
+  function runLabel(
+    id: string,
+    title: string,
+    actuals?: { target_share: number | null; task_type: string }[],
+  ) {
+    const t = trial.value;
+    const r = t?.runs.find((r) => r.id === id);
+    return t && r
+      ? describeRun(t, r, trialPlans.value[id], trialModel.value, actuals)
+      : { title, badge: '', subtitle: '' };
+  }
+  function runTitle(id: string, title: string) {
+    const label = runLabel(id, title);
+    return [label.title, label.badge].filter(Boolean).join(' · ');
+  }
   let lastTrialRequest = 0;
   async function selectTrial(id: string) {
     const request = ++lastTrialRequest;
@@ -508,6 +561,11 @@ export const useWorkspace = defineStore('workspace', () => {
     selectPlan,
     setPlan,
     selectTrial,
+    trialPlans,
+    trialModel,
+    runLabel,
+    runTitle,
+    choiceTitle,
     refresh,
   };
 });

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retestSummary } from '../../domain/planLabel';
 import ResultViews from '../../components/ResultViews.vue';
 import { computed, ref, watch } from 'vue';
 import {
@@ -95,13 +96,15 @@ const old = computed(
     0,
 );
 const done = computed(() => runs.value.some((r) => r.id === ws.runId && r.status === 'completed'));
-const summary = computed(() =>
-  stages.value[0]?.total_wait_minutes
-    ? stageName(stages.value[0].stage) +
-      '环节累计等待 ' +
-      stages.value[0].total_wait_minutes.toFixed(1) +
-      ' 分钟，在所选方案中最长。可结合每条任务记录检查等待原因。'
-    : '当前记录未显示明显的环节等待。可对照人工操作量及解决率核实其他差异。',
+const summary = computed(
+  () =>
+    retestSummary(ws.trial, ws.comparison, model.value?.content) ||
+    (stages.value[0]?.total_wait_minutes
+      ? stageName(stages.value[0].stage) +
+        '环节累计等待 ' +
+        stages.value[0].total_wait_minutes.toFixed(1) +
+        ' 分钟，在所选方案中最长。可结合每条任务记录检查等待原因。'
+      : '当前记录未显示明显的环节等待。可对照人工操作量及解决率核实其他差异。'),
 );
 async function readEvents(n: number) {
   const id = ws.runId;
@@ -232,10 +235,10 @@ defineExpose({ saveReport });
       <h3 class="row"><Target />当前分析对象</h3>
       <select class="auto" v-model="ws.runId" aria-label="切换分析对象">
         <option v-for="r of runs" :key="r.id" :value="r.id">
-          {{ r.plan_title }} · {{ statuses[r.status] }}
+          {{ ws.runTitle(r.id, r.plan_title) }} · {{ statuses[r.status] }}
         </option>
       </select>
-      <small>基线 · {{ base?.plan_title || '无' }}</small>
+      <small>基线 · {{ base ? ws.runTitle(base.run_id, base.plan_title) : '无' }}</small>
       <select
         class="ml auto"
         :value="ws.trial.id"
@@ -272,7 +275,7 @@ defineExpose({ saveReport });
           </h3>
           <p>{{ summary }}</p>
           <div v-if="row.run_id !== base?.run_id && base" class="hint">
-            <b>与「{{ base.plan_title }}」相比</b>
+            <b>与「{{ ws.runTitle(base.run_id, base.plan_title) }}」相比</b>
             <p>
               人工操作量
               {{
@@ -387,7 +390,12 @@ defineExpose({ saveReport });
       </section>
     </template>
   </div>
-  <Modal v-if="panel" :title="panel" @close="panel = ''">
+  <Modal
+    :document-view="panel === '已保存到我的报告'"
+    v-if="panel"
+    :title="panel"
+    @close="panel = ''"
+  >
     <template v-if="panel === '已保存到我的报告'"
       ><ReportView v-if="report" :body="report.body" :report="report" />
       <RouterLink class="primary" to="/me">查看我的报告</RouterLink></template

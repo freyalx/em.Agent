@@ -130,6 +130,9 @@ def collect(auth, conversation, q):
         exp = experiments.get_experiment(db, q.experiment_id)
         if exp.project_id != pid or model_id and exp.model_version_id != model_id:
             raise NotFoundError()
+        if exp.parent_experiment_id:
+            facts["is_retest"] = True
+            facts["single_change"] = exp.single_change
         model_id = exp.model_version_id
         comparison = experiments.get_comparison(db, exp.id, q.comparison)
         facts["comparison"] = selected_comparison(

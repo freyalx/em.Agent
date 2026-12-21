@@ -68,6 +68,7 @@ export type Plan = PlanHead & {
   };
 };
 export type Run = {
+  started_at?: string | null;
   id: string;
   execution?: {
     engine: 'mock' | 'agentsociety2';
@@ -83,6 +84,7 @@ export type Run = {
   failure_reason?: string;
 };
 export type Trial = {
+  parent_experiment_id?: string | null;
   id: string;
   snapshot_id: string;
   baseline_plan_version_id: string | null;

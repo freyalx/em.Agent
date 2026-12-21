@@ -66,6 +66,14 @@ type Insights = {
 const props = defineProps<{ category?: string }>();
 const ws = useWorkspace(),
   router = useRouter();
+function name(row: Base) {
+  const l = ws.runLabel(
+    row.run_id,
+    row.plan_title,
+    data.value?.allocation_actuals.filter((a) => a.run_id === row.run_id),
+  );
+  return [l.title, l.badge].filter(Boolean).join(' · ');
+}
 const data = ref<Insights>(),
   error = ref(''),
   pending = ref<Retest>(),
@@ -125,7 +133,7 @@ async function start() {
         <h3>决策简报 · {{ category || '全部任务' }}</h3>
         <div class="kpis">
           <div v-for="c in data.cost_perspectives" :key="c.run_id">
-            <b>{{ c.plan_title }}</b>
+            <b>{{ name(c) }}</b>
             <strong
               >{{
                 number(
@@ -185,7 +193,7 @@ async function start() {
           等待差异与人工操作构成是观测结果。原因仍需用同一快照、只改变一个字段进行复验。释放工时不等于现金节省。
         </p>
         <p v-for="c in data.cost_perspectives.filter((x) => x.missing_reason)" :key="c.run_id">
-          {{ c.plan_title }} · {{ c.missing_reason }}
+          {{ name(c) }} · {{ c.missing_reason }}
         </p>
         <p v-if="data.decision_matrix.length">{{ data.decision_matrix[0].assumptions }}</p>
       </section>
@@ -204,7 +212,7 @@ async function start() {
             <tbody>
               <tr v-for="m in data.decision_matrix" :key="m.goal">
                 <th>{{ m.goal }}</th>
-                <td>{{ m.plan_title }}</td>
+                <td>{{ name(m) }}</td>
                 <td>
                   {{ m.reason }} <EvidenceBadges :ids="m.evidence_ids" :bank="data.evidence_bank" />
                 </td>
@@ -236,7 +244,7 @@ async function start() {
           <h3>三口径成本</h3>
           <div class="cost-grid">
             <article v-for="c in data.cost_perspectives" :key="c.run_id">
-              <b>{{ c.plan_title }}</b>
+              <b>{{ name(c) }}</b>
               <p>
                 模拟工时运营成本 <strong>{{ number(c.operating_cost) }} {{ c.currency }}</strong>
               </p>
@@ -272,7 +280,7 @@ async function start() {
               </thead>
               <tbody>
                 <tr v-for="a in data.allocation_actuals" :key="a.run_id + a.task_type">
-                  <td>{{ a.plan_title }}</td>
+                  <td>{{ name(a) }}</td>
                   <td>{{ a.task_type }}</td>
                   <td>{{ number(a.target_share, 100) }}%</td>
                   <td>{{ number(a.actual_share, 100) }}%</td>
@@ -299,7 +307,7 @@ async function start() {
               </thead>
               <tbody>
                 <tr v-for="o in data.human_ops_breakdown" :key="o.run_id">
-                  <td>{{ o.plan_title }}</td>
+                  <td>{{ name(o) }}</td>
                   <td>{{ o.manual }}</td>
                   <td>{{ o.handoff }}</td>
                   <td>{{ o.review }}</td>

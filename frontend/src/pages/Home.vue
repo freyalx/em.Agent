@@ -229,7 +229,7 @@ async function logout() {
       <p v-if="!filter" class="muted">点击右上角的「新建项目」开始。</p>
     </div>
   </main>
-  <Modal v-if="modal" :title="modal" @close="modal = ''">
+  <Modal :document-view="modal === '查看报告'" v-if="modal" :title="modal" @close="modal = ''">
     <form v-if="modal === '新建项目'" @submit.prevent="create()">
       <label
         >项目名称<input

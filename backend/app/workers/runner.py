@@ -118,7 +118,7 @@ class SimulationWorker:
 
         statuses: dict[str, EngineRunStatus] = {}
         failures = {}
-        successes: dict[str, tuple[EngineStatusReport, list[BusinessEvent]]] = {}
+        baseline_events: list[BusinessEvent] | None = None
         baseline_id = next((r.run_id for r in requests if r.is_baseline), None)
         self.store.update_experiment_status(experiment_id, "running", None)
 
@@ -150,15 +150,9 @@ class SimulationWorker:
                 report = self._wait(submission)
                 if report.status == "failed":
                     raise RuntimeError(report.failure_reason or "仿真引擎运行失败")
-                successes[run_id] = report, self.adapter.read_events(submission)
-            except Exception as exc:  # noqa: BLE001 - Isolate errors from any injected engine.
-                fail(run_id, str(exc) or type(exc).__name__)
-
-        # Publish completion only after metrics have been persisted. A failed
-        # baseline must never supply a denominator for later runs.
-        baseline_events = None
-        for run_id, (report, events) in successes.items():
-            try:
+                # Publish this run before submitting the next one. Only a fully
+                # persisted baseline can supply the denominator for other runs.
+                events = self.adapter.read_events(submission)
                 metrics = compute_run_metrics(
                     events,
                     unit_costs=requests[0].snapshot.unit_costs,
@@ -175,7 +169,7 @@ class SimulationWorker:
                 statuses[run_id] = "completed"
                 if run_id == baseline_id:
                     baseline_events = events
-            except Exception as exc:  # noqa: BLE001 - Isolate persistence errors per run.
+            except Exception as exc:  # noqa: BLE001 - Isolate execution and persistence errors per run.
                 fail(run_id, str(exc) or type(exc).__name__)
 
         status = aggregate_experiment_status(list(statuses.values()))

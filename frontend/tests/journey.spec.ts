@@ -1,3 +1,5 @@
+import { planLabel } from '../src/domain/planLabel';
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
 
@@ -178,8 +180,29 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await expect(page.getByLabel('排班试算')).toContainText('整班预算');
   await expect(page.locator('.readable')).toContainText('已核对首条业务记录');
   await expect(page.locator('.readable thead')).toContainText('演示数据');
+  const dialog = page.locator('dialog.document-view');
+  expect(await dialog.evaluate((d) => d.getBoundingClientRect().width)).toBeCloseTo(960, 0);
+  await expect(dialog.locator('.summary-band strong')).toHaveCount(4);
+  const frozen = await dialog.locator('.pre').textContent();
+  const downloading = page.waitForEvent('download');
+  await button('下载 Markdown');
+  const file = await downloading;
+  expect(file.suggestedFilename()).toMatch(/复盘报告[.]md$/);
+  expect(await readFile(await file.path(), 'utf-8')).toBe(frozen);
+  await page.evaluate(() => {
+    window.print = () => {
+      window.dispatchEvent(new Event('beforeprint'));
+    };
+  });
+  await button('导出 PDF');
+  await expect(page.locator('body > .report-paper details[open] .pre')).toHaveText(frozen!);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await expect(page.locator('.report-paper')).toHaveCount(0);
   await page.getByText('查看我的报告').click();
   await expect(page.locator('.reports')).toContainText('复盘报告');
+  await page.locator('.reports button').first().click();
+  await expect(dialog.locator('.pre')).toHaveText(frozen!);
+  await page.keyboard.press('Escape');
   await capture(page, 'profile');
   await button('退出登录');
   await page.locator('input[type=email]').fill(email);
@@ -367,7 +390,22 @@ test('运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ 
   await click('创建客服示例');
   await click('模拟对比');
   await click('确认条件并启动仿真');
-  await page.locator('.insights .kpis').waitFor({ timeout: 40000 });
+  const grid = page.locator('.replay .deck');
+  await grid.waitFor({ timeout: 40000 });
+  await expect(grid.locator('.run-panel')).toHaveCount(2);
+  await expect(grid.locator('.live-values')).toHaveCount(2, { timeout: 40000 });
+  await expect(page.getByLabel('回放进度')).not.toHaveValue('0');
+  await click('暂停');
+  await click('回到起点');
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await grid.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth === innerWidth,
+      ),
+    ).toBe(true);
+  }
   await page.locator('.audit > summary').click();
   await expect(page.locator('.audit')).toContainText('调度 mock');
   await expect(page.locator('.audit')).not.toContainText('2.9.3');
@@ -382,7 +420,14 @@ test('运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ 
   await click('播放');
   await expect(slider).not.toHaveValue('0');
   await click('暂停');
-  await page.locator('.choices button').nth(1).click();
+  await expect(grid.locator('.run-panel').first()).toHaveAttribute(
+    'data-frame',
+    (await grid.locator('.run-panel').last().getAttribute('data-frame')) as string,
+  );
+  await grid.getByRole('button', { name: '放大详看' }).last().click();
+  await expect(page.locator('.trends [data-metric]')).toHaveCount(6);
+  await expect(page.locator('.feed')).toContainText('实时事件流');
+  await page.locator('.choices button').last().click();
   await expect(page.locator('.replay .map')).toContainText('AI 预审服务');
   await slider.fill('23');
   await expect(page.locator('[data-metric=completed_tasks] strong')).toHaveText('160');
@@ -394,6 +439,8 @@ test('运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ 
       await page.locator('.replay').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     ).toBe(true);
   }
+  await click('多方案同屏对比');
+  await expect(grid).toBeVisible();
   await click('决策简报');
   await page.getByRole('button', { name: /证据库 \(/ }).click();
   for (const [id, source] of [
@@ -406,4 +453,22 @@ test('运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ 
     await page.locator('.proof summary').click();
     await expect(page.locator('.proof pre')).toContainText('run_id');
   }
+});
+
+test('业务标签依据目标比例，保留自定义名称和岗位复验信息', () => {
+  const allocation = (target_share: number) => ({ task_type: '普通单', target_share });
+  const defaults = '协作试点 · 调整';
+  expect(planLabel(defaults, undefined, [allocation(0)]).title).toBe('人工参照（0% AI）');
+  expect(planLabel(defaults, undefined, [allocation(0.5)]).title).toBe('AI 预审 50%');
+  expect(planLabel('华东仓试行', undefined, [allocation(0.5)])).toMatchObject({
+    title: '华东仓试行',
+    badge: 'AI 50%',
+  });
+  expect(planLabel(defaults, undefined, [allocation(1)], '业务主管 2 人').title).toBe(
+    'AI 预审 100% · 业务主管 2 人',
+  );
+  expect(planLabel(defaults, undefined, [allocation(0.75), allocation(0.25)]).title).toBe(
+    'AI 预审 75% / 25%',
+  );
+  expect(planLabel('历史方案').badge).toBe('');
 });

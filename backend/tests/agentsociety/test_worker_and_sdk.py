@@ -80,6 +80,24 @@ def test_aggregate(states, expected):
     assert aggregate_experiment_status(states) == expected
 
 
+def test_publish_before_next_submission(worker, store, monkeypatch):
+    seen = []
+    submit = worker.adapter.submit
+
+    def observe(request, directory):
+        seen.append((list(store.completed), list(store.metrics), store.history[-1][1]))
+        return submit(request, directory)
+
+    monkeypatch.setattr(worker.adapter, "submit", observe)
+    result = worker.execute_experiment_sync("exp", [scenario(k) for k in "BCA"])
+    assert result.status == "completed"
+    assert seen == [
+        ([], [], "running"),
+        (["run-A"], ["run-A"], "running"),
+        (["run-A", "run-B"], ["run-A", "run-B"], "running"),
+    ]
+
+
 @pytest.mark.parametrize("background", [False, True])
 def test_three_plan_execution(worker, store, background):
     requests = [scenario(label) for label in "BCA"]
