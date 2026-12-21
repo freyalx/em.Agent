@@ -1,0 +1,198 @@
+{
+  "$defs": {
+    "Allocation": {
+      "properties": {
+        "task_type": {
+          "minLength": 1,
+          "title": "Task Type",
+          "type": "string"
+        },
+        "role_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role Id"
+        },
+        "handler_type": {
+          "enum": [
+            "human",
+            "hybrid",
+            "ai"
+          ],
+          "title": "Handler Type",
+          "type": "string"
+        },
+        "ai_share": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Ai Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_type",
+        "handler_type"
+      ],
+      "title": "Allocation",
+      "type": "object"
+    },
+    "Model": {
+      "properties": {
+        "roles": {
+          "items": {
+            "$ref": "#/$defs/Role"
+          },
+          "title": "Roles",
+          "type": "array"
+        },
+        "capacities": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Capacities",
+          "type": "object"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/Policy"
+          },
+          "title": "Rules",
+          "type": "array"
+        }
+      },
+      "required": [
+        "roles",
+        "capacities",
+        "rules"
+      ],
+      "title": "Model",
+      "type": "object"
+    },
+    "Plan": {
+      "properties": {
+        "role_capacities": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Role Capacities",
+          "type": "object"
+        },
+        "task_allocations": {
+          "items": {
+            "$ref": "#/$defs/Allocation"
+          },
+          "title": "Task Allocations",
+          "type": "array"
+        },
+        "review_rules": {
+          "items": {
+            "$ref": "#/$defs/Review"
+          },
+          "title": "Review Rules",
+          "type": "array"
+        }
+      },
+      "required": [
+        "task_allocations"
+      ],
+      "title": "Plan",
+      "type": "object"
+    },
+    "Policy": {
+      "properties": {
+        "task_type": {
+          "minLength": 1,
+          "title": "Task Type",
+          "type": "string"
+        },
+        "ai_allowed": {
+          "default": true,
+          "title": "Ai Allowed",
+          "type": "boolean"
+        },
+        "human_only": {
+          "default": false,
+          "title": "Human Only",
+          "type": "boolean"
+        },
+        "ai_reviewer_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ai Reviewer Id"
+        }
+      },
+      "required": [
+        "task_type"
+      ],
+      "title": "Policy",
+      "type": "object"
+    },
+    "Review": {
+      "properties": {
+        "reviewer_role_id": {
+          "title": "Reviewer Role Id",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "trigger": {
+          "title": "Trigger",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reviewer_role_id",
+        "trigger"
+      ],
+      "title": "Review",
+      "type": "object"
+    },
+    "Role": {
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Role",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "model": {
+      "$ref": "#/$defs/Model"
+    },
+    "plan": {
+      "$ref": "#/$defs/Plan"
+    }
+  },
+  "required": [
+    "model",
+    "plan"
+  ],
+  "title": "CheckRequest",
+  "type": "object"
+}

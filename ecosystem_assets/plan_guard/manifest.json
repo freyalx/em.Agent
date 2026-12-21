@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "package_type": "plugin",
+  "id": "plan-guard",
+  "name": "企业人机分工校验",
+  "description": "校验人工专办、指定复核与岗位容量，输出带字段路径的问题。",
+  "skills": [
+    {
+      "dir": "skills/plan-guard",
+      "mode": "all"
+    }
+  ]
+}

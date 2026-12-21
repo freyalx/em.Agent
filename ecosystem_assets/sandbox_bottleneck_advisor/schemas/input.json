@@ -1,0 +1,432 @@
+{
+  "$defs": {
+    "Assignment": {
+      "properties": {
+        "task_type": {
+          "title": "Task Type",
+          "type": "string"
+        },
+        "handler_type": {
+          "enum": [
+            "ai",
+            "hybrid",
+            "human"
+          ],
+          "title": "Handler Type",
+          "type": "string"
+        },
+        "ai_share": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Ai Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_type",
+        "handler_type",
+        "ai_share"
+      ],
+      "title": "Assignment",
+      "type": "object"
+    },
+    "Config": {
+      "properties": {
+        "role_capacities": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Role Capacities",
+          "type": "object"
+        },
+        "task_allocations": {
+          "items": {
+            "$ref": "#/$defs/Assignment"
+          },
+          "title": "Task Allocations",
+          "type": "array"
+        },
+        "review_rules": {
+          "items": {
+            "$ref": "#/$defs/Review"
+          },
+          "title": "Review Rules",
+          "type": "array"
+        }
+      },
+      "required": [
+        "role_capacities",
+        "task_allocations",
+        "review_rules"
+      ],
+      "title": "Config",
+      "type": "object"
+    },
+    "Events": {
+      "properties": {
+        "arrivals": {
+          "additionalProperties": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "minProperties": 1,
+          "title": "Arrivals",
+          "type": "object"
+        },
+        "routed": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Routed",
+          "type": "object"
+        },
+        "manual": {
+          "minimum": 0,
+          "title": "Manual",
+          "type": "integer"
+        },
+        "handoff": {
+          "minimum": 0,
+          "title": "Handoff",
+          "type": "integer"
+        },
+        "review": {
+          "minimum": 0,
+          "title": "Review",
+          "type": "integer"
+        },
+        "other": {
+          "minimum": 0,
+          "title": "Other",
+          "type": "integer"
+        },
+        "human_minutes": {
+          "minimum": 0,
+          "title": "Human Minutes",
+          "type": "number"
+        },
+        "human_cost": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Human Cost"
+        },
+        "ai_charge": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ai Charge"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Id"
+        }
+      },
+      "required": [
+        "arrivals",
+        "routed",
+        "manual",
+        "handoff",
+        "review",
+        "other",
+        "human_minutes",
+        "human_cost",
+        "ai_charge"
+      ],
+      "title": "Events",
+      "type": "object"
+    },
+    "Metric": {
+      "properties": {
+        "metric_key": {
+          "title": "Metric Key",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric_key",
+        "value",
+        "unit"
+      ],
+      "title": "Metric",
+      "type": "object"
+    },
+    "Model": {
+      "properties": {
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/Rule"
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "capacities": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Capacities",
+          "type": "object"
+        }
+      },
+      "required": [
+        "rules",
+        "capacities"
+      ],
+      "title": "Model",
+      "type": "object"
+    },
+    "Review": {
+      "properties": {
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "reviewer_role_id": {
+          "title": "Reviewer Role Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "required",
+        "reviewer_role_id"
+      ],
+      "title": "Review",
+      "type": "object"
+    },
+    "Rule": {
+      "properties": {
+        "task_type": {
+          "title": "Task Type",
+          "type": "string"
+        },
+        "ai_allowed": {
+          "title": "Ai Allowed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "task_type",
+        "ai_allowed"
+      ],
+      "title": "Rule",
+      "type": "object"
+    },
+    "Run": {
+      "properties": {
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "plan_version_id": {
+          "title": "Plan Version Id",
+          "type": "string"
+        },
+        "plan_title": {
+          "title": "Plan Title",
+          "type": "string"
+        },
+        "status": {
+          "const": "completed",
+          "title": "Status",
+          "type": "string"
+        },
+        "is_baseline": {
+          "title": "Is Baseline",
+          "type": "boolean"
+        },
+        "config": {
+          "$ref": "#/$defs/Config"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/Metric"
+          },
+          "title": "Metrics",
+          "type": "array"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/Stage"
+          },
+          "title": "Stages",
+          "type": "array"
+        },
+        "events": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Events"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "staffing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Staffing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "run_id",
+        "plan_version_id",
+        "plan_title",
+        "status",
+        "is_baseline",
+        "config",
+        "metrics",
+        "stages",
+        "events",
+        "staffing"
+      ],
+      "title": "Run",
+      "type": "object"
+    },
+    "Staffing": {
+      "properties": {
+        "shift_budget": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Shift Budget"
+        },
+        "shift_payroll": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Shift Payroll"
+        }
+      },
+      "required": [
+        "shift_budget",
+        "shift_payroll"
+      ],
+      "title": "Staffing",
+      "type": "object"
+    },
+    "Stage": {
+      "properties": {
+        "stage": {
+          "title": "Stage",
+          "type": "string"
+        },
+        "total_wait_minutes": {
+          "minimum": 0,
+          "title": "Total Wait Minutes",
+          "type": "number"
+        },
+        "longest_wait_task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longest Wait Task Id"
+        }
+      },
+      "required": [
+        "stage",
+        "total_wait_minutes"
+      ],
+      "title": "Stage",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "model": {
+      "$ref": "#/$defs/Model"
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/$defs/Run"
+      },
+      "minItems": 1,
+      "title": "Runs",
+      "type": "array"
+    },
+    "seed": {
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "model",
+    "runs",
+    "seed"
+  ],
+  "title": "Comparison",
+  "type": "object"
+}

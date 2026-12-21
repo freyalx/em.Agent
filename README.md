@@ -91,3 +91,11 @@ docs/
 ```
 
 **开发与验收**　[项目公约](docs/项目开发公约.md) · [后端实现](docs/后端实施与验收.md) · [完整接口](docs/openapi_workspace.json) · [方案、对比和复盘交接](docs/handoff_to_partner.md) · [测试与复现](docs/真实环境联调.md) · [参赛检查清单](docs/DEMO参赛检查清单.md)
+
+### 生态资产与独立验收
+
+- [人机分工合规插件](ecosystem_assets/plan_guard/README.md) 和 [仿真瓶颈诊断技能](ecosystem_assets/sandbox_bottleneck_advisor/README.md) 可复制到空目录分别安装运行。两份核心与后端通过字节一致性测试同步。
+- [社区反馈复现](docs/openjiuwen_community_notes.md) · [直接依赖清单草稿](docs/third_party_licenses.md) · [项目许可](LICENSE)
+- 在仓库根目录使用竞赛 API 环境运行 `python backend/checks/check_http_llm.py`。按启动器要求提前在进程环境中设置 EM_LLM_URL（完整 chat/completions 地址）、EM_LLM_MODEL、EM_LLM_KEY。自检向该端点发送三次合成请求，可能产生费用。依次检查 JSON、SSE 和经 openJiuwen 校验的待审批建议卡。通过返回 0，异常返回 1，未配置返回 2。不会打印凭据或采纳建议。切换服务时使用 `--provider http`。
+- 本机已登录 Codex CLI 且已配置 EM_SOCIETY_PYTHON 后，运行 `python backend/checks/live_warehouse_full.py`。脚本使用临时 SQLite、示例资料和测试账号，代替测试用户明确执行确认、采纳、定版、仿真、增员敏感性复验和保存报告。仅在临时库中操作。输出按 step 标记的 JSON 数据，结束后清理库和回放。
+- 维护者运行 `python backend/checks/build_advisor_examples.py` 可用实际 SDK 重新生成并覆盖诊断技能的两个示例。该操作无需在线模型。

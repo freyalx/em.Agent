@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plan-guard"
+version = "1.0.0"
+description = "Validate human and AI task allocation, capacity and mandatory review"
+authors = [{name = "em.Agent contributors"}]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.10,<3"]
+
+[project.optional-dependencies]
+openjiuwen = ["openjiuwen==0.1.22"]
+test = ["pytest>=8", "jsonschema>=4.20"]
+
+[project.scripts]
+plan-guard = "plan_guard.__main__:main"
+
+[tool.setuptools]
+packages = ["plan_guard"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

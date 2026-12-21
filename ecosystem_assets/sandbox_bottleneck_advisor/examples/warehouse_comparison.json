@@ -1,0 +1,324 @@
+{
+  "model": {
+    "roles": [
+      {
+        "id": "clerk"
+      },
+      {
+        "id": "reviewer"
+      }
+    ],
+    "capacities": {
+      "clerk": 2,
+      "reviewer": 1
+    },
+    "rules": [
+      {
+        "task_type": "普通出库单",
+        "role_id": "clerk",
+        "ai_allowed": true,
+        "ai_reviewer_id": "reviewer"
+      },
+      {
+        "task_type": "易碎品出库单",
+        "role_id": "reviewer",
+        "ai_allowed": false,
+        "human_only": true
+      }
+    ]
+  },
+  "runs": [
+    {
+      "run_id": "A",
+      "plan_version_id": "plan-A",
+      "plan_title": "A · 现状人工审核（0%）",
+      "status": "completed",
+      "is_baseline": true,
+      "config": {
+        "task_allocations": [
+          {
+            "task_type": "普通出库单",
+            "handler_type": "human",
+            "role_id": "clerk",
+            "ai_share": 0.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          },
+          {
+            "task_type": "易碎品出库单",
+            "handler_type": "human",
+            "role_id": "reviewer",
+            "ai_share": 0.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          }
+        ],
+        "review_rules": [],
+        "role_capacities": {
+          "clerk": 2,
+          "reviewer": 1
+        },
+        "assumptions": [],
+        "notes": {}
+      },
+      "events": {
+        "arrivals": {
+          "易碎品出库单": 24,
+          "普通出库单": 96
+        },
+        "routed": {},
+        "manual": 120,
+        "handoff": 0,
+        "review": 0,
+        "other": 0,
+        "human_minutes": 912.0,
+        "human_cost": 760.0,
+        "ai_charge": 0.0,
+        "task_id": "task-100"
+      },
+      "metrics": [
+        {
+          "metric_key": "response_time_minutes",
+          "value": 13.252743355940144,
+          "unit": "minutes"
+        },
+        {
+          "metric_key": "resolution_rate",
+          "value": 1.0,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "human_operations",
+          "value": 120.0,
+          "unit": "ops"
+        },
+        {
+          "metric_key": "relative_human_load",
+          "value": 1.0,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "operating_cost",
+          "value": 760.0,
+          "unit": "CNY"
+        }
+      ],
+      "stages": [],
+      "staffing": {
+        "people": 3,
+        "scheduled_minutes": 1440,
+        "human_minutes": 912.0,
+        "after_hours_minutes": 37.293442,
+        "shift_payroll": 1200.0,
+        "ai_charge": 0.0,
+        "shift_budget": 1200.0,
+        "currency": "CNY"
+      }
+    },
+    {
+      "run_id": "B",
+      "plan_version_id": "plan-B",
+      "plan_title": "B · AI 全量预审（100%）",
+      "status": "completed",
+      "is_baseline": false,
+      "config": {
+        "task_allocations": [
+          {
+            "task_type": "普通出库单",
+            "handler_type": "ai",
+            "role_id": "clerk",
+            "ai_share": 1.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          },
+          {
+            "task_type": "易碎品出库单",
+            "handler_type": "human",
+            "role_id": "reviewer",
+            "ai_share": 0.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          }
+        ],
+        "review_rules": [
+          {
+            "name": "普通出库单逐单复核",
+            "trigger": "ai_task:普通出库单",
+            "reviewer_role_id": "reviewer",
+            "required": true
+          }
+        ],
+        "role_capacities": {
+          "clerk": 2,
+          "reviewer": 1
+        },
+        "assumptions": [],
+        "notes": {}
+      },
+      "events": {
+        "arrivals": {
+          "易碎品出库单": 24,
+          "普通出库单": 96
+        },
+        "routed": {
+          "普通出库单": 96
+        },
+        "manual": 24,
+        "handoff": 12,
+        "review": 96,
+        "other": 0,
+        "human_minutes": 432.0,
+        "human_cost": 360.0,
+        "ai_charge": 19.200000000000003,
+        "task_id": "task-77"
+      },
+      "metrics": [
+        {
+          "metric_key": "response_time_minutes",
+          "value": 10.186858948924336,
+          "unit": "minutes"
+        },
+        {
+          "metric_key": "resolution_rate",
+          "value": 1.0,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "human_operations",
+          "value": 132.0,
+          "unit": "ops"
+        },
+        {
+          "metric_key": "relative_human_load",
+          "value": 0.47368421052631576,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "operating_cost",
+          "value": 379.2,
+          "unit": "CNY"
+        }
+      ],
+      "stages": [
+        {
+          "stage": "review",
+          "total_wait_minutes": 568.8768493627442,
+          "longest_wait_task_id": "task-24"
+        }
+      ],
+      "staffing": {
+        "people": 3,
+        "scheduled_minutes": 1440,
+        "human_minutes": 432.0,
+        "after_hours_minutes": 18.00911,
+        "shift_payroll": 1200.0,
+        "ai_charge": 19.2,
+        "shift_budget": 1219.2,
+        "currency": "CNY"
+      }
+    },
+    {
+      "run_id": "C",
+      "plan_version_id": "plan-C",
+      "plan_title": "C · AI 部分预审（50%）",
+      "status": "completed",
+      "is_baseline": false,
+      "config": {
+        "task_allocations": [
+          {
+            "task_type": "普通出库单",
+            "handler_type": "hybrid",
+            "role_id": "clerk",
+            "ai_share": 0.5,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          },
+          {
+            "task_type": "易碎品出库单",
+            "handler_type": "human",
+            "role_id": "reviewer",
+            "ai_share": 0.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          }
+        ],
+        "review_rules": [
+          {
+            "name": "普通出库单逐单复核",
+            "trigger": "ai_task:普通出库单",
+            "reviewer_role_id": "reviewer",
+            "required": true
+          }
+        ],
+        "role_capacities": {
+          "clerk": 2,
+          "reviewer": 1
+        },
+        "assumptions": [],
+        "notes": {}
+      },
+      "events": {
+        "arrivals": {
+          "易碎品出库单": 24,
+          "普通出库单": 96
+        },
+        "routed": {
+          "普通出库单": 52
+        },
+        "manual": 68,
+        "handoff": 5,
+        "review": 52,
+        "other": 0,
+        "human_minutes": 640.0,
+        "human_cost": 533.3333333333334,
+        "ai_charge": 10.4,
+        "task_id": "task-15"
+      },
+      "metrics": [
+        {
+          "metric_key": "response_time_minutes",
+          "value": 8.343255314813618,
+          "unit": "minutes"
+        },
+        {
+          "metric_key": "resolution_rate",
+          "value": 1.0,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "human_operations",
+          "value": 125.0,
+          "unit": "ops"
+        },
+        {
+          "metric_key": "relative_human_load",
+          "value": 0.7017543859649122,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "operating_cost",
+          "value": 543.7333333333333,
+          "unit": "CNY"
+        }
+      ],
+      "stages": [
+        {
+          "stage": "review",
+          "total_wait_minutes": 189.6013953619965,
+          "longest_wait_task_id": "task-3"
+        }
+      ],
+      "staffing": {
+        "people": 3,
+        "scheduled_minutes": 1440,
+        "human_minutes": 640.0,
+        "after_hours_minutes": 32.635372,
+        "shift_payroll": 1200.0,
+        "ai_charge": 10.4,
+        "shift_budget": 1210.4,
+        "currency": "CNY"
+      }
+    }
+  ],
+  "seed": 42
+}

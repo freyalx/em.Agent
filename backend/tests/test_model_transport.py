@@ -1,14 +1,31 @@
 """Local wire test. No external provider or user credentials required."""
 
 import json
+import os
+import subprocess
+import sys
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
 
 import pytest
-from pydantic import ValidationError
-from app.integrations.llm.client import complete, ModelUnavailable
+from app.integrations.llm.client import ModelUnavailable, complete
 from app.modules.assistant.generation import parse_suggestion
+from pydantic import ValidationError
+from test_workspace import (  # noqa: F401
+    action,
+    ask,
+    chat,
+    client,
+    finished,
+    model,
+    ok,
+    project,
+    proposal,
+    upload,
+)
 
 
 def test_only_one_suggestion():
@@ -87,3 +104,178 @@ def test_chat_http_json_sse_and_incomplete_response(monkeypatch):
         finally:
             server.shutdown()
             thread.join()
+
+
+@pytest.fixture
+def wire(monkeypatch):
+    """Actual TCP, HTTP headers and chunk boundaries, no transport monkeypatch."""
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    calls = []
+
+    class Endpoint(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if (
+                self.path != "/v1/chat/completions"
+                or self.headers.get("Authorization") != "Bearer local-only"
+                or data["model"] != "test"
+            ):
+                self.send_error(401)
+                return
+            facts = json.loads(data["messages"][1]["content"])
+            calls.append((data["stream"], facts))
+            self.send_response(200)
+            self.send_header(
+                "Content-Type",
+                "text/event-stream" if data["stream"] else "application/json",
+            )
+            self.end_headers()
+            if not data["stream"]:
+                content = (
+                    model({"id": facts["sources"][0]["document_id"]})
+                    if "schema" in facts
+                    else {"count": 12}
+                )
+                self.wfile.write(
+                    json.dumps(
+                        {"choices": [{"message": {"content": json.dumps(content)}}]}
+                    ).encode()
+                )
+                return
+            if facts.get("bundle_requested"):
+                chunks = [
+                    "请确认<su",
+                    "ggestion>",
+                    json.dumps(
+                        proposal("create_plan_bundle", facts["bundle_template"])
+                    ),
+                ]
+            elif "insights" in facts:
+                chunks = ["未验证的数值 99999 分钟 ", "[E99]"]
+            else:
+                chunks = ["O", "K"]
+            for value in chunks:
+                chunk = {"choices": [{"delta": {"content": value}}]}
+                self.wfile.write(
+                    ("data: " + json.dumps(chunk, ensure_ascii=False) + "\n\n").encode()
+                )
+                self.wfile.flush()
+            self.wfile.write(b"data: [DONE]\n\n")
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Endpoint) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/v1/chat/completions", calls
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def test_http_check_script(wire, tmp_path):
+    pytest.importorskip("openjiuwen")
+    url, calls = wire
+    script = Path(__file__).resolve().parents[1] / "checks/check_http_llm.py"
+    env = {
+        **os.environ,
+        "EM_LLM_URL": url,
+        "EM_LLM_MODEL": "test",
+        "EM_LLM_KEY": "local-only",
+    }
+    for key, code, label in [
+        ("", 2, "缺少配置"),
+        ("unprinted-test-credential", 1, "未通过"),
+        ("local-only", 0, "openJiuwen 三方案建议卡"),
+    ]:
+        result = subprocess.run(
+            [sys.executable, str(script)],
+            cwd=tmp_path,
+            env=env | {"EM_LLM_KEY": key},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=90,
+        )
+        assert not key or key not in result.stdout + result.stderr
+        assert result.returncode == code and label in result.stdout, result.stdout
+    assert [stream for stream, _ in calls] == [False, True, True]
+
+
+def test_workspace_http_flows(client, wire):  # noqa: F811
+    pytest.importorskip("openjiuwen")
+    url, calls = wire
+    c = client
+    c.app.state.settings = replace(
+        c.app.state.settings,
+        llm_provider="http",
+        llm_url=url,
+        llm_key="local-only",
+        llm_model="test",
+        orchestrator="openjiuwen",
+    )
+    p = project(c)
+    doc = upload(c, p)
+    q = chat(c, p)
+    m = ok(c.post(p + "/models", json={"extract": True, "document_ids": [doc["id"]]}))
+    assert not m["issues"] and m["content"]["evidence"][0]["document_id"] == doc["id"]
+    mid = m["id"]
+    ok(c.post(f"models/{mid}/confirm", json={"expected_revision": m["revision"]}))
+    state = {"stage_name": "方案共创", "available_actions": ["生成候选方案"]}
+    reply = ask(c, q, 3, model_id=mid, request_plan_bundle=True, ui_state=state)
+    assert reply["context"]["document_ids"] == [doc["id"]]
+    assert calls[-1][1]["ui_state"] == state
+    assert calls[-1][1]["attached_documents"] == [
+        {"name": "规定.txt", "version": 1, "status": "ready"}
+    ]
+    assert reply["context"]["workflow"]["name"] == "plan_cocreate_flow"
+    assert reply["actions"][0]["kind"] == "create_plan_bundle"
+    assert ok(c.get(p + "/plans"))["total"] == 0
+    ids = ok(c.post(action(reply) + "/apply", json={}))["target"]["plan_ids"]
+    assert len(ids) == 3
+    for key in ids:
+        ok(c.post("plans/" + key + "/freeze", json={"expected_revision": 1}))
+    task = {
+        "task_type": "审核",
+        "business_category": "费用",
+        "count": 10,
+        "base_human_minutes": 6,
+        "base_ai_minutes": 1,
+    }
+    snap = ok(
+        c.post(
+            p + "/snapshots",
+            json={
+                "model_version_id": mid,
+                "conditions": {"seed": 42, "workloads": [task]},
+            },
+        )
+    )
+    exp = ok(
+        c.post(
+            p + "/experiments",
+            json={
+                "model_version_id": mid,
+                "snapshot_id": snap["id"],
+                "plan_version_ids": ids,
+                "baseline_plan_version_id": ids[0],
+            },
+        )
+    )
+    path = "experiments/" + exp["id"]
+    finished(c, path)
+    bank = ok(c.get(path + "/insights"))["evidence_bank"]
+    for step in (4, 5):
+        answer = ask(c, q, step, experiment_id=exp["id"])
+        trace = answer["context"]["workflow"]
+        assert (
+            trace["name"] == "decision_review_flow"
+            and "analyze_experiment_insights" in trace["plan"]
+        )
+        assert bank and calls[-1][1]["insights"]["evidence_bank"] == bank
+        assert "未通过核对" in answer["text"] and "E99" not in answer["text"]
+        assert "确定性摘要" in trace["steps"][-1]["summary"]
+    assert [stream for stream, _ in calls] == [False, True, True, True]
