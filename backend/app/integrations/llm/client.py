@@ -11,8 +11,8 @@ from .codex_cli import CodexError, run_codex
 class ModelUnavailable(ContractError):
     status_code = 503
 
-    def __init__(self):
-        super().__init__("model_unavailable", "模型服务不可用，请稍后重试或手工编辑")
+    def __init__(self, message="模型服务不可用，请稍后重试或手工编辑"):
+        super().__init__("model_unavailable", message)
 
 
 def enabled(settings):
@@ -28,7 +28,7 @@ def complete(settings, system, context, *, stream=False):
             # exec returns one final answer. Do not expose agent events as chat text.
             yield run_codex(settings, system, context)
         except CodexError as exc:
-            raise ModelUnavailable() from exc
+            raise ModelUnavailable(str(exc)) from exc
         return
     payload = {
         "model": settings.llm_model,

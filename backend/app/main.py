@@ -5,8 +5,8 @@ from contextlib import asynccontextmanager
 from app.core.config import Settings
 from app.core.dependencies import COOKIE, Auth, get_db
 from app.db.base import engine_for
-from app.integrations.agentsociety.mock_adapter import MockSimulationAdapter
 from app.integrations.agentsociety.local_adapter import LocalSocietyAdapter
+from app.integrations.agentsociety.mock_adapter import MockSimulationAdapter
 from app.integrations.llm.client import enabled
 from app.integrations.llm.codex_cli import require_local_request
 from app.modules.accounts import router as accounts
@@ -25,7 +25,9 @@ from app.modules.reports.service import ReportService
 from app.modules.zpj_contracts import ErrorBody
 from app.workers.runner import SimulationWorker
 from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import update
+from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm import sessionmaker
 
 
@@ -130,6 +132,17 @@ def create_app(settings: Settings | None = None, adapter=None):
         ),
     )
     plans.register_contract_error_handlers(app)
+
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(InterfaceError)
+    async def database_unavailable(_request: Request, _exc: Exception):
+        error = ErrorBody(
+            code="database_unavailable",
+            message="数据库暂时不可用，请稍后重试",
+            detail=None,
+        )
+        return JSONResponse(status_code=503, content=error.model_dump())
+
     app.dependency_overrides.update(
         {
             plans.get_db: get_db,

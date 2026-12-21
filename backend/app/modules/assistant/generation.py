@@ -2,7 +2,7 @@ import json
 import re
 from time import monotonic
 
-from app.integrations.llm.client import complete, enabled
+from app.integrations.llm.client import ModelUnavailable, complete, enabled
 from app.modules.experiments.schemas import RetestCreateRequest
 from app.modules.modeling.schemas import ModelContent
 from app.modules.modeling.service import reconcile_evidence
@@ -155,6 +155,17 @@ def generate(sessions, settings, reply_id, pid, facts, explicit):
         reply = db.get(Message, reply_id)
         db.commit()  # release the connection while waiting for the external model
 
+        failure_message = "生成中断，请重试"
+
+        def model_parts():
+            # Capture the safe message before openJiuwen wraps the exception.
+            nonlocal failure_message
+            try:
+                yield from complete(settings, SYSTEM, facts, stream=True)
+            except ModelUnavailable as exc:
+                failure_message = exc.body.message
+                raise
+
         def answer():
             proposal = None
             if enabled(settings):
@@ -169,7 +180,7 @@ def generate(sessions, settings, reply_id, pid, facts, explicit):
                     facts["value_schema"] = target.model_json_schema()
                 raw = ""
                 last = 0
-                for part in complete(settings, SYSTEM, facts, stream=True):
+                for part in model_parts():
                     raw += part
                     if len(raw) > 100000:
                         raise ValueError("回复过长")
@@ -249,7 +260,7 @@ def generate(sessions, settings, reply_id, pid, facts, explicit):
             db.rollback()
             reply = db.get(Message, reply_id)
             reply.status = "error"
-            reply.text += "\n生成中断，请重试。原草稿没有改变。"
+            reply.text += f"\n{failure_message}。原草稿没有改变。"
             db.commit()
 
 

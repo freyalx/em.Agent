@@ -253,6 +253,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code?: string,
   ) {
     super(message);
   }
@@ -275,9 +276,30 @@ export async function api<T>(path: string, method = 'GET', data?: unknown): Prom
     throw new ApiError(
       r.status,
       [value?.message || '服务暂时不可用，请检查后端连接', issues].filter(Boolean).join('。'),
+      value?.code,
     );
   }
   return value as T;
+}
+// Opt in only for reads. A failed write may already have committed.
+export async function retryDatabaseRead<T>(
+  read: () => Promise<T>,
+  notify: (message: string) => void,
+  active = () => true,
+) {
+  let delay = 1000;
+  while (active()) {
+    try {
+      return await read();
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 503 && e.code === 'database_unavailable'))
+        throw e;
+      if (!active()) return;
+      notify('数据库暂时不可用，正在自动重试…');
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      delay = Math.min(delay * 2, 5000);
+    }
+  }
 }
 export async function all<T>(path: string): Promise<T[]> {
   const items: T[] = [];

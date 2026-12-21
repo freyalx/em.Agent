@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   Plus,
@@ -15,7 +15,18 @@ import {
   ChevronRight,
   LogOut,
 } from '@lucide/vue';
-import { api, all, post, patch, steps, date, type Project, type Report, type User } from '../api';
+import {
+  api,
+  all,
+  post,
+  patch,
+  steps,
+  date,
+  retryDatabaseRead,
+  type Project,
+  type Report,
+  type User,
+} from '../api';
 import { useApp } from '../store';
 import Header from '../components/Header.vue';
 import Modal from '../components/Modal.vue';
@@ -27,7 +38,10 @@ const app = useApp(),
   profile = computed(() => route.path === '/me');
 const filter = ref(''),
   modal = ref(''),
-  reports = ref<Report[]>([]),
+  reports = ref<Report[]>(),
+  listStatus = ref(''),
+  detailStatus = ref(''),
+  selected = ref(''),
   report = ref<Report>(),
   name = ref(''),
   newName = ref(app.user?.nickname || ''),
@@ -36,10 +50,43 @@ const filter = ref(''),
   busy = ref(false),
   error = ref('');
 const projects = computed(() => app.projects.filter((p) => p.name.includes(filter.value.trim())));
-onMounted(async () => {
-  await app.load();
-  reports.value = await all<Report>('me/reports');
-});
+watch(
+  profile,
+  async (visible, _, onCleanup) => {
+    let active = true;
+    onCleanup(() => {
+      active = false;
+    });
+    selected.value = '';
+    reports.value = undefined;
+    listStatus.value = '正在加载报告…';
+    try {
+      await retryDatabaseRead(
+        app.load,
+        (message) => {
+          if (visible) listStatus.value = message;
+          else app.tell(message, true);
+        },
+        () => active,
+      );
+      if (!active || !visible) return;
+      const items = await retryDatabaseRead(
+        () => all<Report>('me/reports'),
+        (message) => {
+          listStatus.value = message;
+        },
+        () => active,
+      );
+      if (active) reports.value = items;
+    } catch (e) {
+      if (active) {
+        listStatus.value = '报告加载失败，请重新进入我的报告。';
+        app.fail(e);
+      }
+    }
+  },
+  { immediate: true },
+);
 function show(title: string) {
   error.value = '';
   modal.value = title;
@@ -67,10 +114,29 @@ function create(sample = false) {
     await router.push('/projects/' + project.id + '/1');
   });
 }
-async function openReport(id: string) {
-  report.value = await api<Report>('reports/' + id);
-  show('查看报告');
-}
+watch(selected, async (id, _, onCleanup) => {
+  detailStatus.value = '';
+  if (!id) return;
+  let active = true;
+  onCleanup(() => {
+    active = false;
+  });
+  try {
+    const data = await retryDatabaseRead(
+      () => api<Report>('reports/' + id),
+      (message) => {
+        detailStatus.value = message;
+      },
+      () => active,
+    );
+    if (active && data) {
+      report.value = data;
+      show('查看报告');
+    }
+  } finally {
+    if (active) selected.value = '';
+  }
+});
 function saveProfile() {
   return run(async () => {
     if (modal.value === '修改密码') {
@@ -120,11 +186,13 @@ async function logout() {
         ><button class="btn" @click="logout"><LogOut />退出登录</button>
       </div>
       <h2 class="row">
-        <FileText />我的报告 <small>{{ reports.length }}</small>
+        <FileText />我的报告 <small v-if="reports">{{ reports.length }}</small>
       </h2>
       <div class="panel reports">
-        <p v-if="!reports.length" class="muted">在追因复盘页保存的报告会出现在这里。</p>
-        <button v-for="r in reports" :key="r.id" @click="openReport(r.id)" class="row">
+        <p v-if="!reports" role="status">{{ listStatus }}</p>
+        <p v-else-if="!reports.length" class="muted">在追因复盘页保存的报告会出现在这里。</p>
+        <p v-if="detailStatus" role="status">{{ detailStatus }}</p>
+        <button v-for="r in reports" :key="r.id" @click="selected = r.id" class="row">
           <FileText />{{ r.title }}<small class="ml">{{ date(r.created_at) }}</small
           ><ChevronRight />
         </button></div

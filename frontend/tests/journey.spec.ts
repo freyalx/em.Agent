@@ -1,6 +1,38 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
 
+test('数据库恢复后留在我的页面并自动重读报告', async ({ page }) => {
+  const attempts = new Map<string, number>();
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.slice('/api/v1/'.length);
+    if (path === 'projects' || path === 'experiments') {
+      return route.fulfill({ json: { items: [], total: 0 } });
+    }
+    const report = { id: 'r1', title: '出库复盘', created_at: '2026-01-01T00:00:00Z' };
+    const values: Record<string, unknown> = {
+      me: { email: 'reader@example.org', nickname: '读者' },
+      'me/reports': { items: [report], total: 1 },
+      'reports/r1': { ...report, body: '已保存的复盘正文' },
+    };
+    if (!(path in values)) return route.continue();
+    attempts.set(path, (attempts.get(path) ?? 0) + 1);
+    if (attempts.get(path) === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { code: 'database_unavailable', message: '数据库暂时不可用', detail: null },
+      });
+    }
+    await route.fulfill({ json: values[path] });
+  });
+  await page.goto('/me');
+  await expect(page.locator('.reports')).toContainText('自动重试');
+  await expect(page.locator('.reports')).not.toContainText('在追因复盘页保存');
+  await page.getByRole('button', { name: /出库复盘/ }).click();
+  await expect(page.locator('dialog')).toContainText('已保存的复盘正文');
+  await expect(page).toHaveURL(/\/me$/);
+  expect([...attempts.values()]).toEqual([2, 2, 2]);
+});
+
 async function capture(page: Page, name: string) {
   if (!process.env.EM_SCREENSHOTS) return;
   await page.locator('.toast').waitFor({ state: 'hidden' });

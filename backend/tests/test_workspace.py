@@ -14,12 +14,36 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from app.core.config import Settings
+from app.core.dependencies import get_db
 from app.integrations.llm import codex_cli
 from app.main import create_app
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.schema import CreateSchema, DropSchema
+
+
+def test_database_outage_returns_safe_error():
+    app = create_app()
+
+    def unavailable():
+        raise OperationalError("private query", {}, OSError("private connection"))
+
+    app.dependency_overrides[get_db] = unavailable
+    api = TestClient(app, base_url="http://testserver/api/v1/")
+    for response in (
+        api.get("me"),
+        api.get("me/reports"),
+        api.get("reports/example"),
+        api.post("experiments/example/reports", json={"title": "复盘", "run_ids": ["r"]}),
+    ):
+        assert response.status_code == 503
+        assert response.json() == {
+            "code": "database_unavailable",
+            "message": "数据库暂时不可用，请稍后重试",
+            "detail": None,
+        }
 
 
 @pytest.fixture(params=["sqlite", "postgres"])

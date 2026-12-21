@@ -1,7 +1,7 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import { createRouter, createWebHistory } from 'vue-router';
-import { ApiError } from './api';
+import { ApiError, retryDatabaseRead } from './api';
 import App from './App.vue';
 import Login from './pages/Login.vue';
 import Home from './pages/Home.vue';
@@ -27,12 +27,20 @@ const session = useApp();
 let started = false;
 router.beforeEach(async (to) => {
   if (!started) {
-    started = true;
+    let retrying = false;
     try {
-      await session.init();
+      await retryDatabaseRead(session.init, (message) => {
+        retrying = true;
+        session.tell(message, true);
+      });
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 401)) session.fail(e);
+      if (!(e instanceof ApiError && e.status === 401)) {
+        retrying = false;
+        session.fail(e);
+      }
     }
+    if (retrying) session.notice = '';
+    started = true;
   }
   if (!session.user && to.path !== '/login') return '/login';
   if (session.user && to.path === '/login') return '/';

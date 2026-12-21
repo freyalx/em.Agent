@@ -20,6 +20,20 @@ class CodexError(Exception):
     pass
 
 
+def _failure_message(stderr: bytes | None) -> str:
+    # Only return fixed messages. CLI output can contain prompts and credentials.
+    error = (stderr or b"").lower()
+    if b"usage limit" in error or b"usage_limit_reached" in error:
+        return "Codex 用量已达上限，请检查账号额度"
+    if b"401 unauthorized" in error or b"not logged in" in error:
+        return "Codex 登录失效，请检查当前账号的登录状态"
+    if b"workspace routing discovery failed" in error:
+        return "Codex 工作区路由发现失败，请检查网络和代理设置"
+    if b"error sending request" in error or b"connection failed" in error:
+        return "Codex 连接失败，请检查网络和代理设置"
+    return "Codex CLI 调用失败，请稍后重试"
+
+
 class LocalOnly(ContractError):
     status_code = 403
 
@@ -97,6 +111,8 @@ def run_codex(settings, system, context):
         "CODEX_HOME",
         "CODEX_API_KEY",
     }
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
+        allowed.update((key, key.lower()))
     env = {key: os.environ[key] for key in allowed if key in os.environ}
     if not _slots.acquire(timeout=5):
         raise CodexError("本机 Codex 正忙")
@@ -108,8 +124,7 @@ def run_codex(settings, system, context):
                 cwd=cwd,
                 env=env,
                 shell=False,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
+                capture_output=True,
                 timeout=180,
                 check=True,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -118,6 +133,10 @@ def run_codex(settings, system, context):
         if not answer:
             raise CodexError("未获取到回答")
         return answer
+    except subprocess.TimeoutExpired:
+        raise CodexError("Codex 请求超时，请稍后重试") from None
+    except subprocess.CalledProcessError as exc:
+        raise CodexError(_failure_message(exc.stderr)) from None
     except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
         raise CodexError("Codex CLI 调用失败") from exc
     finally:
