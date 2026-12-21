@@ -1,3 +1,5 @@
+import re
+
 from app.core.dependencies import reserve_write, revise
 from app.integrations.llm.client import ModelUnavailable, complete
 from app.modules.projects.models import Document
@@ -11,7 +13,7 @@ from pydantic import ValidationError as Invalid
 from sqlalchemy import delete, select
 
 from .models import EvidenceRef, ModelVersion
-from .schemas import ModelContent, ModelView
+from .schemas import Evidence, ModelContent, ModelView
 
 
 def issues(body):
@@ -52,6 +54,74 @@ def view(row):
     result = ModelView.model_validate(row, from_attributes=True)
     result.issues = issues(result.content)
     return result
+
+
+def _span(text, quote):
+    """Map a whitespace-insensitive match back to one exact stored span."""
+    if quote in text:
+        return quote
+    needle = "".join(quote.split())
+    compact = "".join(text.split())
+    start = compact.find(needle)
+    if not needle or start < 0:
+        return None
+    indices = [i for i, char in enumerate(text) if not char.isspace()]
+    return text[indices[start] : indices[start + len(needle) - 1] + 1]
+
+
+def reconcile_evidence(db, project_id, body, allowed):
+    # Restrict inference to the selected versions. Existing references are still
+    # checked by check_sources, even if they came from an earlier conversation.
+    docs = db.scalars(
+        select(Document)
+        .filter_by(project_id=project_id, status="ready", removed=False)
+        .where(Document.id.in_(allowed))
+        .order_by(Document.created_at.desc(), Document.id)
+    ).all()
+    fragments = {d.id: d.fragments for d in docs}
+    for ref in body.evidence:
+        parts = fragments.get(ref.document_id, [])
+        for part in sorted(parts, key=lambda p: p["locator"] != ref.locator):
+            if quote := _span(part["text"], ref.quote):
+                ref.quote, ref.locator = quote, part["locator"]
+                break
+
+    covered = {e.rule_id for e in body.evidence}
+    for rule in body.rules:
+        if rule.id in covered:
+            continue
+        candidates = []
+        for doc in docs:
+            for part in doc.fragments:
+                text = part["text"]
+                if not _span(text, rule.task_type):
+                    continue
+                # A volume row or a list of task names alone cannot prove policy.
+                terms = set(
+                    re.findall(
+                        r"人工|禁止|复核|负责|接手|核对|允许|必须|不得|处理|审核|AI",
+                        text.replace(rule.task_type, ""),
+                    )
+                )
+                if not terms - {"处理", "AI", "审核"}:
+                    continue
+                if rule.ai_allowed and re.search(r"(禁止|不得)\s*(使用)?\s*AI", text):
+                    continue
+                if not rule.ai_allowed and re.search(r"允许\s*(使用)?\s*AI", text):
+                    continue
+                score = len(terms) + sum(t in rule.description for t in terms)
+                candidates.append((score, doc.id, part))
+        if candidates:
+            _, doc_id, part = max(candidates, key=lambda c: c[0])
+            body.evidence.append(
+                Evidence(
+                    rule_id=rule.id,
+                    document_id=doc_id,
+                    locator=part["locator"],
+                    quote=part["text"],
+                )
+            )
+    return body
 
 
 def check_sources(db, project_id, body, allowed=None):

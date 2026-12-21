@@ -41,7 +41,8 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
       '任务类型,单量,人工分钟,AI分钟,转人工百分比,复核分钟,到达小时,人工时薪,AI单价\n工单处理,50,10,2,8,5,8,60,0.1\n高额赔付,15,11,0,0,0,8,60,0.1\n普通咨询,105,8,1,10,4,8,60,0.1',
     ),
   });
-  await page.getByText('班次.csv').waitFor();
+  await page.locator('.docs').getByText('班次.csv').waitFor();
+  await page.getByTitle('取消参考 班次.csv').click();
   await button('下一步：业务建模');
   await page.getByText('业务流程模型', { exact: false }).first().waitFor();
   await capture(page, 'model');
@@ -58,15 +59,41 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await button('评估并对比方案');
   const loads = page.locator('.load-inputs tbody tr');
   await expect(loads.nth(2)).toContainText('仅限人工');
-  await expect(loads.first().locator('input').first()).toHaveValue('');
+  await expect(loads.first().locator('input').first()).toHaveValue('105');
+  await expect(page.getByTitle('取消参考 班次.csv')).toHaveCount(0);
+  await expect(page.locator('.stagebar .primary')).toHaveText('启动仿真对比');
+  await expect(page.locator('.plan-cards input:checked')).toHaveCount(3);
   await page.getByLabel('选用业务量表').selectOption({ label: '客服业务量（示例）.csv' });
   await button('从资料填入');
   await expect(loads.first().locator('input').first()).toHaveValue('100');
   await page.getByLabel('选用业务量表').selectOption({ label: '班次.csv' });
   await button('从资料填入');
   await expect(loads.first().locator('input').first()).toHaveValue('105');
+  await button('仅保存条件');
+  await expect(page.locator('.compare')).toContainText('条件已保存');
+  await loads.first().locator('input').first().fill('');
+  await expect(page.locator('.compare')).not.toContainText('条件已保存');
+  await expect(page.locator('.stagebar .primary')).toHaveText('整理 / 补全运行条件');
   await loads.first().locator('input').first().fill('120');
   await loads.nth(2).locator('input').nth(1).fill('15');
+  await page.getByText('业务量表格式与更多设置').click();
+  await page.getByLabel(/随机种子/).fill('73');
+  const baseline = await page.getByLabel('基线方案').inputValue();
+  await button('返回简明视图');
+  await expect(page.locator('.guide')).toContainText('随机种子 73');
+  const prompt = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/messages'));
+  await page.getByLabel('向 AI 助手提问').fill('底栏主按钮是什么？');
+  await button('发送');
+  const state = (await prompt).postDataJSON();
+  expect(state.comparison_plan_ids).toHaveLength(3);
+  expect(state.model_id).toBeTruthy();
+  expect(state.ui_state.footer_button).toEqual({ label: '启动仿真对比', disabled: false });
+  expect(state.ui_state.loads[2].ai_allowed).toBe(false);
+  expect(state.ui_state.seed).toBe(73);
+  await button('详细设置');
+  await expect(page.getByLabel('基线方案')).toHaveValue(baseline);
+  await expect(page.getByLabel(/随机种子/)).toHaveValue('73');
+  await expect(loads.first().locator('input').first()).toHaveValue('120');
   const snapshot = page.waitForRequest(
     (r) => r.method() === 'POST' && r.url().endsWith('/snapshots'),
   );
@@ -152,6 +179,10 @@ test('空白项目、真实上传、手动建模、定版及版本隔离', async
   await page.locator('.welcome').getByText('新建项目').click();
   await page.getByPlaceholder('例如，客户服务 AI 应用工作区').fill('客服流程核对');
   await button('创建并进入');
+  await page.getByRole('button', { name: '模拟对比', exact: true }).first().click();
+  await button('返回补充方案');
+  await expect(page).toHaveURL(/\/3$/);
+  await page.getByRole('button', { name: '提出问题', exact: true }).first().click();
   await button('详细设置');
   await page.getByLabel('问题描述').fill('如何减轻人工坐席负担？');
   await page.getByLabel('业务目标', { exact: true }).fill('减少客服重复答复次数');

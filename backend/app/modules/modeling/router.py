@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from .models import ModelVersion
 from .schemas import Expected, ModelContent, ModelCreate, ModelUpdate, ModelView
-from .service import Reader, check_sources, extract, issues, view
+from .service import Reader, check_sources, extract, issues, reconcile_evidence, view
 
 router = APIRouter(prefix="/api/v1", tags=["业务建模"])
 
@@ -54,6 +54,7 @@ def create_model(
         )
         db.commit()
         content = extract(request.app.state.settings, project.draft, sources)
+        reconcile_evidence(db, project_id, content, body.document_ids)
         check_sources(db, project_id, content, body.document_ids)
         if auth.project(project_id, lock=True).revision != revision:
             raise ConflictError(

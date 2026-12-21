@@ -2542,6 +2542,11 @@
       "Question": {
         "additionalProperties": false,
         "properties": {
+          "auto_attach_documents": {
+            "default": true,
+            "title": "Auto Attach Documents",
+            "type": "boolean"
+          },
           "client_id": {
             "maxLength": 128,
             "minLength": 1,
@@ -2646,6 +2651,20 @@
             "minLength": 1,
             "title": "Text",
             "type": "string"
+          },
+          "ui_state": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ui State"
           }
         },
         "required": [

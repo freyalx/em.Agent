@@ -1,6 +1,7 @@
 from app.modules.experiments.service import ExperimentService
 from app.modules.modeling.service import Reader, view
 from app.modules.plans.service import PlanService
+from app.modules.projects.models import Document
 from app.modules.projects.service import selected_fragments
 from app.modules.reports.schemas import FindingListQuery
 from app.modules.reports.service import ReportService
@@ -47,14 +48,28 @@ def collect(auth, conversation, q):
     reader = Reader(auth)
     plans = PlanService(auth, reader)
     experiments = ExperimentService(auth, reader)
-    citations = selected_fragments(db, pid, q.document_ids, q.text)
+    documents = select(Document).filter_by(
+        project_id=pid, removed=False, status="ready"
+    )
+    if q.document_ids or not q.auto_attach_documents:
+        documents = documents.where(Document.id.in_(q.document_ids))
+    docs = db.scalars(
+        documents.order_by(Document.created_at.desc(), Document.id).limit(12)
+    ).all()
+    ids = q.document_ids or [d.id for d in docs]
+    citations = selected_fragments(db, pid, ids, q.text)
     context = q.model_dump(mode="json", exclude={"text", "proposal", "client_id"})
+    context["document_ids"] = ids
     context["project_revision"] = project.revision
     facts = {
         "topic": project.draft,
         "question": q.text,
         "page": q.step,
         "sources": citations,
+        "ui_state": q.ui_state,
+        "attached_documents": [
+            {"name": d.name, "version": d.version, "status": d.status} for d in docs
+        ],
     }
     if (
         q.step != 3

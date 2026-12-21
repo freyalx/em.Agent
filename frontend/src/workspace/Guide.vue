@@ -3,6 +3,7 @@ import { computed, inject, ref } from 'vue';
 import { FileText, Paperclip, Sparkles, MessageSquareText, Check, FolderOpen } from '@lucide/vue';
 import { post, patch, clone, type Model, type Plan } from '../api';
 import { useApp, useWorkspace } from '../store';
+import RuleSource from '../components/RuleSource.vue';
 import Flow from '../components/Flow.vue';
 import DocPreview from '../components/DocPreview.vue';
 const props = defineProps<{ step: number }>();
@@ -175,11 +176,7 @@ async function next() {
     app.tell('已定版。请再准备一套分工，作为对照。');
     return false;
   }
-  ws.selectedPlans = [
-    fixed.value.at(-1)!.id,
-    plan.value.id === fixed.value.at(-1)!.id ? fixed.value[0].id : plan.value.id,
-  ];
-  ws.comparingNew = true;
+  ws.initCompare(ws.modelId, true);
   return true;
 }
 defineExpose({ next, prepare });
@@ -241,11 +238,7 @@ defineExpose({ next, prepare });
             <FileText />{{ d.name }}
             <small>{{ d.status === 'ready' ? '可引用' : d.error || d.status }}</small>
           </button>
-          <small
-            >整理时附上{{
-              ready.length > 12 ? '最新 12 份' : '可读'
-            }}资料。也可在右侧按需选择。</small
-          >
+          <small>整理时附上右侧已选的 {{ ws.attachedIds.length }} 份资料，最多 12 份。</small>
         </div>
       </section>
     </template>
@@ -270,14 +263,16 @@ defineExpose({ next, prepare });
             <summary>查看流程说明</summary>
             <p>{{ c.summary }}</p>
           </details>
-          <Flow :workflow="c.workflow" />
+          <Flow :workflow="c.workflow" :rules="c.rules" />
           <div class="people">
             <span v-for="r in c.roles" :key="r.id"
               >{{ r.name }} · {{ c.capacities[r.id] ?? '待确认' }} 人</span
             >
           </div>
           <div v-for="r in c.rules" :key="r.id" class="key-value">
-            <b>{{ r.task_type }}</b>
+            <b
+              >{{ r.task_type }} <RuleSource :rule="r" :content="c" @preview="preview = $event"
+            /></b>
             <div>
               {{ role(r.role_id) }}负责 ·
               {{
@@ -309,8 +304,21 @@ defineExpose({ next, prepare });
           <div v-if="m?.issues.length" class="guide-note">
             <b>待确认</b>
             <p v-for="issue in m.issues" :key="issue">{{ issue }}</p>
+            <button
+              class="primary"
+              v-if="ready.length && explanation.length"
+              :disabled="disabled"
+              @click="
+                discuss(
+                  '请用已选择的上传资料回溯原文依据，补齐每条规则的逐字引文、定位和资料关联，提供完整的模型修改卡。',
+                  true,
+                )
+              "
+            >
+              用已上传资料回溯原文依据
+            </button>
             <button class="btn" v-if="explanation.length" :disabled="disabled" @click="approveOral">
-              确认以上 {{ explanation.length }} 条无原文的规则来自本人说明
+              按口述规则人工确认（{{ explanation.length }} 条）
             </button>
           </div>
           <div class="row actions">

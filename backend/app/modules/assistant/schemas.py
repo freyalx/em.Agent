@@ -45,6 +45,8 @@ class Question(Schema):
     experiment_id: Id | None = None
     run_id: Id | None = None
     document_ids: list[Id] = Field(default_factory=list, max_length=12)
+    auto_attach_documents: bool = True
+    ui_state: dict[str, JsonValue] | None = None
     comparison: ComparisonQuery = ComparisonQuery()
     events: RunEventsQuery = RunEventsQuery(page_size=5)
     proposal: Proposal | None = None

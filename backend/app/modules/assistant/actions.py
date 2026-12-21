@@ -2,7 +2,7 @@ from app.core.dependencies import reserve_write
 from app.modules.experiments.schemas import RetestCreateRequest
 from app.modules.experiments.service import ExperimentService, dispatch_experiment
 from app.modules.modeling.schemas import ModelContent
-from app.modules.modeling.service import Reader
+from app.modules.modeling.service import Reader, reconcile_evidence
 from app.modules.plans.schemas import PlanConfig
 from app.modules.plans.service import PlanService
 from app.modules.projects.schemas import ProjectEdit, Topic
@@ -223,9 +223,14 @@ def apply_action(auth, key, body, worker):
             kind = "project"
         elif card.kind == "edit_model":
             reader.load(target, pid)
-            row = reader.update(
-                target, card.base_revision, ModelContent.model_validate(value)
+            context = db.get(Message, card.message_id).context
+            content = reconcile_evidence(
+                db,
+                pid,
+                ModelContent.model_validate(value),
+                context.get("document_ids", []),
             )
+            row = reader.update(target, card.base_revision, content)
             kind = "model"
         else:
             raise ValidationError(message="无效建议")

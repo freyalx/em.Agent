@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onUnmounted } from 'vue';
+import { computed, ref, toRefs, watch, onUnmounted } from 'vue';
 import {
   ChartColumnIncreasing,
   Layers,
@@ -28,84 +28,42 @@ import {
   palette,
   change,
 } from '../../domain/metrics';
-import { importLoads, columns, type Load } from '../../domain/loads';
+import { columns } from '../../domain/loads';
+import InputNote from '../InputNote.vue';
 import Modal from '../../components/Modal.vue';
 import ShiftBudget from '../../components/ShiftBudget.vue';
 const ws = useWorkspace(),
   app = useApp();
 const emit = defineEmits<{ move: [n: number] }>();
 const frozen = computed(() => ws.plans.filter((p) => p.status === 'frozen').reverse());
-const mid = ref(
-  frozen.value.find((p) => p.model_version_id === ws.plan?.model_version_id)?.model_version_id ||
-    frozen.value[0]?.model_version_id ||
-    '',
-);
-const choices = computed(() => frozen.value.filter((p) => p.model_version_id === mid.value));
-const ids = ref<string[]>([]),
-  base = ref(''),
-  loads = ref<Load[]>([]),
-  cost = ref<number | ''>(''),
-  aiCost = ref<number | ''>(''),
-  hours = ref<number | ''>(''),
-  seed = ref(42),
-  setup = ref(!ws.trial),
-  key = ref('response_time_minutes'),
+const {
+  selectedPlans: ids,
+  baselineId: base,
+  loads,
+  cost,
+  aiCost,
+  hours,
+  seed,
+  setupMode: setup,
+  sourceId,
+  importing,
+} = toRefs(ws.compareSetup);
+const mid = computed({
+  get: () => ws.compareSetup.modelId,
+  set: (id: string) => {
+    ws.modelId = id;
+    ws.initCompare(id, true);
+  },
+});
+const choices = computed(() => ws.choices);
+const key = ref('response_time_minutes'),
   condition = ref(false);
 const c = computed(() => ws.comparison),
   rows = computed(() => c.value?.summary || []),
   baseline = computed(() => rows.value.find((s) => s.is_baseline)),
   current = computed(() => rows.value.find((s) => s.run_id === ws.runId) || rows.value[0]);
-const source = ref(''),
-  sourceId = ref(''),
-  importing = ref(false),
-  category = ref('');
-const tables = computed(() =>
-  ws.docs.filter((d) => d.status === 'ready' && /\.csv$/i.test(d.name)),
-);
-watch(
-  mid,
-  () => {
-    source.value = '';
-    sourceId.value = tables.value[0]?.id || '';
-    hours.value = cost.value = aiCost.value = '';
-    const rules = ws.models.find((m) => m.id === mid.value)?.content.rules || [];
-    loads.value = [...new Set(rules.map((r) => r.task_type))].map((task_type) => ({
-      task_type,
-      count: '',
-      base_human_minutes: '',
-      review_minutes: '',
-      base_ai_minutes: '',
-      error: '',
-      enabled: rules
-        .filter((r) => r.task_type === task_type)
-        .every((r) => r.ai_allowed && !r.human_only),
-    }));
-    ids.value = choices.value.slice(0, 3).map((p) => p.id);
-    base.value = ids.value[0] || '';
-  },
-  { immediate: true },
-);
-watch(ids, () => {
-  if (!ids.value.includes(base.value)) base.value = ids.value[0] || '';
-});
-async function readTable() {
-  const d = tables.value.find((d) => d.id === sourceId.value);
-  if (!d || importing.value) return;
-  importing.value = true;
-  try {
-    const version = mid.value;
-    const data = await importLoads(d, loads.value);
-    if (version !== mid.value || sourceId.value !== d.id) return;
-    loads.value = data.loads;
-    hours.value = data.hours;
-    cost.value = data.cost;
-    aiCost.value = data.aiCost;
-    source.value = d.name + ' V' + d.version;
-    app.tell('已按任务名称匹配，请核对数值后提交');
-  } finally {
-    importing.value = false;
-  }
-}
+const category = ref('');
+const tables = computed(() => ws.csvFiles);
 const focus = computed(() =>
   setup.value ? ws.project?.draft : ws.trial?.snapshot?.conditions.extra_conditions?.topic,
 );
@@ -185,13 +143,11 @@ watch(
   [setup, category],
   () => {
     ws.comparisonCategory = setup.value ? '' : category.value;
-    ws.comparingNew = setup.value;
   },
   { immediate: true, flush: 'sync' },
 );
 onUnmounted(() => {
   ws.comparisonCategory = '';
-  ws.comparingNew = false;
 });
 function waitMinutes(runId: string) {
   const stages = c.value?.stage_distribution.find((r) => r.run_id === runId)?.stages;
@@ -255,43 +211,8 @@ async function retryTrial() {
   }
 }
 async function start() {
-  const m = ws.models.find((v) => v.id === mid.value);
-  if (!m || !ids.value.length || !hours.value || importing.value) return;
-  ws.busy = true;
-  try {
-    const workloads = loads.value.map(({ error, enabled, ...input }) => ({
-      ...input,
-      business_category: input.task_type,
-      base_ai_minutes: enabled ? input.base_ai_minutes : input.base_human_minutes,
-      review_minutes: input.review_minutes || 0,
-      ai_error_rate: enabled ? Number(error) / 100 : 0,
-    }));
-    const snap = await post<{ id: string }>(ws.root + '/snapshots', {
-      model_version_id: m.id,
-      conditions: {
-        seed: seed.value,
-        workloads,
-        extra_conditions: { topic: ws.project?.draft, source: source.value || '手动输入' },
-        horizon_minutes: hours.value * 60,
-        unit_costs: {
-          human_hourly_cost: cost.value,
-          default_ai_unit_cost: aiCost.value,
-        },
-      },
-    });
-    const trial = await post<Trial>(ws.root + '/experiments', {
-      title: '方案对比 ' + (ws.trials.length + 1),
-      model_version_id: m.id,
-      plan_version_ids: ids.value,
-      baseline_plan_version_id: base.value,
-      snapshot_id: snap.id,
-    });
-    await ws.selectTrial(trial.id);
-    setup.value = false;
-    key.value = priority.value[0] || keys[0];
-  } finally {
-    ws.busy = false;
-  }
+  await ws.launch();
+  key.value = priority.value[0] || keys[0];
 }
 const bars = computed(() =>
   keys.map((k) => {
@@ -321,13 +242,19 @@ function next() {
   }
   return Promise.resolve(true);
 }
-defineExpose({ next });
+defineExpose({ next, retryTrial });
 </script>
 <template>
   <div class="stack compare">
     <section class="panel row wrap">
       <h3 class="row"><Layers />业务模型基础</h3>
-      <select class="auto" v-if="setup && frozen.length" v-model="mid" aria-label="选择业务模型">
+      <select
+        class="auto"
+        v-if="setup && frozen.length"
+        v-model="mid"
+        :disabled="ws.busy"
+        aria-label="选择业务模型"
+      >
         <option
           v-for="m in ws.models.filter((m) => frozen.some((p) => p.model_version_id === m.id))"
           :key="m.id"
@@ -345,6 +272,7 @@ defineExpose({ next });
         class="ml auto"
         :value="setup ? '' : ws.trial?.id"
         aria-label="切换对比"
+        :disabled="ws.busy"
         @change="
           ws.selectTrial(($event.target as HTMLSelectElement).value);
           setup = false;
@@ -363,168 +291,184 @@ defineExpose({ next });
       <button class="primary" @click="emit('move', 3)">前往方案共创</button>
     </div>
     <form v-else-if="setup" @submit.prevent="start" class="stack">
-      <section class="panel">
-        <h3 class="row"><UsersRound />对比方案 <small>选择同一模型下的定版方案</small></h3>
-        <div class="grid plan-cards">
-          <label
-            v-for="p in choices"
-            :key="p.id"
-            class="option-card"
-            :class="{ selected: ids.includes(p.id) }"
-            ><h4 class="row">
-              <Layers />{{ p.title
-              }}<input type="checkbox" v-model="ids" :value="p.id" class="ml" />
-            </h4>
-            <p v-if="p.change_note">{{ p.change_note }}</p>
-            <small>V{{ p.version }} · {{ date(p.saved_at) }}</small></label
-          >
-        </div>
-      </section>
-      <section class="panel">
-        <div class="row wrap">
-          <h3 class="row"><SlidersHorizontal />共同输入条件</h3>
-          <template v-if="tables.length"
-            ><select v-model="sourceId" class="auto ml" aria-label="选用业务量表">
-              <option v-for="d in tables" :key="d.id" :value="d.id">{{ d.name }}</option>
-            </select>
-            <button type="button" class="btn" :disabled="importing" @click="readTable">
-              从资料填入
-            </button></template
-          >
-        </div>
-        <small v-if="source">来源 · {{ source }}，请核对下方输入，后续以本页确认的数值为准。</small>
-        <div class="grid fields">
-          <label
-            >基线方案<select v-model="base" aria-label="基线方案" required>
-              <option
-                v-for="p in choices.filter((p) => ids.includes(p.id))"
-                :value="p.id"
-                :key="p.id"
-              >
-                {{ p.title }}
-              </option>
-            </select></label
-          >
-          <label
-            >到达时段（小时）<input
-              required
-              v-model="hours"
-              type="number"
-              min="1"
-              max="24" /></label
-          ><label
-            >人工成本（元 / 小时）<input required type="number" min="0" step="0.01" v-model="cost"
-          /></label>
-          <label
-            >默认 AI 单价（元 / 次）<input
-              required
-              type="number"
-              min="0"
-              step="0.01"
-              v-model="aiCost"
-          /></label>
-        </div>
-        <small>人工成本按实际处理和复核分钟数折算，单独排班的固定费用需另计。</small>
-        <div class="load-inputs">
-          <table>
-            <thead>
-              <tr>
-                <th>任务类型</th>
-                <th>单量</th>
-                <th>人工（分钟 / 单）</th>
-                <th>AI（分钟 / 单）</th>
-                <th>AI 转人工比例</th>
-                <th>复核分钟 / 单</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in loads" :key="item.task_type">
-                <td>{{ item.task_type }}</td>
-                <td>
-                  <input
-                    v-model.number="item.count"
-                    :aria-label="item.task_type + '单量'"
-                    required
-                    type="number"
-                    min="0"
-                    max="2000"
-                  />
-                </td>
-                <td>
-                  <input
-                    v-model.number="item.base_human_minutes"
-                    :aria-label="item.task_type + '人工耗时'"
-                    required
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                  />
-                </td>
-                <template v-if="item.enabled">
+      <fieldset class="stack" style="border: none; padding: 0; min-width: 0" :disabled="ws.busy">
+        <section class="panel">
+          <h3 class="row">
+            <UsersRound />对比方案 <small>选择同一模型下的 2 至 4 套定版方案</small>
+          </h3>
+          <div class="grid plan-cards">
+            <label
+              v-for="p in choices"
+              :key="p.id"
+              class="option-card"
+              :class="{ selected: ids.includes(p.id) }"
+              ><h4 class="row">
+                <Layers />{{ p.title
+                }}<input
+                  type="checkbox"
+                  v-model="ids"
+                  :value="p.id"
+                  :disabled="ids.length >= 4 && !ids.includes(p.id)"
+                  class="ml"
+                />
+              </h4>
+              <p v-if="p.change_note">{{ p.change_note }}</p>
+              <small>V{{ p.version }} · {{ date(p.saved_at) }}</small></label
+            >
+          </div>
+        </section>
+        <section class="panel">
+          <div class="row wrap">
+            <h3 class="row"><SlidersHorizontal />共同输入条件</h3>
+            <template v-if="tables.length"
+              ><select v-model="sourceId" class="auto ml" aria-label="选用业务量表">
+                <option v-for="d in tables" :key="d.id" :value="d.id">{{ d.name }}</option>
+              </select>
+              <button type="button" class="btn" :disabled="importing" @click="ws.readTable()">
+                从资料填入
+              </button></template
+            >
+          </div>
+          <InputNote />
+          <div class="grid fields">
+            <label
+              >基线方案<select v-model="base" aria-label="基线方案" required>
+                <option
+                  v-for="p in choices.filter((p) => ids.includes(p.id))"
+                  :value="p.id"
+                  :key="p.id"
+                >
+                  {{ p.title }}
+                </option>
+              </select></label
+            >
+            <label
+              >到达时段（小时）<input
+                required
+                v-model="hours"
+                type="number"
+                min="1"
+                max="24" /></label
+            ><label
+              >人工成本（元 / 小时）<input
+                required
+                type="number"
+                min="0"
+                step="0.01"
+                v-model="cost"
+            /></label>
+            <label
+              >默认 AI 单价（元 / 次）<input
+                required
+                type="number"
+                min="0"
+                step="0.01"
+                v-model="aiCost"
+            /></label>
+          </div>
+          <small>人工成本按实际处理和复核分钟数折算，单独排班的固定费用需另计。</small>
+          <div class="load-inputs">
+            <table>
+              <thead>
+                <tr>
+                  <th>任务类型</th>
+                  <th>单量</th>
+                  <th>人工（分钟 / 单）</th>
+                  <th>AI（分钟 / 单）</th>
+                  <th>AI 转人工比例</th>
+                  <th>复核分钟 / 单</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in loads" :key="item.task_type">
+                  <td>{{ item.task_type }}</td>
                   <td>
                     <input
-                      v-model.number="item.base_ai_minutes"
-                      :aria-label="item.task_type + 'AI 耗时'"
+                      v-model.number="item.count"
+                      :aria-label="item.task_type + '单量'"
+                      required
+                      type="number"
+                      min="0"
+                      max="2000"
+                    />
+                  </td>
+                  <td>
+                    <input
+                      v-model.number="item.base_human_minutes"
+                      :aria-label="item.task_type + '人工耗时'"
                       required
                       type="number"
                       min="0.01"
                       step="0.01"
                     />
                   </td>
-                  <td>
-                    <label class="row"
-                      ><input
-                        type="number"
-                        v-model.number="item.error"
-                        :aria-label="item.task_type + 'AI 转人工比例'"
-                        min="0"
-                        max="100"
-                        step="0.1"
+                  <template v-if="item.enabled">
+                    <td>
+                      <input
+                        v-model.number="item.base_ai_minutes"
+                        :aria-label="item.task_type + 'AI 耗时'"
                         required
-                      />%</label
-                    >
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                      />
+                    </td>
+                    <td>
+                      <label class="row"
+                        ><input
+                          type="number"
+                          v-model.number="item.error"
+                          :aria-label="item.task_type + 'AI 转人工比例'"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          required
+                        />%</label
+                      >
+                    </td>
+                  </template>
+                  <td v-else colspan="2">仅限人工</td>
+                  <td>
+                    <input
+                      v-model.number="item.review_minutes"
+                      type="number"
+                      min="0"
+                      required
+                      step="0.01"
+                      :aria-label="item.task_type + '复核分钟'"
+                    />
                   </td>
-                </template>
-                <td v-else colspan="2">仅限人工</td>
-                <td>
-                  <input
-                    v-model.number="item.review_minutes"
-                    type="number"
-                    min="0"
-                    required
-                    step="0.01"
-                    :aria-label="item.task_type + '复核分钟'"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <details class="conditions">
-          <summary>业务量表格式与更多设置</summary>
-          <p>
-            在提出问题页上传 CSV，表头按以下顺序，每类任务一行。任务名与模型一致，不涉及 AI
-            的任务相关列填 0。复核时间只对启用复核的方案生效。
-          </p>
-          <small>{{ columns.split(' ').join('，') }}</small>
-          <label
-            >随机种子（相同输入可重复对比）<input type="number" required min="0" v-model="seed"
-          /></label>
-          <small>按 AI 处理后需要返工的比例估算转人工单量。方案指定的 AI 单价优先于默认值。</small>
-        </details>
-        <div class="row">
-          <button type="button" v-if="ws.trial" class="btn" @click="setup = false">返回结果</button
-          ><b>共 {{ loads.reduce((n, x) => n + Number(x.count), 0) }} 单</b
-          ><button
-            class="primary ml"
-            :disabled="
-              !ids.length || ws.busy || importing || !loads.some((x) => Number(x.count) > 0)
-            "
-          >
-            <Play />开始对比
-          </button>
-        </div>
-      </section>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="conditions">
+            <summary>业务量表格式与更多设置</summary>
+            <p>
+              在提出问题页上传 CSV，表头按以下顺序，每类任务一行。任务名与模型一致，不涉及 AI
+              的任务相关列填 0。复核时间只对启用复核的方案生效。
+            </p>
+            <small>{{ columns.split(' ').join('，') }}</small>
+            <label
+              >随机种子（相同输入可重复对比）<input type="number" required min="0" v-model="seed"
+            /></label>
+            <small
+              >按 AI 处理后需要返工的比例估算转人工单量。方案指定的 AI 单价优先于默认值。</small
+            >
+          </details>
+          <div class="row">
+            <button type="button" v-if="ws.trial" class="btn" @click="setup = false">
+              返回结果</button
+            ><b>共 {{ loads.reduce((n, x) => n + Number(x.count), 0) }} 单</b
+            ><button
+              class="primary ml"
+              :disabled="ws.compareStatus !== 'ready' || ws.busy || ws.answering"
+            >
+              <Play />开始对比
+            </button>
+          </div>
+        </section>
+      </fieldset>
     </form>
     <template v-else-if="ws.trial && c">
       <section class="panel">

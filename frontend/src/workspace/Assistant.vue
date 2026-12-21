@@ -21,12 +21,12 @@ import {
   FilePlus,
   MessageSquareText,
 } from '@lucide/vue';
-import { api, all, post, patch, type ChatMessage, type Card } from '../api';
+import { api, all, post, patch, steps, type Inputs, type ChatMessage, type Card } from '../api';
 import { useApp, useWorkspace } from '../store';
 import { stageName } from '../domain/metrics';
 import Modal from '../components/Modal.vue';
 import DocPreview from '../components/DocPreview.vue';
-const props = defineProps<{ step: number }>();
+const props = defineProps<{ step: number; primaryAction: string }>();
 const emit = defineEmits<{ close: []; move: [n: number] }>();
 const app = useApp(),
   ws = useWorkspace(),
@@ -58,7 +58,12 @@ const icons = [
   [MessageSquareText, ChartColumnIncreasing, FlaskConical, FileText],
 ];
 const edit = ref<Card>(),
-  selected = ref<string[]>([]),
+  selected = computed({
+    get: () => ws.attachedIds,
+    set: (ids: string[]) => {
+      ws.attachedIds = ids;
+    },
+  }),
   fileInput = ref<HTMLInputElement>(),
   attach = ref(false),
   value = ref(''),
@@ -111,7 +116,8 @@ const followup = computed(() => {
     const task = ws.plan.config.task_allocations.find((t) => t.ai_share > 0 && !t.role_id);
     if (task) return '「' + task.task_type + '」出现异常时，由谁接手？';
   }
-  if (props.step === 4 && ws.comparingNew) return '可以直接描述业务量和处理时间，或附上已有资料。';
+  if (props.step === 4 && ws.compareSetup.setupMode)
+    return '可以直接描述业务量和处理时间，或附上已有资料。';
   if (props.step >= 4 && !ws.trial) return '要先对比哪一组已定版方案？';
   if (props.step >= 4 && targetRun.value?.status === 'failed')
     return '当前方案运行失败。可以先排查原因，已有结果会保留。';
@@ -134,7 +140,7 @@ const quick = computed(() => {
     options[1] = '复核安排有没有遗漏？';
   }
   if (props.step === 4) {
-    if (ws.comparingNew)
+    if (ws.compareSetup.setupMode)
       return [
         '还缺什么输入？',
         '哪些方案适合做基线？',
@@ -174,7 +180,7 @@ const contextRows = computed(() => {
       ['方案说明', ws.plan?.change_note],
       ['配置状态', ws.plan && (ws.plan.status === 'frozen' ? '已定版' : '草稿')],
     ];
-  if (props.step === 4 && ws.comparingNew) return [['当前操作', '准备新对比']];
+  if (props.step === 4 && ws.compareSetup.setupMode) return [['当前操作', '准备新对比']];
   return [
     ['对比任务', ws.trial?.title],
     ['统计范围', props.step === 4 ? ws.comparisonCategory || '全部任务' : undefined],
@@ -262,12 +268,57 @@ onUnmounted(() => {
   alive = false;
   source?.close();
 });
-watch(
-  () => ws.docs,
-  () => {
-    selected.value = selected.value.filter((id) => ws.docs.some((d) => d.id === id));
-  },
-);
+function uiState(step: number) {
+  const s = ws.compareSetup;
+  const preparing = step === 4 && s.setupMode;
+  const titles = preparing
+    ? ws.choices.filter((p) => s.selectedPlans.includes(p.id)).map((p) => p.title)
+    : ws.trial?.runs.map((r) => r.plan_title) || [];
+  const actions = [ws.guided ? '详细设置' : '返回简明视图'];
+  if (step !== 4 || (!s.importing && !['queued', 'running'].includes(ws.compareStatus)))
+    actions.push(props.primaryAction);
+  if (step === 4) {
+    if (!preparing) actions.push('新建对比');
+    if (preparing && ws.trial) actions.push(ws.guided ? '返回已有结果' : '返回结果');
+    if (preparing && ws.choices.length >= 2) {
+      if (ws.guided)
+        actions.push(
+          s.inputsConfirmed ? '重新整理条件' : 'AI 整理运行条件',
+          '补充业务数据',
+          '选择方案与参照',
+        );
+      else actions.push('业务量表格式与更多设置');
+      if (ws.csvFiles.length && !s.importing)
+        actions.push(ws.guided ? '重新读取业务量表' : '从资料填入');
+      if (ws.compareStatus === 'ready') {
+        if (!s.inputsConfirmed) actions.push('仅保存条件');
+        actions.push(ws.guided ? '确认条件并启动仿真' : '开始对比');
+      }
+    }
+  }
+  return {
+    stage_name: steps[step - 1],
+    view_mode: ws.guided ? 'guided' : 'detailed',
+    selected_plan_titles: titles,
+    baseline_title:
+      (preparing
+        ? ws.choices.find((p) => p.id === s.baselineId)?.title
+        : ws.trial?.runs.find((r) => r.is_baseline)?.plan_title) || null,
+    inputs_confirmed: preparing ? s.inputsConfirmed : !!ws.trial,
+    csv_detected: ws.csvFiles.length > 0,
+    simulation_status: preparing ? ws.compareStatus : ws.trial?.status || 'not_started',
+    available_actions: actions,
+    footer_button: { label: props.primaryAction, disabled: !actions.includes(props.primaryAction) },
+    ...(preparing
+      ? {
+          seed: s.seed,
+          csv_source: s.csvSource,
+          hours: s.hours,
+          loads: s.loads.map(({ enabled, ...row }) => ({ ...row, ai_allowed: enabled })),
+        }
+      : {}),
+  };
+}
 async function organize(ids: string[]) {
   if (pending.value || !chat.value) {
     app.tell('助手正在准备或回答，请稍后再试', true);
@@ -303,10 +354,11 @@ async function send(text = input.value, documents = selected.value) {
         ? { model_id: ws.model?.id }
         : step === 3
           ? { plan_id: ws.plan?.id }
-          : step === 4 && ws.comparingNew
-            ? ws.guided
-              ? { model_id: ws.modelId || undefined, comparison_plan_ids: ws.selectedPlans }
-              : {}
+          : step === 4 && ws.compareSetup.setupMode
+            ? {
+                model_id: ws.compareSetup.modelId || undefined,
+                comparison_plan_ids: [...ws.compareSetup.selectedPlans],
+              }
             : step >= 4
               ? {
                   experiment_id: ws.trial?.id,
@@ -323,10 +375,12 @@ async function send(text = input.value, documents = selected.value) {
       step,
       ...context,
       document_ids: documents,
+      auto_attach_documents: documents.length > 0,
+      ui_state: uiState(step),
     };
     const res = await post<{ reply_id: string }>(chat.value, body);
     input.value = '';
-    selected.value = [];
+
     list.value.push(
       {
         id: body.client_id,
@@ -360,8 +414,7 @@ async function upload() {
   if (!fileInput.value?.files?.length) return;
   const doc = await ws.upload(fileInput.value.files[0]);
   fileInput.value.value = '';
-  if (doc.status === 'ready') selected.value.push(doc.id);
-  else app.tell(doc.error || '无法提取文字', true);
+  if (doc.status !== 'ready') app.tell(doc.error || '无法提取文字', true);
 }
 function sources(m: ChatMessage) {
   return Array.from(
@@ -534,6 +587,17 @@ async function apply(c: Card, skip = false) {
     );
     c.status = 'applied';
     c.receipt = result;
+    if (c.kind === 'prepare_inputs') {
+      const context = list.value.find((m) => m.actions.includes(c))?.context;
+      const s = ws.compareSetup;
+      if (
+        context?.model_id === s.modelId &&
+        [...(context.comparison_plan_ids || [])].sort().join() ===
+          [...s.selectedPlans].sort().join()
+      ) {
+        ws.acceptInputs(result.target.id, (c.edited ?? c.proposed) as Inputs);
+      }
+    }
     await ws.refresh(result.target);
     const next = ['', 'project', 'model', 'plan', 'experiment'].indexOf(result.target.type);
     if (next > 0 && next !== props.step) emit('move', next);
@@ -717,15 +781,27 @@ async function apply(c: Card, skip = false) {
       <p class="error" v-if="error">{{ error }}<button @click="load">重新加载</button></p>
       <div v-if="attach" class="attachments">
         <label v-for="doc in ws.docs.filter((d) => d.status === 'ready')" :key="doc.id"
-          ><input type="checkbox" v-model="selected" :value="doc.id" />{{ doc.name }} V{{
-            doc.version
-          }}</label
+          ><input
+            type="checkbox"
+            :disabled="selected.length >= 12 && !selected.includes(doc.id)"
+            v-model="selected"
+            :value="doc.id"
+          />{{ doc.name }} V{{ doc.version }}</label
         ><button class="btn" @click="fileInput?.click()"><FilePlus />上传并附加</button
         ><input hidden ref="fileInput" type="file" @change="upload" />
       </div>
-      <button v-if="selected.length" class="chip" @click="selected = []">
-        已附加 {{ selected.length }} 份资料 <X />
-      </button>
+      <div v-if="ws.readyDocs.length" style="max-height: 72px; overflow: auto; font-size: 12px">
+        {{ selected.length ? '已自动参考：' : '未附加资料' }}
+        <button
+          v-for="doc in ws.readyDocs.filter((d) => selected.includes(d.id))"
+          :key="doc.id"
+          class="chip"
+          :title="'取消参考 ' + doc.name"
+          @click="selected = selected.filter((id) => id !== doc.id)"
+        >
+          {{ doc.name }} V{{ doc.version }} <X />
+        </button>
+      </div>
       <div class="row">
         <textarea
           ref="entry"

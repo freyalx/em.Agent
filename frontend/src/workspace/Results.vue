@@ -1,19 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, inject, watch, onUnmounted } from 'vue';
-import {
-  api,
-  all,
-  post,
-  date,
-  statuses,
-  type Comparison,
-  type Report,
-  type Trial,
-  type Inputs,
-} from '../api';
+import { api, all, post, date, statuses, type Comparison, type Report } from '../api';
 import { useApp, useWorkspace } from '../store';
 import { measures, mins, metricTitle } from '../domain/insights';
 import { stageName, executionLabel } from '../domain/metrics';
+import InputNote from './InputNote.vue';
 import Modal from '../components/Modal.vue';
 import ReportView from '../components/ReportView.vue';
 import { Sparkles, ChartColumnIncreasing, Search, ShieldCheck } from '@lucide/vue';
@@ -23,13 +14,19 @@ const ws = useWorkspace(),
 const discuss = inject<(text?: string, sources?: boolean) => Promise<void>>('discuss')!;
 const trial = computed(() => ws.trial),
   c = computed(() => ws.comparison);
-const setup = ref(props.step === 4 && (!trial.value || ws.comparingNew));
-const frozen = computed(() =>
-  ws.plans
-    .filter((p) => p.status === 'frozen' && p.model_version_id === ws.modelId)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at)),
-);
-const base = ref(''),
+const setup = computed({
+  get: () => props.step === 4 && ws.compareSetup.setupMode,
+  set: (value: boolean) => {
+    ws.compareSetup.setupMode = value;
+  },
+});
+const frozen = computed(() => ws.choices);
+const base = computed({
+    get: () => ws.compareSetup.baselineId,
+    set: (id: string) => {
+      ws.compareSetup.baselineId = id;
+    },
+  }),
   category = ref(ws.comparisonCategory),
   detail = ref(''),
   note = ref(''),
@@ -37,57 +34,15 @@ const base = ref(''),
 const disabled = computed(() => ws.busy || ws.answering);
 const report = ref<Report>(),
   saving = ref(false);
-const blocked = computed(
-  () => !ws.model || ws.model.status !== 'confirmed' || frozen.value.length < 2,
-);
+const blocked = computed(() => frozen.value.length < 2);
 const focus = computed(() => trial.value?.snapshot?.conditions.extra_conditions?.topic);
 const runs = computed(() => trial.value?.runs.filter((r) => r.status === 'completed') || []);
 const active = computed(() => runs.value.find((r) => r.id === ws.runId));
 const finished = computed(() => trial.value?.status === 'completed');
-const prepared = computed(() => {
-  const ids = [...ws.selectedPlans].sort().join(',');
-  for (const item of [...ws.conversation].reverse()) {
-    if (
-      !item.context?.comparison_plan_ids ||
-      item.context.model_id !== ws.modelId ||
-      [...item.context.comparison_plan_ids].sort().join(',') !== ids
-    )
-      continue;
-    const card = item.actions.find(
-      (a) => a.kind === 'prepare_inputs' && a.status === 'applied' && a.receipt,
-    );
-    if (card)
-      return { id: card.receipt!.target.id, inputs: (card.edited ?? card.proposed) as Inputs };
-  }
-  return undefined;
-});
-watch(
-  () => ws.modelId,
-  () => {
-    if (
-      !ws.selectedPlans.length ||
-      ws.selectedPlans.some((x) => !frozen.value.some((p) => p.id === x))
-    ) {
-      ws.selectedPlans =
-        frozen.value.length > 1
-          ? [frozen.value[0].id, frozen.value.at(-1)!.id]
-          : frozen.value.map((p) => p.id);
-    }
-    base.value = ws.selectedPlans[0] || '';
-  },
-  { immediate: true },
-);
-watch(
-  () => [...ws.selectedPlans],
-  () => {
-    if (!ws.selectedPlans.includes(base.value)) base.value = ws.selectedPlans[0] || '';
-  },
-);
 watch(
   [setup, category],
   () => {
-    ws.comparingNew = setup.value;
-    ws.comparisonCategory = category.value;
+    ws.comparisonCategory = setup.value ? '' : category.value;
   },
   { immediate: true, flush: 'sync' },
 );
@@ -260,7 +215,7 @@ watch(
 onUnmounted(() => {
   live = false;
   clearTimeout(timer);
-  ws.comparingNew = false;
+
   if (!ws.guided) ws.comparisonCategory = '';
   ws.evidenceFilter = {};
 });
@@ -302,40 +257,7 @@ watch(
   },
   { immediate: true, flush: 'post' },
 );
-function prepare() {
-  if (!setup.value) return Promise.resolve(true);
-  if (blocked.value || ws.selectedPlans.length < 2) {
-    app.tell('请先选定同一模型下的两套或更多已定版方案', true);
-    return Promise.resolve(false);
-  }
-  return Promise.resolve(true);
-}
-async function start() {
-  if (!prepared.value || !base.value || !(await prepare())) {
-    app.tell('请在助手中核对并保存运行条件');
-    return;
-  }
-  const id = prepared.value.id;
-  ws.busy = true;
-  try {
-    const row = await post<Trial>(ws.root + '/experiments', {
-      title: ws.project!.name + ' · 对比 ' + (ws.trials.length + 1),
-      model_version_id: ws.modelId,
-      plan_version_ids: ws.selectedPlans,
-      baseline_plan_version_id: base.value,
-      snapshot_id: id,
-    });
-    await ws.selectTrial(row.id);
-    setup.value = false;
-  } finally {
-    ws.busy = false;
-  }
-}
 async function next() {
-  if (setup.value) {
-    await start();
-    return false;
-  }
   if (!runs.value.length) {
     app.tell('请先完成一次对比');
     return false;
@@ -397,31 +319,44 @@ async function saveEvidence() {
     ws.busy = false;
   }
 }
-defineExpose({ next, saveReport, prepare });
+defineExpose({ next, saveReport });
 </script>
 <template>
   <div class="guide">
     <section v-if="setup" class="brief">
       <div class="row wrap">
         <div class="kicker"><ChartColumnIncreasing />本轮对比</div>
-        <button v-if="trial" class="btn ml" @click="setup = false">返回已有结果</button>
+        <button v-if="trial" :disabled="disabled" class="btn ml" @click="setup = false">
+          返回已有结果
+        </button>
       </div>
       <h2>{{ ws.project?.draft.question || '选择要评估的方案' }}</h2>
       <p v-if="blocked">请先在同一业务模型下定版两套方案。</p>
       <template v-else>
         <div class="people">
-          <span v-for="p in frozen.filter((x) => ws.selectedPlans.includes(x.id))" :key="p.id"
+          <span
+            v-for="p in frozen.filter((x) => ws.compareSetup.selectedPlans.includes(x.id))"
+            :key="p.id"
             >{{ p.title }}{{ p.id === base ? ' · 参照' : '' }}</span
           >
         </div>
         <details>
           <summary>选择方案与参照</summary>
           <label v-for="p in frozen" :key="p.id" class="row"
-            ><input type="checkbox" v-model="ws.selectedPlans" :value="p.id" />{{ p.title }}</label
+            ><input
+              type="checkbox"
+              v-model="ws.compareSetup.selectedPlans"
+              :disabled="
+                disabled ||
+                (ws.compareSetup.selectedPlans.length >= 4 &&
+                  !ws.compareSetup.selectedPlans.includes(p.id))
+              "
+              :value="p.id"
+            />{{ p.title }}</label
           >
-          <select class="auto" v-model="base" aria-label="参照方案">
+          <select class="auto" v-model="base" :disabled="disabled" aria-label="参照方案">
             <option
-              v-for="p in frozen.filter((x) => ws.selectedPlans.includes(x.id))"
+              v-for="p in frozen.filter((x) => ws.compareSetup.selectedPlans.includes(x.id))"
               :value="p.id"
               :key="p.id"
             >
@@ -429,28 +364,22 @@ defineExpose({ next, saveReport, prepare });
             </option>
           </select>
         </details>
-        <template v-if="prepared">
-          <div class="key-value">
-            <b>业务量</b>
-            <div>
-              {{ prepared.inputs.duration_minutes }} 分钟内共
-              {{ prepared.inputs.tasks.reduce((s, t) => s + t.count, 0) }} 件
-            </div>
-          </div>
-          <div v-for="a in prepared.inputs.tasks" :key="a.task_type" class="key-value">
+        <InputNote />
+        <template v-if="ws.compareSetup.loads.some((t) => t.count !== '')">
+          <div v-for="a in ws.compareSetup.loads" :key="a.task_type" class="key-value">
             <b>{{ a.task_type }}</b><span
-              >{{ a.count }} 件 · 人工 {{ a.human_minutes }} 分钟<template v-if="a.ai_minutes">
-                · AI {{ a.ai_minutes }} 分钟 · 转人工 {{ a.handoff_percent }}%</template
-              ><template v-if="a.review_minutes">
-                · 复核 {{ a.review_minutes }} 分钟</template
-              ></span
+              >{{ a.count }} 件 · 人工 {{ a.base_human_minutes }} 分钟
+              <template v-if="a.enabled">
+                · AI {{ a.base_ai_minutes }} 分钟 · 转人工 {{ a.error }}%</template
+              >
+              · 复核 {{ a.review_minutes }} 分钟</span
             >
           </div>
-          <p>{{ prepared.inputs.basis }}</p>
           <p>
-            优先比较{{
-              prepared.inputs.priorities.map((x) => metricTitle[x]).join('、')
-            }}。各方案采用同一组随机到达时间。
+            {{ ws.compareSetup.hours }} 小时 · 人工
+            {{ ws.compareSetup.cost === '' ? '未提供' : ws.compareSetup.cost }} 元/小时 · AI
+            {{ ws.compareSetup.aiCost === '' ? '未提供' : ws.compareSetup.aiCost }} 元/次 · 随机种子
+            {{ ws.compareSetup.seed }}
           </p>
         </template>
         <p v-else>
@@ -467,7 +396,7 @@ defineExpose({ next, saveReport, prepare });
               )
             "
           >
-            <Sparkles />{{ prepared ? '重新整理条件' : 'AI 整理运行条件' }}
+            <Sparkles />{{ ws.compareSetup.inputsConfirmed ? '重新整理条件' : 'AI 整理运行条件' }}
           </button>
           <button class="btn" @click="discuss()">补充业务数据</button>
         </div>

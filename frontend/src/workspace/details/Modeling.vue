@@ -19,6 +19,7 @@ import {
 } from '@lucide/vue';
 import { useApp, useWorkspace } from '../../store';
 import { clone, post, patch, type Content, type Model } from '../../api';
+import RuleSource from '../../components/RuleSource.vue';
 import Flow from '../../components/Flow.vue';
 import DocPreview from '../../components/DocPreview.vue';
 import Modal from '../../components/Modal.vue';
@@ -232,7 +233,7 @@ defineExpose({ next });
             </button>
           </div>
 
-          <Flow :workflow="c.workflow" />
+          <Flow :workflow="c.workflow" :rules="c.rules" />
           <div v-if="c.workflow.edges.some((e) => e.condition)" class="flow-keys">
             <small
               v-for="e in c.workflow.edges.filter((e) => e.condition)"
@@ -244,7 +245,10 @@ defineExpose({ next });
         <aside class="stack model-right">
           <section class="panel">
             <h3 class="row"><FileText />关键业务规则 <em>*</em></h3>
-            <p v-for="r in c.rules" :key="r.id" class="row"><Check />{{ r.description }}</p>
+            <p v-for="r in c.rules" :key="r.id" class="row">
+              <Check />{{ r.description }}
+              <RuleSource :rule="r" :content="c" @preview="preview = $event" />
+            </p>
           </section>
           <section class="panel">
             <h3 class="row"><Database />数据依据</h3>
@@ -321,7 +325,7 @@ defineExpose({ next });
       </p>
       <button class="primary" @click="confirm">确认并保存</button></template
     >
-    <Flow v-else-if="panel === '业务流程图' && c" :workflow="c.workflow" />
+    <Flow v-else-if="panel === '业务流程图' && c" :workflow="c.workflow" :rules="c.rules" />
     <form v-else-if="draft" @submit.prevent="save" class="editor">
       <label>业务模型概述<textarea v-model="draft.summary" rows="3" maxlength="600" /></label>
       <h4 class="row">

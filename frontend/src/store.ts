@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { importLoads, type Load } from './domain/loads';
+import { ref, computed, reactive, watch } from 'vue';
 import {
   all,
   api,
   post,
   patch,
+  type Inputs,
   type User,
   type Topic,
   type Project,
@@ -65,11 +67,256 @@ export const useWorkspace = defineStore('workspace', () => {
     ready = ref(false);
   const evidenceFilter = ref<Record<string, string | number>>({});
   const conversation = ref<ChatMessage[]>([]),
-    selectedPlans = ref<string[]>([]),
+    attachedIds = ref<string[]>([]),
     guided = ref(true),
     answering = ref(false);
   const comparisonCategory = ref('');
-  const comparingNew = ref(false);
+  const readyDocs = computed(() => docs.value.filter((d) => d.status === 'ready'));
+  watch(
+    readyDocs,
+    (next, prev) => {
+      const available = new Set(next.map((d) => d.id));
+      const added = next.filter((d) => !prev.some((old) => old.id === d.id));
+      attachedIds.value = [
+        ...added.map((d) => d.id),
+        ...attachedIds.value.filter((id) => available.has(id)),
+      ].slice(0, 12);
+    },
+    { flush: 'sync' },
+  );
+  const csvFiles = computed(() => readyDocs.value.filter((d) => /\.csv$/i.test(d.name)));
+  function blankSetup() {
+    return {
+      modelId: '',
+      selectedPlans: [] as string[],
+      baselineId: '',
+      seed: 42,
+      hours: '' as number | '',
+      cost: '' as number | '',
+      aiCost: '' as number | '',
+      loads: [] as Load[],
+      csvSource: '',
+      sourceId: '',
+      snapshotId: '',
+      inputsConfirmed: false,
+      setupMode: false,
+      dirty: false,
+      importing: false,
+      attempted: '',
+      csvError: '',
+      planKey: '',
+      basis: '',
+    };
+  }
+  const compareSetup = reactive(blankSetup());
+  const s = compareSetup;
+  const choices = computed(() =>
+    plans.value
+      .filter((p) => p.status === 'frozen' && p.model_version_id === s.modelId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at)),
+  );
+  let changing = false;
+  let request = 0;
+  function invalidate() {
+    s.snapshotId = '';
+    s.inputsConfirmed = false;
+    s.basis = '';
+  }
+  watch(
+    () => [s.seed, s.hours, s.cost, s.aiCost, s.loads],
+    () => {
+      if (changing) return;
+      s.dirty = true;
+      invalidate();
+    },
+    { deep: true, flush: 'sync' },
+  );
+  watch(
+    () => [...s.selectedPlans],
+    (ids) => {
+      if (!ids.includes(s.baselineId)) s.baselineId = ids[0] || '';
+      invalidate();
+    },
+    { flush: 'sync' },
+  );
+  function initCompare(id = modelId.value, setup = s.setupMode || !trial.value) {
+    if (s.modelId !== id) {
+      changing = true;
+      request++;
+      Object.assign(s, blankSetup(), { modelId: id });
+      const rules = models.value.find((m) => m.id === id)?.content.rules || [];
+      s.loads = [...new Set(rules.map((r) => r.task_type))].map((task_type) => ({
+        task_type,
+        count: '',
+        base_human_minutes: '',
+        review_minutes: '',
+        base_ai_minutes: '',
+        error: '',
+        enabled: rules
+          .filter((r) => r.task_type === task_type)
+          .every((r) => r.ai_allowed && !r.human_only),
+      }));
+      changing = false;
+    }
+    const key = choices.value.map((p) => p.id).join(',');
+    if (key !== s.planKey) {
+      s.planKey = key;
+      const defaults = choices.value.slice(0, 4);
+      const base = choices.value.find((p) => /人工|参照|基线/.test(p.title)) || defaults[0];
+      if (base && !defaults.includes(base)) defaults[3] = base;
+      s.selectedPlans = defaults.map((p) => p.id);
+      s.baselineId = base?.id || '';
+    }
+    s.setupMode = setup;
+  }
+  async function readTable(auto = false) {
+    const d = csvFiles.value.find((x) => x.id === s.sourceId);
+    if (!d || s.importing || (auto && (s.dirty || s.inputsConfirmed || s.attempted === d.id)))
+      return;
+    const token = ++request;
+    s.importing = true;
+    s.attempted = d.id;
+    s.csvError = '';
+    try {
+      const data = await importLoads(d, s.loads);
+      if (token !== request || s.sourceId !== d.id || (auto && (s.dirty || s.inputsConfirmed)))
+        return;
+      changing = true;
+      invalidate();
+      Object.assign(s, data, { csvSource: d.name + ' V' + d.version, dirty: false });
+    } catch (e) {
+      if (token === request) s.csvError = (e as Error).message;
+    } finally {
+      changing = false;
+      if (token === request) s.importing = false;
+    }
+  }
+  watch(
+    () => [s.setupMode, s.modelId, csvFiles.value],
+    () => {
+      if (!s.setupMode || !s.modelId || !csvFiles.value.length) return;
+      if (!csvFiles.value.some((d) => d.id === s.sourceId)) s.sourceId = csvFiles.value[0].id;
+      void readTable(true);
+    },
+  );
+  function acceptInputs(id: string, v: Inputs) {
+    changing = true;
+    s.hours = v.duration_minutes / 60;
+    s.seed = 42;
+    s.cost = v.hourly_rate ?? '';
+    s.aiCost = v.ai_price ?? '';
+    s.loads = s.loads.map((row) => {
+      const t = v.tasks.find((t) => t.task_type === row.task_type)!;
+      return {
+        ...row,
+        count: t.count,
+        base_human_minutes: t.human_minutes,
+        base_ai_minutes: t.ai_minutes ?? '',
+        error: t.handoff_percent ?? '',
+        review_minutes: t.review_minutes ?? 0,
+      };
+    });
+    changing = false;
+    Object.assign(s, {
+      dirty: true,
+      snapshotId: id,
+      inputsConfirmed: true,
+      basis: v.basis,
+      csvSource: '',
+      csvError: '',
+    });
+  }
+  const inputsReady = computed(
+    () =>
+      s.inputsConfirmed ||
+      (Number.isInteger(s.seed) &&
+        s.seed >= 0 &&
+        Number.isInteger(s.hours) &&
+        +s.hours >= 1 &&
+        +s.hours <= 24 &&
+        s.cost !== '' &&
+        s.cost >= 0 &&
+        s.aiCost !== '' &&
+        s.aiCost >= 0 &&
+        s.loads.some((t) => +t.count > 0) &&
+        s.loads.every(
+          (t) =>
+            Number.isInteger(t.count) &&
+            +t.count >= 0 &&
+            +t.count <= 2000 &&
+            +t.base_human_minutes > 0 &&
+            t.review_minutes !== '' &&
+            t.review_minutes >= 0 &&
+            (!t.enabled ||
+              (+t.base_ai_minutes > 0 && t.error !== '' && t.error >= 0 && t.error <= 100)),
+        )),
+  );
+  const compareStatus = computed(() => {
+    if (!s.setupMode && trial.value) return trial.value.status;
+    if (choices.value.length < 2) return 'needs_plans';
+    if (s.importing || s.selectedPlans.length < 2 || !s.baselineId || !inputsReady.value)
+      return 'incomplete';
+    return 'ready';
+  });
+  const compareLabel = computed(() => {
+    switch (compareStatus.value) {
+      case 'needs_plans':
+        return '返回补充方案';
+      case 'ready':
+        return '启动仿真对比';
+      case 'running':
+      case 'queued':
+        return '仿真进行中…';
+      case 'completed':
+        return '查看追因复盘';
+      case 'failed':
+      case 'partial_failed':
+        return '查看失败原因并重试';
+      default:
+        return '整理 / 补全运行条件';
+    }
+  });
+  async function launch(saveOnly = false) {
+    if (busy.value || answering.value || compareStatus.value !== 'ready') return;
+    busy.value = true;
+    try {
+      if (!s.snapshotId) {
+        const workloads = s.loads.map(({ error, enabled, ...t }) => ({
+          ...t,
+          business_category: t.task_type,
+          base_ai_minutes: enabled ? t.base_ai_minutes : t.base_human_minutes,
+          ai_error_rate: enabled ? Number(error) / 100 : 0,
+        }));
+        const snap = await post<{ id: string }>(root.value + '/snapshots', {
+          model_version_id: s.modelId,
+          conditions: {
+            seed: s.seed,
+            workloads,
+            horizon_minutes: +s.hours * 60,
+            unit_costs: { human_hourly_cost: s.cost, default_ai_unit_cost: s.aiCost },
+            extra_conditions: {
+              topic: project.value?.draft,
+              source: s.csvSource ? s.csvSource + (s.dirty ? '（已调整）' : '') : '手动输入',
+            },
+          },
+        });
+        s.snapshotId = snap.id;
+        s.inputsConfirmed = true;
+      }
+      if (saveOnly) return;
+      const row = await post<Trial>(root.value + '/experiments', {
+        title: '方案对比 ' + (trials.value.length + 1),
+        model_version_id: s.modelId,
+        plan_version_ids: s.selectedPlans,
+        baseline_plan_version_id: s.baselineId,
+        snapshot_id: s.snapshotId,
+      });
+      await selectTrial(row.id);
+      s.setupMode = false;
+    } finally {
+      busy.value = false;
+    }
+  }
   const liveDraft = ref<Topic>(),
     saveError = ref(false);
   const model = computed(() => models.value.find((x) => x.id === modelId.value));
@@ -79,12 +326,16 @@ export const useWorkspace = defineStore('workspace', () => {
   function clear() {
     next();
     conversation.value = [];
-    selectedPlans.value = [];
+    attachedIds.value = [];
+    request++;
+    changing = true;
+    Object.assign(s, blankSetup());
+    changing = false;
     answering.value = false;
     guided.value = true;
     evidenceFilter.value = {};
     comparisonCategory.value = '';
-    comparingNew.value = false;
+
     liveDraft.value = undefined;
     saveError.value = false;
     project.value = undefined;
@@ -190,10 +441,20 @@ export const useWorkspace = defineStore('workspace', () => {
     guided,
     answering,
     conversation,
-    selectedPlans,
+    attachedIds,
+    readyDocs,
+    compareSetup,
+    choices,
+    initCompare,
+    readTable,
+    csvFiles,
+    acceptInputs,
+    compareStatus,
+    compareLabel,
+    launch,
     evidenceFilter,
     comparisonCategory,
-    comparingNew,
+
     liveDraft,
     saveError,
     docs,

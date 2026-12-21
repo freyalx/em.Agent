@@ -47,6 +47,7 @@ async function organize(ids: string[]) {
   await assistant.value?.organize(ids);
 }
 const stage = ref<{
+    retryTrial?: () => Promise<void>;
     flush?: () => Promise<void>;
     reset?: () => void;
     next?: () => Promise<boolean>;
@@ -58,7 +59,15 @@ const stage = ref<{
   tiny = ref(false),
   err = ref(''),
   moving = ref(false);
-const labels = ['业务建模', '方案共创', '评估并对比方案', '追因复盘', '保存报告'];
+const primaryAction = computed(() => {
+  if (step.value === 4) return ws.compareLabel;
+  if (step.value === 5) return '保存报告';
+  if (!ws.guided) return ['下一步：业务建模', '下一步：方案共创', '评估并对比方案'][step.value - 1];
+  if (step.value === 1) return '进入业务建模';
+  if (step.value === 2)
+    return ws.model?.status === 'confirmed' ? '进入方案共创' : '确认模型，进入方案共创';
+  return ws.plan?.status === 'draft' ? '定版并进入模拟对比' : '进入模拟对比';
+});
 let current = '';
 watch(
   () => route.params.id,
@@ -74,6 +83,18 @@ watch(
   },
   { immediate: true },
 );
+watch(
+  [step, () => ws.ready],
+  () => {
+    if (step.value === 4 && ws.ready)
+      ws.initCompare(
+        ws.model?.status === 'confirmed'
+          ? ws.modelId
+          : ws.models.find((m) => m.status === 'confirmed')?.id || '',
+      );
+  },
+  { immediate: true, flush: 'sync' },
+);
 watch(step, async () => {
   tiny.value = false;
   await nextTick();
@@ -85,22 +106,14 @@ const flush = async () => {
 };
 provide('flush', flush);
 provide('prepareChat', async () => (await stage.value?.prepare?.()) ?? true);
-provide('discuss', async (text = '', sources = false) => {
+provide('discuss', async (text = '') => {
   closed.value = false;
   await nextTick();
   if (!text) {
     assistant.value?.focus();
     return;
   }
-  return assistant.value?.send(
-    text,
-    sources
-      ? ws.docs
-          .filter((d) => d.status === 'ready')
-          .slice(0, 12)
-          .map((d) => d.id)
-      : [],
-  );
+  return assistant.value?.send(text);
 });
 async function switchMode() {
   await flush();
@@ -135,6 +148,35 @@ async function next() {
   moving.value = true;
   try {
     await flush();
+    if (step.value === 4) {
+      switch (ws.compareStatus) {
+        case 'needs_plans':
+          return await router.push('/projects/' + current + '/3');
+        case 'incomplete':
+          if (ws.guided) await switchMode();
+          app.tell('请核对至少两套方案、参照方案、业务量和耗时费用。');
+          return;
+        case 'ready':
+          return await ws.launch();
+        case 'failed':
+        case 'partial_failed':
+          if (ws.guided) await switchMode();
+          if (
+            window.confirm(
+              (ws.trial?.runs
+                .map((r) => r.failure_reason)
+                .filter(Boolean)
+                .join('；') || '本次仿真未全部成功') + '。是否使用原输入重试？',
+            )
+          )
+            await stage.value?.retryTrial?.();
+          return;
+        case 'completed':
+          break;
+        default:
+          return;
+      }
+    }
     if (stage.value?.next && !(await stage.value.next())) return;
     await router.push('/projects/' + current + '/' + (step.value + 1));
   } finally {
@@ -243,25 +285,24 @@ function showChat() {
             <button
               class="primary"
               :class="{ ml: step === 1 && ws.guided }"
-              :disabled="moving || ws.busy || (ws.guided && ws.answering)"
+              :disabled="
+                moving ||
+                ws.busy ||
+                (ws.guided && ws.answering) ||
+                (step === 4 &&
+                  (ws.answering ||
+                    ws.compareSetup.importing ||
+                    ['running', 'queued'].includes(ws.compareStatus)))
+              "
               @click="next"
             >
-              {{
-                ws.guided
-                  ? [
-                      '进入业务建模',
-                      ws.model?.status === 'confirmed' ? '进入方案共创' : '确认模型，进入方案共创',
-                      ws.plan?.status === 'draft' ? '定版并进入模拟对比' : '进入模拟对比',
-                      ws.comparingNew ? '确认启动对比' : '查看追因复盘',
-                      '保存报告',
-                    ][step - 1]
-                  : (step < 3 ? '下一步：' : '') + labels[step - 1]
-              }}<ArrowRight />
+              {{ primaryAction }}<ArrowRight />
             </button>
           </footer>
         </section>
         <Assistant
           ref="assistant"
+          :primary-action="primaryAction"
           :key="current"
           v-show="!closed"
           :step="step"

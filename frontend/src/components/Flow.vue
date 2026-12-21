@@ -1,8 +1,28 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Graph, layout } from '@dagrejs/dagre';
-import type { Content } from '../api';
-const props = defineProps<{ workflow: Content['workflow'] }>();
+import type { Content, Plan } from '../api';
+const props = defineProps<{
+  workflow: Content['workflow'];
+  rules?: Content['rules'];
+  allocations?: Plan['config']['task_allocations'];
+}>();
+function participates(name: string) {
+  if (/收单|分类|归档|开始|结束/.test(name)) return false;
+  const all = props.rules || [];
+  const matching = all.filter((r) => name.includes(r.task_type));
+  const rules = matching.length ? matching : all;
+  const ai = rules.filter(
+    (r) =>
+      r.ai_allowed &&
+      !r.human_only &&
+      (!props.allocations ||
+        props.allocations.some((a) => a.task_type === r.task_type && a.ai_share > 0)),
+  );
+  if (/复核/.test(name.replaceAll('复核员', ''))) return ai.some((r) => r.ai_reviewer_id);
+  if (/预审|转人工|接手|AI处理/i.test(name)) return ai.length > 0;
+  return rules.length > 0 && /人工|审核|核对|处理|办理/.test(name);
+}
 const drawing = computed(() => {
   const g = new Graph({ multigraph: true }).setGraph({
     rankdir: 'LR',
@@ -16,8 +36,8 @@ const drawing = computed(() => {
   steps.forEach((s, i) =>
     g.setNode(String(i), {
       label: s,
-      width: Math.min(156, Math.max(78, s.length * 15 + 24)),
-      height: 58,
+      width: Math.min(156, Math.max(94, s.length * 15 + 24)),
+      height: 80,
     }),
   );
   const links = props.workflow.edges.length
@@ -36,6 +56,7 @@ const drawing = computed(() => {
       return {
         ...n,
         name,
+        simulated: participates(name),
         style:
           !g.inEdges(id)?.length || !g.outEdges(id)?.length
             ? 'green'
@@ -91,15 +112,33 @@ const drawing = computed(() => {
       <title>{{ l.label }}</title>
     </path>
     <g v-for="(n, i) of drawing.nodes" :key="i" :class="n.style">
-      <title>{{ n.name }}</title>
-      <rect :x="n.x - n.width / 2" :y="n.y - 29" :width="n.width" height="58" rx="11" />
-      <text :x="n.x" :y="n.y + (n.name.length > 9 ? -4 : 5)" text-anchor="middle">
+      <title>
+        {{ n.name }} ·
+        {{
+          n.simulated
+            ? '参与仿真：按方案与任务规则触发，实际发生以运行事件为准'
+            : '流程示意：未映射独立计时环节'
+        }}
+      </title>
+      <rect :x="n.x - n.width / 2" :y="n.y - 40" :width="n.width" height="80" rx="11" />
+      <text :x="n.x" :y="n.y + (n.name.length > 9 ? -17 : -6)" text-anchor="middle">
         {{ n.name.slice(0, 9) }}
         <tspan v-if="n.name.length > 9" :x="n.x" dy="17">
           {{ n.name.slice(9, 17) }}{{ n.name.length > 17 ? '…' : '' }}
         </tspan>
       </text>
+      <text
+        :x="n.x"
+        :y="n.y + 24"
+        text-anchor="middle"
+        :style="{ fontSize: '12px', fill: n.simulated ? '#146842' : '#515e70' }"
+      >
+        {{ n.simulated ? '参与仿真' : '流程示意' }}
+      </text>
     </g>
   </svg>
   <div v-else class="empty">编辑流程后将在这里生成流程图。</div>
+  <small v-if="workflow.steps.length"
+    >参与仿真：按任务规则与方案触发，以实际事件为准。流程示意：不单独计时。</small
+  >
 </template>
