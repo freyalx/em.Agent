@@ -128,7 +128,6 @@ async function run(action: 'test' | 'save' | 'default') {
           <b>{{ p.name }}</b>
           <Check v-if="p.family === selected.family" class="check" />
           <small v-if="p.family === 'custom'">OpenAI 兼容网关 · 私有部署</small>
-          <small v-else-if="p.family === 'claude'">claude-sonnet-4 · claude-opus-4</small>
           <small v-else>{{ p.models.slice(0, 2).join(' · ') }}</small>
           <em v-if="p.family === 'gpt' && active.codex_available">支持本机免 Key</em>
         </button>

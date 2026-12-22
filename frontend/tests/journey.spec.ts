@@ -680,7 +680,7 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     if (
       req.url !== '/v1/chat/completions' ||
       req.headers.authorization !== 'Bearer ' + key ||
-      body.model !== 'deepseek-chat' ||
+      body.model !== 'deepseek-v4-pro' ||
       body.stream !== false
     ) {
       res.writeHead(401).end();
@@ -711,8 +711,17 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     for (const label of ['Qwen', 'DeepSeek', 'GPT', 'Gemini', 'Claude', '自定义 API']) {
       await expect(dialog.locator('.provider').filter({ hasText: label })).toBeVisible();
     }
+    await expect(dialog.locator('.provider').filter({ hasText: 'Claude' })).toContainText(
+      'claude-opus-5-6 · claude-sonnet-5-6',
+    );
+    await dialog.locator('.provider').filter({ hasText: '自定义 API' }).click();
+    await expect(dialog.getByLabel('模型 ID')).toHaveValue('');
     await dialog.locator('.provider').filter({ hasText: 'DeepSeek' }).click();
-    await expect(dialog.getByLabel('模型 ID')).toHaveValue('deepseek-chat');
+    await expect(dialog.getByLabel('模型 ID')).toHaveValue('deepseek-v4-pro');
+    await expect(dialog.locator('.shortcuts button')).toHaveText([
+      'deepseek-v4-pro',
+      'deepseek-flash',
+    ]);
     await dialog.getByLabel('API Endpoint').fill('http://127.0.0.1:' + addr.port + '/v1');
     await dialog.getByLabel('API Key', { exact: true }).fill(key);
     await click('测试连接');
@@ -720,10 +729,10 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     expect(probes).toBe(1);
     await expect(pill).toContainText('离线模式');
     await click('启用此模型');
-    await expect(card.locator('.current-model')).toContainText('deepseek-chat');
-    await expect(pill).toContainText('deepseek-chat');
+    await expect(card.locator('.current-model')).toContainText('deepseek-v4-pro');
+    await expect(pill).toContainText('deepseek-v4-pro');
     await page.reload();
-    await expect(pill).toContainText('deepseek-chat');
+    await expect(pill).toContainText('deepseek-v4-pro');
     await pill.click();
     const input = dialog.getByLabel('API Key', { exact: true });
     await expect(input).toHaveValue('');

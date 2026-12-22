@@ -112,14 +112,17 @@ def test_default_model(client, monkeypatch, tmp_path):
     project(c)
     view = ok(c.get(PATH))
     assert view["provider"] == "offline" and not view["codex_available"]
-    assert [p["family"] for p in view["presets"]] == [
-        "qwen",
-        "deepseek",
-        "gpt",
-        "gemini",
-        "claude",
-        "custom",
+    assert [(p["family"], p["models"]) for p in view["presets"]] == [
+        ("qwen", ["qwen4-max", "qwen4-35b-a3b"]),
+        ("deepseek", ["deepseek-v4-pro", "deepseek-flash"]),
+        ("gpt", ["gpt-6.3-astra", "gpt-6.2-sol"]),
+        ("gemini", ["gemini-4-neon", "gemini-4-carbon"]),
+        ("claude", ["claude-opus-5-6", "claude-sonnet-5-6"]),
+        ("custom", []),
     ]
+    for preset in view["presets"]:
+        models = preset["models"]
+        assert preset["default_model"] == (models[0] if models else "")
     assert c.put(PATH, json={"mode": "codex_cli"}).status_code == 403
     state = c.app.state
     monkeypatch.setenv("CODEX_HOME", str(tmp_path))
@@ -144,7 +147,7 @@ def test_default_model(client, monkeypatch, tmp_path):
         llm_provider="http",
         llm_url="https://example.org/v1?token=hidden",
         llm_key="hidden",
-        llm_model="qwen-plus",
+        llm_model="qwen4-max",
     )
     assert "hidden" not in c.get(PATH).text
     assert ok(c.get(PATH))["source"] == "server_http"
