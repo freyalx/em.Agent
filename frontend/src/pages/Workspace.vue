@@ -13,6 +13,7 @@ import Review from '../workspace/details/Review.vue';
 import Guide from '../workspace/Guide.vue';
 import Results from '../workspace/Results.vue';
 import '../styles/guide.css';
+import ModelPickerModal from '../components/ModelPickerModal.vue';
 import ProjectSidebar from '../workspace/ProjectSidebar.vue';
 import Assistant from '../workspace/Assistant.vue';
 const app = useApp(),
@@ -208,6 +209,7 @@ function showChat() {
 </script>
 <template>
   <div class="shell" :class="[{ closed, drawer, collapsed }, 'page-' + step]">
+    <ModelPickerModal v-if="app.modelPicker && app.activeModel" :active="app.activeModel" />
     <ProjectSidebar
       :key="ws.project?.id"
       :collapsed="collapsed"

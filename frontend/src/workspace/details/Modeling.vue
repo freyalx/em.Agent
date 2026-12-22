@@ -308,7 +308,7 @@ defineExpose({ next });
       </div>
       <p v-if="!files.length" class="muted">未选资料，将仅依据课题生成。</p>
       <p v-if="app.provider === 'offline'" class="hint">
-        当前为离线模式。配置 Codex CLI 或模型 API 并重启后端后可自动提取，也可先手动建模。
+        当前为离线模式。点击「AI 模型」接入在线模型后可自动提取，也可先手动建模。
       </p>
       <button
         class="primary"

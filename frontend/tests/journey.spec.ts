@@ -1,4 +1,6 @@
 import { planLabel } from '../src/domain/planLabel';
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
@@ -16,6 +18,10 @@ test('数据库恢复后留在我的页面并自动重读报告', async ({ page 
       'me/reports': { items: [report], total: 1 },
       'reports/r1': { ...report, body: '已保存的复盘正文' },
     };
+    if (path === 'me/model')
+      return route.fulfill({
+        json: { provider: 'offline', family: 'offline', display_name: '离线模式', presets: [] },
+      });
     if (!(path in values)) return route.continue();
     attempts.set(path, (attempts.get(path) ?? 0) + 1);
     if (attempts.get(path) === 1) {
@@ -480,13 +486,9 @@ test('项目资产与五步进度、运行事件回放播控、Mock 审计与 E1
     await expect(rail.getByRole('button', { name, exact: true })).toHaveCount(0);
     await expect(progress.getByRole('button', { name, exact: true })).toBeVisible();
   }
-  const health = await (await page.request.get('/health')).json();
-  await expect(rail.locator('.runtime')).toContainText(
-    health.orchestrator === 'openjiuwen' ? 'openJiuwen' : '直连模式',
-  );
-  await expect(rail.locator('.runtime')).toContainText('演示模式');
-  await expect(rail.locator('.runtime')).toContainText('离线模式');
-  await expect(rail.locator('.runtime')).not.toContainText('AgentSociety');
+  await expect(rail.locator('.model-card')).toContainText('AI 模型');
+  await expect(rail.locator('.current-model')).toContainText('离线模式');
+  await expect(rail).not.toContainText(/编排|引擎|AgentSociety/);
   await expect(rail.locator('.model')).toContainText('已确认');
   await expect(rail).toContainText('客服业务量');
   await expect(rail.locator('section[aria-label="定版方案"] .item')).toHaveCount(2);
@@ -510,7 +512,7 @@ test('项目资产与五步进度、运行事件回放播控、Mock 审计与 E1
         'width',
         (compact ? 56 : Math.min(256, Math.max(210, width * 0.15))) + 'px',
       );
-      await expect(rail.locator('.runtime')).toBeInViewport({ ratio: 1 });
+      await expect(rail.locator('.model-card')).toBeInViewport({ ratio: 1 });
       const overflow = await page.evaluate(() =>
         ['html', '.rail', '.assets', '.workspace', 'main', '.stepper', '.replay', '.deck'].map(
           (selector) => {
@@ -666,4 +668,100 @@ test('业务标签依据目标比例，保留自定义名称和岗位复验信�
     'AI 预审 75% / 25%',
   );
   expect(planLabel('历史方案').badge).toBe('');
+});
+
+test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', async ({ page }) => {
+  const key = randomUUID();
+  let probes = 0;
+  const server = createServer(async (req, res) => {
+    let raw = '';
+    for await (const part of req) raw += part;
+    const body = JSON.parse(raw);
+    if (
+      req.url !== '/v1/chat/completions' ||
+      req.headers.authorization !== 'Bearer ' + key ||
+      body.model !== 'deepseek-chat' ||
+      body.stream !== false
+    ) {
+      res.writeHead(401).end();
+      return;
+    }
+    probes++;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('未能启动回环服务');
+    const account = await page.request.post('/api/v1/auth/register', {
+      data: { email: randomUUID() + '@example.org', password: randomUUID() },
+    });
+    expect(account.ok()).toBeTruthy();
+    await page.goto('/');
+    const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    await click('创建客服示例');
+    const card = page.locator('.model-card'),
+      pill = page.locator('.model-pill'),
+      dialog = page.locator('dialog.model-picker');
+    await expect(card).toContainText('AI 模型');
+    await expect(pill).toContainText('离线模式');
+    await card.click();
+    await expect(dialog).toContainText('选择 AI 模型');
+    for (const label of ['Qwen', 'DeepSeek', 'GPT', 'Gemini', 'Claude', '自定义 API']) {
+      await expect(dialog.locator('.provider').filter({ hasText: label })).toBeVisible();
+    }
+    await dialog.locator('.provider').filter({ hasText: 'DeepSeek' }).click();
+    await expect(dialog.getByLabel('模型 ID')).toHaveValue('deepseek-chat');
+    await dialog.getByLabel('API Endpoint').fill('http://127.0.0.1:' + addr.port + '/v1');
+    await dialog.getByLabel('API Key', { exact: true }).fill(key);
+    await click('测试连接');
+    await expect(dialog.getByRole('status')).toContainText(/连接成功 · \d+ ms/);
+    expect(probes).toBe(1);
+    await expect(pill).toContainText('离线模式');
+    await click('启用此模型');
+    await expect(card.locator('.current-model')).toContainText('deepseek-chat');
+    await expect(pill).toContainText('deepseek-chat');
+    await page.reload();
+    await expect(pill).toContainText('deepseek-chat');
+    await pill.click();
+    const input = dialog.getByLabel('API Key', { exact: true });
+    await expect(input).toHaveValue('');
+    await expect(input).toHaveAttribute('placeholder', /留空沿用/);
+    expect(
+      await page.evaluate(
+        (secret) =>
+          [
+            document.body.innerHTML,
+            JSON.stringify(localStorage),
+            JSON.stringify(sessionStorage),
+          ].some((v) => v.includes(secret)),
+        key,
+      ),
+    ).toBe(false);
+    await page.keyboard.press('Escape');
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 760 });
+      for (const collapsed of [false, true]) {
+        await card.click();
+        await expect(dialog).toBeVisible();
+        const overflows = await page
+          .locator(
+            'html,.rail,.model-card,.current-model,.assistant-head,.model-picker,.providers,.config',
+          )
+          .evaluateAll((nodes) =>
+            nodes.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.className),
+          );
+        expect(overflows).toEqual([]);
+        await page.keyboard.press('Escape');
+        await page.getByTitle(collapsed ? '展开项目栏' : '收起项目栏').click();
+      }
+    }
+    await pill.click();
+    await click('恢复默认');
+    await expect(pill).toContainText('离线模式');
+    await expect(card).toContainText('离线模式');
+  } finally {
+    server.close();
+  }
 });

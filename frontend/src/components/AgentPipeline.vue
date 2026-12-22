@@ -72,14 +72,8 @@ const labels = { done: '✓ 完成', running: '● 进行中', failed: '× 中�
     <div v-if="active && (!message || expanded)" class="live" role="status">
       <strong>{{ current?.name || '等待执行记录' }}</strong>
       <span>已用 {{ elapsed }} 秒</span>
-      <b>{{
-        app.provider === 'codex_cli'
-          ? 'Codex CLI（本机额度）'
-          : app.provider === 'http'
-            ? 'HTTP API · ' + app.modelName
-            : '离线 · 本地规则'
-      }}</b>
-      <small>可通过 EM_LLM_URL、EM_LLM_MODEL、EM_LLM_KEY 接入外部 OpenAI 兼容模型。</small>
+      <b class="truncate">{{ app.activeModelLabel }}</b>
+      <small>点击助手顶部的模型名称可切换模型。</small>
     </div>
     <details v-if="trace && (!message || expanded)" :open="!!message || active || !!record">
       <summary v-show="!message">

@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 from app.modules.zpj_contracts import ContractError
 from fastapi import Request
 
+from .runtime import codex_name
+
 _slots = BoundedSemaphore(2)
 _LOCAL = {"127.0.0.1", "::1", "localhost"}
 
@@ -82,8 +84,10 @@ def _command(settings):
         "multi_agent",
     ):
         args.extend(["--disable", feature])
-    if settings.codex_model:
-        args.extend(["--model", settings.codex_model])
+    # --ignore-user-config must not silently discard the model shown in the picker.
+    model = codex_name(settings, default="")
+    if model:
+        args.extend(["--model", model])
     return [*args, "-"]
 
 

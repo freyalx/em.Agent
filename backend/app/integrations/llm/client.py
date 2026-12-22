@@ -1,6 +1,7 @@
 """Model routing shared by document extraction and the project assistant."""
 
 import json
+from urllib.parse import urlsplit
 
 import httpx
 from app.modules.zpj_contracts import ContractError
@@ -30,56 +31,119 @@ def complete(settings, system, context, *, stream=False):
         except CodexError as exc:
             raise ModelUnavailable(str(exc)) from exc
         return
+    try:
+        yield from _safe_text(
+            _http(settings, system, context, stream), settings.llm_key
+        )
+    except (
+        httpx.HTTPError,
+        httpx.InvalidURL,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+    ):
+        raise ModelUnavailable() from None
+
+
+def _safe_text(chunks, key):
+    """Keep possible key prefixes out of both streamed and persisted answers."""
+    pending = ""
+    for chunk in chunks:
+        if not isinstance(chunk, str):
+            raise ModelUnavailable()
+        text = pending + chunk
+        if key and key in text:
+            raise ModelUnavailable()
+        pending = ""
+        if key and text and text[-1] in key:
+            # Only a suffix matching the start of the key can span two deltas.
+            for size in range(min(len(key) - 1, len(text)), 0, -1):
+                if key.startswith(text[-size:]):
+                    pending = text[-size:]
+                    text = text[:-size]
+                    break
+        if text:
+            yield text
+    if pending:
+        yield pending
+
+
+def _http(settings, system, context, stream):
+    path = urlsplit(settings.llm_url).path.rstrip("/")
+    anthropic = path.endswith("/v1/messages") or (
+        getattr(settings, "llm_family", "") == "claude"
+        and not path.endswith("/chat/completions")
+    )
     payload = {
         "model": settings.llm_model,
         "stream": stream,
         "temperature": 0.1,
         "messages": [
-            {
-                "role": "system",
-                "content": system,
-            },
-            {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+            {"role": "user", "content": json.dumps(context, ensure_ascii=False)}
         ],
     }
-    headers = (
-        {"Authorization": f"Bearer {settings.llm_key}"} if settings.llm_key else {}
-    )
-    try:
-        with httpx.stream(
-            "POST", settings.llm_url, json=payload, headers=headers, timeout=60
-        ) as response:
-            response.raise_for_status()
-            if not stream:
-                content = json.loads(response.read())["choices"][0]["message"][
-                    "content"
-                ]
-                if not isinstance(content, str) or not content.strip():
+    if anthropic:
+        payload.update(system=system, max_tokens=8192)
+        headers = {"x-api-key": settings.llm_key, "anthropic-version": "2023-06-01"}
+    else:
+        payload["messages"].insert(0, {"role": "system", "content": system})
+        headers = (
+            {"Authorization": f"Bearer {settings.llm_key}"} if settings.llm_key else {}
+        )
+    with httpx.stream(
+        "POST",
+        settings.llm_url,
+        json=payload,
+        headers=headers,
+        timeout=60,
+        follow_redirects=False,
+    ) as response:
+        response.raise_for_status()
+        if not stream:
+            data = json.loads(response.read())
+            if anthropic:
+                content = "".join(
+                    b["text"] for b in data["content"] if b["type"] == "text"
+                )
+            else:
+                content = data["choices"][0]["message"]["content"]
+            if not isinstance(content, str) or not content.strip():
+                raise ModelUnavailable()
+            yield content
+            return
+        received = False
+        for line in response.iter_lines():
+            if not line.startswith("data:"):
+                continue
+            raw = line[5:].strip()
+            if not anthropic and raw == "[DONE]":
+                break
+            event = json.loads(raw)
+            if anthropic:
+                if event["type"] == "message_stop":
+                    break
+                if event["type"] == "error":
                     raise ModelUnavailable()
-                yield content
-                return
-            received = False
-            for line in response.iter_lines():
-                if not line.startswith("data:"):
+                if event["type"] != "content_block_delta":
                     continue
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    if not received:
-                        raise ModelUnavailable()
-                    return
-                choices = json.loads(data)["choices"]
-                if choices:
-                    delta = choices[0]["delta"]
-                    if not isinstance(delta, dict):
-                        raise ModelUnavailable()
-                    chunk = delta.get("content")
-                    if chunk is None:
-                        continue
-                    if not isinstance(chunk, str):
-                        raise ModelUnavailable()
-                    if chunk:
-                        received = received or bool(chunk.strip())
-                        yield chunk
+                delta = event["delta"]
+                chunk = delta.get("text") if isinstance(delta, dict) else None
+            else:
+                if not event["choices"]:
+                    continue
+                delta = event["choices"][0]["delta"]
+                if not isinstance(delta, dict):
+                    raise ModelUnavailable()
+                chunk = delta.get("content")
+            if chunk is None:
+                continue
+            if not isinstance(chunk, str):
+                raise ModelUnavailable()
+            if chunk:
+                received = received or bool(chunk.strip())
+                yield chunk
+        else:
+            raise ModelUnavailable()  # Premature EOF without the protocol terminator.
+        if not received:
             raise ModelUnavailable()
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
-        raise ModelUnavailable() from exc

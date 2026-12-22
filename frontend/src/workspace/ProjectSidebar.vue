@@ -12,13 +12,11 @@ import {
   History,
   FileText,
   FileSpreadsheet,
-  Workflow,
-  Cpu,
-  Bot,
   ChevronRight,
 } from '@lucide/vue';
 import { useApp, useWorkspace } from '../store';
 import { statuses, type Doc } from '../api';
+import ModelBrandIcon from '../components/ModelBrandIcon.vue';
 import DocPreview from '../components/DocPreview.vue';
 
 defineProps<{ collapsed: boolean; moving: boolean }>();
@@ -42,43 +40,7 @@ const staffing = computed(() => {
 const history = computed(() =>
   [...ws.trials].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4),
 );
-const runtime = computed(() => [
-  {
-    icon: Workflow,
-    label: '编排',
-    active: app.orchestrator === 'openjiuwen',
-    value:
-      app.orchestrator === 'openjiuwen'
-        ? 'openJiuwen'
-        : app.orchestrator === 'direct'
-          ? '直连模式'
-          : '未知',
-  },
-  {
-    icon: Cpu,
-    label: '引擎',
-    active: app.engine === 'agentsociety',
-    value:
-      app.engine === 'agentsociety'
-        ? 'AgentSociety 2'
-        : app.engine === 'mock'
-          ? '演示模式'
-          : '未知',
-  },
-  {
-    icon: Bot,
-    label: '模型',
-    active: ['codex_cli', 'http'].includes(app.provider),
-    value:
-      app.provider === 'codex_cli'
-        ? 'Codex CLI'
-        : app.provider === 'http'
-          ? ['HTTP API', app.modelName].filter(Boolean).join(' · ')
-          : app.provider === 'offline'
-            ? '离线模式'
-            : '未知',
-  },
-]);
+const modelTitle = computed(() => '当前模型：' + app.activeModelLabel + '（点击切换模型）');
 </script>
 
 <template>
@@ -209,19 +171,30 @@ const runtime = computed(() => [
         <p v-if="!history.length">暂无推演记录</p>
       </section>
     </div>
-    <div class="runtime" role="group" aria-label="运行底座">
-      <div
-        v-for="r in runtime"
-        :key="r.label"
-        :title="r.label + ' · ' + r.value"
-        :aria-label="r.label + ' · ' + r.value"
-        role="img"
-      >
-        <component :is="r.icon" /><span>{{ r.label }}</span
-        ><b>{{ r.value }}</b
-        ><i class="dot" :class="{ completed: r.active }" />
-      </div>
-    </div>
+    <button
+      class="model-card"
+      :title="modelTitle"
+      :aria-label="modelTitle"
+      @click="app.modelPicker = true"
+    >
+      <span class="vendors"
+        >AI 模型
+        <ModelBrandIcon
+          v-for="p in app.activeModel?.presets.slice(0, 5)"
+          :key="p.family"
+          :family="p.family"
+        />
+        <small>切换</small><ChevronRight />
+      </span>
+      <span class="current-model">
+        <ModelBrandIcon :family="app.activeModel?.family" />
+        <b class="truncate">{{ app.activeModelLabel }}</b>
+        <i class="dot" :class="{ completed: app.provider !== 'offline' }" />
+        <small>{{
+          app.provider === 'offline' ? '离线' : app.provider === 'codex_cli' ? '本机' : 'API'
+        }}</small>
+      </span>
+    </button>
     <svg viewBox="0 0 230 240" preserveAspectRatio="none" class="waves" aria-hidden="true">
       <path fill="#f9eade" d="M0 1 C95 2 160 102 230 114V240H0Z" />
       <path fill="#f7e1cc" d="M0 32 C103 36 154 140 230 146V240H0Z" />
@@ -252,8 +225,7 @@ const runtime = computed(() => [
 .rail-head,
 nav a,
 h2,
-button,
-.runtime > div {
+button {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -352,8 +324,7 @@ p {
   font-weight: 600;
 }
 .item span,
-.model em,
-.runtime b {
+.model em {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -409,34 +380,56 @@ p {
   flex: none;
   font-size: 0.82rem;
 }
-.runtime {
+.model-card {
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0.6rem 0.72rem 0.9rem;
+  border-radius: 0.95rem;
+  padding: 0.72rem;
   background: #fffc;
   border: 1px solid #eddece;
-  border-radius: 0.85rem;
-  padding: 0.5rem 0.72rem;
-  margin: 0.6rem 0.8rem 0.9rem;
-  flex: none;
+  box-shadow: 0 3px 10px #74422107;
 }
-.runtime > div {
-  font-size: 0.82rem;
-  gap: 0.42rem;
-  padding: 0.2rem 0;
-  color: #627087;
+.vendors,
+.current-model {
+  display: flex;
+  align-items: center;
+  font-size: 0.89rem;
+  color: var(--ink);
+  gap: 0.35rem;
 }
-.runtime svg:not(.waves) {
-  width: 1rem;
-  height: 1rem;
-}
-.runtime b {
-  color: #273b55;
-  margin-left: auto;
+.vendors {
   font-weight: 600;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  font-size: 0.84rem;
+  gap: 0.13rem;
+  --badge-size: 1rem;
 }
-.runtime .dot {
-  width: 0.43rem;
-  height: 0.43rem;
+.vendors .emblem {
+  background: none;
+  border: 0;
+}
+.vendors .emblem:first-child {
+  margin-left: 0.28rem;
+}
+.model-card small {
+  margin-left: 0;
+  padding: 0;
+  background: none;
+  color: var(--sub);
+  font-size: 0.76rem;
+}
+.vendors small,
+.current-model .dot {
+  margin-left: auto;
+}
+.rail .vendors svg:not(.waves) {
+  width: 0.86rem;
+  height: 0.86rem;
+}
+.current-model .dot {
+  width: 0.4rem;
+  height: 0.4rem;
 }
 @media (min-width: 701px) {
   .compact .rail-head {
@@ -446,7 +439,7 @@ p {
   .compact .brand b,
   .compact nav span,
   .compact section > :not(.shortcut),
-  .compact .runtime :is(span, b) {
+  .compact .model-card :is(.vendors, b, small) {
     display: none;
   }
   .compact .assets {
@@ -468,14 +461,19 @@ p {
     font-size: 0.68rem;
     padding: 0 0.22rem;
   }
-  .compact .runtime {
-    margin: 0.5rem;
-    padding: 0.42rem 0;
-  }
-  .compact .runtime > div {
-    justify-content: center;
-    gap: 0.16rem;
+  .compact .model-card {
+    margin: 0.44rem;
     padding: 0.5rem 0;
+  }
+  .compact .current-model {
+    position: relative;
+    justify-content: center;
+  }
+  .compact .current-model .dot {
+    position: absolute;
+    right: 0.26rem;
+    bottom: 0;
+    box-shadow: 0 0 0 2px white;
   }
 }
 @media (max-width: 700px) {

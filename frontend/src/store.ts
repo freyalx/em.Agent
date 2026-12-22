@@ -7,6 +7,7 @@ import {
   api,
   post,
   patch,
+  type ActiveModel,
   type Inputs,
   type User,
   type Topic,
@@ -43,8 +44,10 @@ export const useApp = defineStore('session', () => {
     projects = ref<Project[]>([]),
     notice = ref(''),
     error = ref(false),
-    provider = ref('offline'),
-    modelName = ref(''),
+    activeModel = ref<ActiveModel>(),
+    modelPicker = ref(false),
+    provider = computed(() => activeModel.value?.provider ?? 'offline'),
+    activeModelLabel = computed(() => activeModel.value?.display_name ?? '未连接'),
     orchestrator = ref('direct'),
     engine = ref('');
   let timeout: number;
@@ -62,25 +65,31 @@ export const useApp = defineStore('session', () => {
   }
   async function init() {
     const status = await api<{
-      llm_provider: string;
-      llm_model?: string;
       engine: string;
       orchestrator?: string;
     }>('/health');
-    provider.value = status.llm_provider;
-    modelName.value = status.llm_model || '';
     engine.value = status.engine;
     orchestrator.value = status.orchestrator || 'direct';
-    user.value = await api<User>('me');
+    const profile = await api<User>('me');
+    activeModel.value = await api<ActiveModel>('me/model');
+    user.value = profile;
     await load();
   }
+  watch(user, (profile) => {
+    if (!profile) {
+      activeModel.value = undefined;
+      modelPicker.value = false;
+    }
+  });
   return {
     user,
     projects,
     notice,
     error,
     provider,
-    modelName,
+    activeModel,
+    activeModelLabel,
+    modelPicker,
     orchestrator,
     engine,
     tell,

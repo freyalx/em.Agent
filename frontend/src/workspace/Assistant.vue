@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ModelBrandIcon from '../components/ModelBrandIcon.vue';
 import AssistantReply from '../components/AssistantReply.vue';
 import { loadInsights, type Insights } from '../domain/insights';
 import { computed, inject, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
@@ -723,13 +724,13 @@ async function apply(c: Card, skip = false) {
   <aside class="assistant" :class="{ guided: ws.guided }">
     <div class="assistant-head row">
       <Sparkles /><strong>AI 助手</strong
-      ><span class="chip">{{
-        app.provider === 'offline'
-          ? '离线助手'
-          : app.provider === 'codex_cli'
-            ? 'Codex CLI'
-            : '在线'
-      }}</span
+      ><button
+        class="model-pill"
+        :title="'切换模型 · ' + app.activeModelLabel"
+        @click="app.modelPicker = true"
+      >
+        <ModelBrandIcon :family="app.activeModel?.family" />
+        <span class="truncate">{{ app.activeModelLabel }}</span><ChevronDown /></button
       ><button class="icon ml" aria-label="收起 AI 助手" @click="emit('close')">
         <ChevronsRight />
       </button>

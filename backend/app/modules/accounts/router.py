@@ -114,6 +114,8 @@ def logout(request: Request, response: Response, db: DB, auth: Auth):
         )
     )
     db.commit()
+    with request.app.state.model_lock:
+        request.app.state.model_overrides.pop(auth.current_user.user_id, None)
     response.delete_cookie(COOKIE)
 
 

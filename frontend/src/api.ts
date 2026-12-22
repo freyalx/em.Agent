@@ -337,3 +337,25 @@ export function download(data: unknown, name: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export type ModelFamily = 'qwen' | 'deepseek' | 'gpt' | 'gemini' | 'claude' | 'custom';
+export type ModelPreset = {
+  family: ModelFamily;
+  name: string;
+  default_model: string;
+  models: string[];
+  api_url: string;
+};
+export type ActiveModel = {
+  provider: 'http' | 'codex_cli' | 'offline';
+  family: ModelFamily | 'offline';
+  model: string;
+  display_name: string;
+  source: 'user_api' | 'server_http' | 'codex_cli' | 'offline';
+  api_url: string;
+  has_api_key: boolean;
+  key_hint: string | null;
+  codex_available: boolean;
+  codex_model: string;
+  presets: ModelPreset[];
+};

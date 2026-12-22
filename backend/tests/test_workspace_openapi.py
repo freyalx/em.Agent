@@ -26,7 +26,7 @@ def test_public_api():
     for path, methods in partner["paths"].items():
         for method in methods:
             assert method in routes[path]
-    assert sum(len(m) for p, m in routes.items() if p.startswith("/api/v1/")) == 48
+    assert sum(len(m) for p, m in routes.items() if p.startswith("/api/v1/")) == 51
     assert spec["security"] == [{"SessionCookie": []}]
     assert routes["/api/v1/auth/register"]["post"]["security"] == []
 

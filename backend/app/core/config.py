@@ -43,6 +43,8 @@ class Settings:
         default_factory=lambda: os.getenv("EM_RECOVER_LOCAL_RUNS") == "1"
     )
 
+    llm_family: str = ""
+
     @property
     def provider(self) -> str:
         if self.llm_provider == "auto":

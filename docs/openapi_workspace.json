@@ -16,6 +16,167 @@
         "title": "Accepted",
         "type": "object"
       },
+      "ActiveModelView": {
+        "additionalProperties": false,
+        "properties": {
+          "api_url": {
+            "title": "Api Url",
+            "type": "string"
+          },
+          "codex_available": {
+            "title": "Codex Available",
+            "type": "boolean"
+          },
+          "codex_model": {
+            "title": "Codex Model",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "enum": [
+                  "qwen",
+                  "deepseek",
+                  "gpt",
+                  "gemini",
+                  "claude",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "offline",
+                "type": "string"
+              }
+            ],
+            "title": "Family"
+          },
+          "has_api_key": {
+            "title": "Has Api Key",
+            "type": "boolean"
+          },
+          "key_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Hint"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "presets": {
+            "default": [
+              {
+                "api_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+                "default_model": "qwen-plus",
+                "family": "qwen",
+                "models": [
+                  "qwen-plus",
+                  "qwen-max",
+                  "qwen3-235b-a22b"
+                ],
+                "name": "Qwen / 通义千问"
+              },
+              {
+                "api_url": "https://api.deepseek.com/chat/completions",
+                "default_model": "deepseek-chat",
+                "family": "deepseek",
+                "models": [
+                  "deepseek-chat",
+                  "deepseek-reasoner"
+                ],
+                "name": "DeepSeek"
+              },
+              {
+                "api_url": "https://api.openai.com/v1/chat/completions",
+                "default_model": "gpt-5.4",
+                "family": "gpt",
+                "models": [
+                  "gpt-5.4",
+                  "gpt-4.1",
+                  "gpt-4o"
+                ],
+                "name": "GPT / OpenAI"
+              },
+              {
+                "api_url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                "default_model": "gemini-2.5-pro",
+                "family": "gemini",
+                "models": [
+                  "gemini-2.5-pro",
+                  "gemini-2.5-flash"
+                ],
+                "name": "Gemini"
+              },
+              {
+                "api_url": "https://api.anthropic.com/v1/messages",
+                "default_model": "claude-sonnet-4-20250514",
+                "family": "claude",
+                "models": [
+                  "claude-sonnet-4-20250514",
+                  "claude-opus-4-20250514"
+                ],
+                "name": "Claude / Claude Code"
+              },
+              {
+                "api_url": "",
+                "default_model": "",
+                "family": "custom",
+                "models": [],
+                "name": "自定义 API"
+              }
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "title": "Presets",
+            "type": "array"
+          },
+          "provider": {
+            "enum": [
+              "http",
+              "codex_cli",
+              "offline"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "user_api",
+              "codex_cli",
+              "server_http",
+              "offline"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "family",
+          "model",
+          "display_name",
+          "source",
+          "api_url",
+          "has_api_key",
+          "key_hint",
+          "codex_available",
+          "codex_model"
+        ],
+        "title": "ActiveModelView",
+        "type": "object"
+      },
       "Apply": {
         "additionalProperties": false,
         "properties": {
@@ -353,6 +514,35 @@
           }
         },
         "title": "ComparisonQuery",
+        "type": "object"
+      },
+      "ConnectionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "model",
+          "latency_ms",
+          "message"
+        ],
+        "title": "ConnectionResult",
         "type": "object"
       },
       "Credentials": {
@@ -2534,6 +2724,51 @@
         "title": "PlanUpdateRequest",
         "type": "object"
       },
+      "Preset": {
+        "additionalProperties": false,
+        "properties": {
+          "api_url": {
+            "title": "Api Url",
+            "type": "string"
+          },
+          "default_model": {
+            "title": "Default Model",
+            "type": "string"
+          },
+          "family": {
+            "enum": [
+              "qwen",
+              "deepseek",
+              "gpt",
+              "gemini",
+              "claude",
+              "custom"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "family",
+          "name",
+          "default_model",
+          "models",
+          "api_url"
+        ],
+        "title": "Preset",
+        "type": "object"
+      },
       "ProfileEdit": {
         "additionalProperties": false,
         "properties": {
@@ -3735,6 +3970,70 @@
           "metrics"
         ],
         "title": "RunTrendSeries",
+        "type": "object"
+      },
+      "Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 4096,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "api_url": {
+            "default": "",
+            "maxLength": 2048,
+            "title": "Api Url",
+            "type": "string"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "enum": [
+                  "qwen",
+                  "deepseek",
+                  "gpt",
+                  "gemini",
+                  "claude",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family"
+          },
+          "mode": {
+            "enum": [
+              "default",
+              "codex_cli",
+              "http"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model": {
+            "default": "",
+            "maxLength": 256,
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "Selection",
         "type": "object"
       },
       "SingleChangeSpec": {
@@ -6602,6 +6901,244 @@
         "summary": "Edit Me",
         "tags": [
           "账号"
+        ]
+      }
+    },
+    "/api/v1/me/model": {
+      "get": {
+        "operationId": "current_api_v1_me_model_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveModelView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Current",
+        "tags": [
+          "模型配置"
+        ]
+      },
+      "put": {
+        "operationId": "update_api_v1_me_model_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveModelView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Update",
+        "tags": [
+          "模型配置"
+        ]
+      }
+    },
+    "/api/v1/me/model/test": {
+      "post": {
+        "operationId": "probe_api_v1_me_model_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Selection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Probe",
+        "tags": [
+          "模型配置"
         ]
       }
     },

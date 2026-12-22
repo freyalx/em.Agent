@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from app.core.dependencies import DB, Auth, paginate
+from app.integrations.llm.runtime import resolve_settings
 from app.integrations.plan_guard import check_plan
 from app.modules.plans.models import PlanVersion
 from app.modules.zpj_contracts import ConflictError, Page, PageParams, ValidationError
@@ -51,7 +52,11 @@ def create_model(
             raise ValidationError(message="生成和提交内容请选择一种")
         revision = project.revision
         content = extract(
-            request.app.state.settings, project.draft, db, project_id, body.document_ids
+            resolve_settings(request.app.state, auth.current_user.user_id),
+            project.draft,
+            db,
+            project_id,
+            body.document_ids,
         )
         if auth.project(project_id, lock=True).revision != revision:
             raise ConflictError(

@@ -1,6 +1,7 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from threading import Lock
 
 from app.core.config import Settings
 from app.core.dependencies import COOKIE, Auth, get_db
@@ -9,6 +10,7 @@ from app.integrations.agentsociety.local_adapter import LocalSocietyAdapter
 from app.integrations.agentsociety.mock_adapter import MockSimulationAdapter
 from app.integrations.llm.client import enabled
 from app.integrations.llm.codex_cli import require_local_request
+from app.modules.accounts import model_router
 from app.modules.accounts import router as accounts
 from app.modules.assistant import router as assistant
 from app.modules.assistant.models import Message
@@ -90,6 +92,8 @@ def create_app(settings: Settings | None = None, adapter=None):
         engine = engine_for(cfg.database_url)
         factory = sessionmaker(engine, expire_on_commit=False)
         app.state.settings = cfg
+        app.state.model_lock = Lock()
+        app.state.model_overrides = {}
         app.state.sessions = factory
         store = SqlAlchemyRunStore(factory)
         owner = None
@@ -118,6 +122,8 @@ def create_app(settings: Settings | None = None, adapter=None):
                 app.state.replies = pool
                 yield
         finally:
+            with app.state.model_lock:
+                app.state.model_overrides.clear()
             if hasattr(app.state, "worker"):
                 app.state.worker.shutdown(wait=True)
             engine.dispose()
@@ -155,6 +161,7 @@ def create_app(settings: Settings | None = None, adapter=None):
     )
     for module in (
         accounts,
+        model_router,
         projects,
         modeling,
         plans,

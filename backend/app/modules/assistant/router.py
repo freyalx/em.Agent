@@ -2,6 +2,7 @@ import asyncio
 from typing import Annotated
 
 from app.core.dependencies import DB, Auth, paginate, reserve_write
+from app.integrations.llm.runtime import resolve_settings
 from app.db.base import new_id
 from app.modules.zpj_contracts import NotFoundError, Page, PageParams, ValidationError
 from fastapi import APIRouter, Query, Request
@@ -111,7 +112,7 @@ def ask(
     state.replies.submit(
         generate,
         state.sessions,
-        state.settings,
+        resolve_settings(state, auth.current_user.user_id),
         reply.id,
         chat.project_id,
         facts,
