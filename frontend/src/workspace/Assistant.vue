@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import AgentPipeline from '../components/AgentPipeline.vue';
+import AssistantReply from '../components/AssistantReply.vue';
+import { loadInsights, type Insights } from '../domain/insights';
 import { computed, inject, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import {
   Sparkles,
@@ -7,26 +8,20 @@ import {
   Paperclip,
   Send,
   Bot,
-  FileText,
-  CircleHelp,
-  Target,
-  ChartColumnIncreasing,
-  Layers,
+  ChevronDown,
+  ChevronUp,
+  ArrowDown,
+  FilePlus,
   Check,
   Pencil,
   X,
-  ShieldCheck,
-  Search,
-  SlidersHorizontal,
-  FlaskConical,
-  FilePlus,
-  MessageSquareText,
+  LoaderCircle,
+  FileText,
+  ScanText,
 } from '@lucide/vue';
 import { api, all, post, patch, steps, type Inputs, type ChatMessage, type Card } from '../api';
 import { useApp, useWorkspace } from '../store';
-import { stageName } from '../domain/metrics';
 import Modal from '../components/Modal.vue';
-import DocPreview from '../components/DocPreview.vue';
 const props = defineProps<{ step: number; primaryAction: string }>();
 const emit = defineEmits<{ close: []; move: [n: number] }>();
 const app = useApp(),
@@ -42,7 +37,7 @@ const baseQuick = [
   ['检查流程合理性', '优化业务规则', '补充缺失的信息', '完善流程说明'],
   ['检查任务分配', '优化人工审核规则', '建议人员配置', '评估风险与收益'],
   ['查看指标含义', '对比业务场景结果', '分析差异原因', '建议新的模拟条件'],
-  ['详细解释任务证据', '对比两种改进方向', '生成单因素复验建议', '总结复盘发现'],
+  ['核对任务证据', '对比改进方向', '建议单因素复验', '总结复盘发现'],
 ];
 const introductions = [
   '你希望 AI 帮团队解决什么问题？',
@@ -50,13 +45,6 @@ const introductions = [
   '告诉我想怎么分工，我会给出可以核对的修改建议。',
   '选好对比结果后，可以问我各项指标有什么变化。',
   '我可以帮你找出值得复验的问题。',
-];
-const icons = [
-  [Target, ChartColumnIncreasing, FileText, Layers],
-  [Search, SlidersHorizontal, FilePlus, Layers],
-  [Layers, ShieldCheck, Target, SlidersHorizontal],
-  [ChartColumnIncreasing, Layers, Search, SlidersHorizontal],
-  [MessageSquareText, ChartColumnIncreasing, FlaskConical, FileText],
 ];
 const edit = ref<Card>(),
   selected = computed({
@@ -76,7 +64,67 @@ const edit = ref<Card>(),
   saving = ref(false),
   error = ref(''),
   formError = ref(''),
-  preview = ref<{ id: string; loc: string }>();
+  contextOpen = ref(false),
+  quickOpen = ref(true),
+  expanded = ref(new Set<string>()),
+  readingHistory = ref(false);
+function toggleCard(id: string) {
+  if (expanded.value.has(id)) expanded.value.delete(id);
+  else expanded.value.add(id);
+}
+function scrollPosition() {
+  const el = area.value;
+  if (el) readingHistory.value = el.scrollHeight - el.scrollTop - el.clientHeight > 32;
+}
+function resizeEntry() {
+  const el = entry.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+}
+watch(input, resizeEntry, { flush: 'post' });
+function submit(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  event.preventDefault();
+  void send();
+}
+function slide(event: WheelEvent) {
+  const row = event.currentTarget as HTMLElement;
+  if (!event.deltaX && row.scrollWidth > row.clientWidth) {
+    event.preventDefault();
+    row.scrollLeft += event.deltaY;
+  }
+}
+const bank = ref<Insights['evidence_bank']>();
+function matches(m: ChatMessage) {
+  const c = m.context;
+  return (
+    props.step >= 4 &&
+    !(props.step === 4 && ws.compareSetup.setupMode) &&
+    !!ws.trial &&
+    c?.experiment_id === ws.trial.id &&
+    (!c.comparison?.time_bucket || c.comparison.time_bucket === 'ALL') &&
+    (c.comparison?.business_category || 'ALL') === (ws.comparisonCategory || 'ALL')
+  );
+}
+const evidenceTrial = computed(() =>
+  ws.trial?.status === 'completed' &&
+  list.value.some((m) => m.role === 'assistant' && matches(m) && /E\d+/.test(m.text))
+    ? ws.trial
+    : undefined,
+);
+watch([evidenceTrial, () => ws.comparisonCategory], async ([trial, category], _, cleanup) => {
+  bank.value = undefined;
+  if (!trial) return;
+  let live = true;
+  cleanup(() => (live = false));
+  try {
+    const insights = await loadInsights(trial, category);
+    if (live) bank.value = insights.evidence_bank;
+  } catch {
+    /* Preserve the reply and leave unavailable evidence non-interactive. */
+  }
+});
 watch(
   [list, pending],
   () => {
@@ -151,11 +199,53 @@ const quick = computed(() => {
       ];
     options[0] = ws.comparisonCategory ? '比较这类任务的办结时间' : '哪些指标改善了？';
     options[1] = ws.comparisonCategory ? '这类任务的操作量如何？' : '整班预算和运营成本差多少？';
-    options[2] = '等待主要在哪个环节？';
+    options[2] = '哪里等待最久？';
   }
-  if (props.step === 5 && ws.evidenceFilter.task_id) options[0] = '解释这张单的处理经过';
+  if (props.step === 5 && ws.evidenceFilter.task_id) options[0] = '解释这张单';
   return options;
 });
+const selection = computed(() => {
+  const s = ws.compareSetup;
+  if (props.step === 4 && s.setupMode)
+    return ws.choices
+      .filter((p) => s.selectedPlans.includes(p.id))
+      .map((p) => ({
+        title: p.title,
+        label: ws.choiceTitle(p),
+        baseline: p.id === s.baselineId,
+      }));
+  if (props.step === 3 && ws.plan)
+    return [{ title: ws.plan.title, label: ws.choiceTitle(ws.plan), baseline: false }];
+  if (props.step < 4) return [];
+  return (
+    ws.trial?.runs.map((r) => ({
+      title: r.plan_title,
+      label: ws.runTitle(r.id, r.plan_title),
+      baseline: r.is_baseline,
+    })) || []
+  );
+});
+const contextLabel = computed(() => {
+  const step = props.step;
+  const extra =
+    step >= 4
+      ? [
+          selection.value.length + ' 套方案',
+          step === 4 && ws.compareSetup.setupMode
+            ? '准备对比'
+            : ws.comparisonCategory || '全部任务',
+        ]
+      : step === 3
+        ? [selection.value[0]?.label]
+        : step === 2
+          ? [ws.model ? '模型 V' + ws.model.version : '等待建模']
+          : [draft.value.scenario || '课题草稿'];
+  return ['①②③④⑤'[step - 1] + ' ' + steps[step - 1], ...extra].filter(Boolean).join(' · ');
+});
+watch(
+  () => props.step,
+  () => (contextOpen.value = false),
+);
 const contextRows = computed(() => {
   const d = draft.value;
   if (props.step === 1)
@@ -178,38 +268,36 @@ const contextRows = computed(() => {
     ];
   if (props.step === 3)
     return [
-      ['当前方案', ws.plan?.title],
+      ['当前方案', selection.value[0]?.label],
       ['方案说明', ws.plan?.change_note],
       ['配置状态', ws.plan && (ws.plan.status === 'frozen' ? '已定版' : '草稿')],
     ];
-  if (props.step === 4 && ws.compareSetup.setupMode) return [['当前操作', '准备新对比']];
+  if (props.step === 4 && ws.compareSetup.setupMode)
+    return [
+      ['当前操作', '准备新对比'],
+      ['参选方案', selection.value.map((p) => p.label).join('、')],
+      ['参照', selection.value.find((p) => p.baseline)?.label],
+    ];
   return [
     ['对比任务', ws.trial?.title],
-    ['统计范围', props.step === 4 ? ws.comparisonCategory || '全部任务' : undefined],
+    ['统计范围', ws.comparisonCategory || '全部任务'],
     [
       '任务记录',
       props.step === 5 && ws.evidenceFilter.page
         ? '第 ' + ws.evidenceFilter.page + ' 页'
         : undefined,
     ],
-    ['对比方案', ws.trial?.runs.map((r) => r.plan_title).join('、')],
-    ['基线', ws.trial?.runs.find((r) => r.is_baseline)?.plan_title],
-    ['所选记录', ws.trial?.runs.find((r) => r.id === ws.runId)?.plan_title],
+    ['对比方案', selection.value.map((p) => p.label).join('、')],
+    ['基线', selection.value.find((p) => p.baseline)?.label],
+    ['所选记录', targetRun.value && ws.runTitle(targetRun.value.id, targetRun.value.plan_title)],
   ];
 });
 const summary = computed(() => contextRows.value.filter(([, value]) => !!value));
-const hints = computed(() =>
-  props.step === 1
-    ? [
-        ['填写业务问题', !!draft.value.question],
-        ['明确业务场景', !!draft.value.scenario],
-        ['确定业务目标', !!draft.value.goals.length],
-        ['确定评估重点', !!draft.value.evaluation.length],
-      ]
-    : [],
-);
-function bottom() {
-  nextTick(() => area.value?.scrollTo({ top: area.value.scrollHeight, behavior: 'smooth' }));
+function bottom(force = false) {
+  if (force) readingHistory.value = false;
+  nextTick(() => {
+    if (area.value && !readingHistory.value) area.value.scrollTop = area.value.scrollHeight;
+  });
 }
 let source: EventSource | undefined,
   alive = true;
@@ -273,9 +361,7 @@ onUnmounted(() => {
 function uiState(step: number) {
   const s = ws.compareSetup;
   const preparing = step === 4 && s.setupMode;
-  const titles = preparing
-    ? ws.choices.filter((p) => s.selectedPlans.includes(p.id)).map((p) => p.title)
-    : ws.trial?.runs.map((r) => r.plan_title) || [];
+  const titles = selection.value.map((p) => p.title);
   const actions = [ws.guided ? '详细设置' : '返回简明视图'];
   if (step !== 4 || (!s.importing && !['queued', 'running'].includes(ws.compareStatus)))
     actions.push(props.primaryAction);
@@ -302,10 +388,8 @@ function uiState(step: number) {
     stage_name: steps[step - 1],
     view_mode: ws.guided ? 'guided' : 'detailed',
     selected_plan_titles: titles,
-    baseline_title:
-      (preparing
-        ? ws.choices.find((p) => p.id === s.baselineId)?.title
-        : ws.trial?.runs.find((r) => r.is_baseline)?.plan_title) || null,
+    baseline_title: selection.value.find((p) => p.baseline)?.title || null,
+    plan_display_names: Object.fromEntries(selection.value.map((p) => [p.title, p.label])),
     inputs_confirmed: preparing ? s.inputsConfirmed : !!ws.trial,
     csv_detected: ws.csvFiles.length > 0,
     simulation_status: preparing ? ws.compareStatus : ws.trial?.status || 'not_started',
@@ -392,7 +476,7 @@ async function send(text = input.value, documents = selected.value, bundleModel 
       ui_state: uiState(step),
     };
     const res = await post<{ reply_id: string }>(chat.value, body);
-    input.value = '';
+    if (text === input.value) input.value = '';
 
     list.value.push(
       {
@@ -415,7 +499,7 @@ async function send(text = input.value, documents = selected.value, bundleModel 
     );
     if (alive) {
       connect(res.reply_id);
-      bottom();
+      bottom(true);
     }
     return true;
   } catch (e) {
@@ -428,16 +512,6 @@ async function upload() {
   const doc = await ws.upload(fileInput.value.files[0]);
   fileInput.value.value = '';
   if (doc.status !== 'ready') app.tell(doc.error || '无法提取文字', true);
-}
-function sources(m: ChatMessage) {
-  return Array.from(
-    new Map(
-      m.citations.map((ref) => [
-        ref.document_id ? JSON.stringify([ref.document_id, ref.locator]) : JSON.stringify(ref),
-        ref,
-      ]),
-    ).values(),
-  );
 }
 const form = ref<Record<string, any>>({});
 function describe(v: unknown) {
@@ -647,146 +721,111 @@ async function apply(c: Card, skip = false) {
         <ChevronsRight />
       </button>
     </div>
-    <div class="conversation" ref="area">
-      <div v-if="!list.length" class="greet">
-        <span class="robot"><Bot /></span>
-        <div class="bubble">
-          {{ followup || introductions[step - 1] }}
+    <div class="context-strip">
+      <button :aria-expanded="contextOpen" @click="contextOpen = !contextOpen">
+        <ScanText /><span>{{ contextLabel }}</span
+        ><ChevronDown />
+      </button>
+      <div v-if="contextOpen" class="context-panel">
+        <div v-for="[key, val] in summary" :key="key">
+          <b>{{ key }}</b> · {{ val }}
         </div>
-      </div>
-      <section
-        v-if="!ws.guided && !list.length && (summary.length || hints.length)"
-        class="bubble guidance"
-      >
-        <div v-if="summary.length" class="context-box">
-          <h4 class="row">
-            <FileText />{{
-              ['已填写', '业务模型检查', '当前方案', '对比概况', '本轮复盘'][step - 1]
-            }}
-          </h4>
-          <ul>
-            <li v-for="row in summary" :key="row[0]">
-              <b>{{ row[0] }}</b> · {{ row[1] }}
-            </li>
-          </ul>
-        </div>
-        <div v-if="hints.length" class="hint-box">
-          <h4 class="row"><CircleHelp />准备进度</h4>
-          <div v-for="row in hints" :key="String(row[0])" class="row">
-            <span :class="{ checkmark: row[1] }"><Check v-if="row[1]" /></span>{{ row[0] }}
-          </div>
-        </div>
-      </section>
-      <article
-        v-for="m in list"
-        :key="m.id"
-        :class="['message', m.role === 'user' ? 'user' : 'reply']"
-      >
-        <div class="bubble">
-          <AgentPipeline v-if="m.role === 'assistant'" :message="m" />
-          <div class="pre">
-            <template v-for="(piece, i) in m.text.split('**')" :key="i"
-              ><b v-if="i % 2">{{ piece }}</b
-              ><template v-else>{{ piece }}</template></template
-            ><span v-if="m.status === 'generating'" class="thinking">{{
-              m.text ? '…' : '正在整理回答…'
-            }}</span>
-          </div>
-          <details v-if="m.citations.length">
-            <summary>查看依据</summary>
-            <div v-for="(ref, i) in sources(m)" :key="i" class="citation">
-              <button
-                v-if="ref.document_id"
-                @click="preview = { id: ref.document_id, loc: ref.locator }"
-              >
-                {{ ref.name || '原文' }} · {{ ref.locator }}　{{ ref.quote?.slice(0, 65) }}</button
-              ><span v-else
-                >{{
-                  ref.title ||
-                  (ref.stage
-                    ? stageName(ref.stage)
-                    : ref.model_id
-                      ? '模型 V' + ref.version
-                      : '对比记录')
-                }}
-                {{ ref.task_id }}</span
-              >
-            </div>
-          </details>
-        </div>
-        <div v-for="c in m.actions" :key="c.id" class="proposal">
-          <h4 class="row"><Sparkles />{{ names[c.kind] }}</h4>
-          <p>{{ c.reason }}</p>
-          <details v-if="c.old_value != null">
-            <summary>查看原值</summary>
-            <div class="pre">{{ describe(c.old_value) }}</div>
-          </details>
-          <div v-if="c.kind === 'create_plan_bundle'">
-            <section v-for="(p, i) in candidates(c)" :key="i" class="guide-note">
-              <b>{{ p.title }}</b> · {{ p.guard_check?.valid ? '合规通过' : '需核对' }}
-              <p v-for="a in p.config.task_allocations" :key="a.task_type">
-                {{ a.task_type }} · AI {{ Number((a.ai_share * 100).toFixed(2)) }}%
-              </p>
-              <p>目标 · {{ p.design_goal }}</p>
-              <p>预期收益 · {{ p.expected_benefit }}</p>
-              <p>风险 · {{ p.potential_risk }}</p>
-            </section>
-          </div>
-          <div v-else class="pre proposed">{{ describe(c.edited ?? c.proposed) }}</div>
-          <div class="row wrap" v-if="c.status === 'pending'">
-            <button @click="apply(c, true)" :disabled="saving">略过</button
-            ><button v-if="c.kind !== 'prepare_inputs'" class="btn ml" @click="editing(c)">
-              <Pencil />编辑</button
-            ><button class="primary" :disabled="saving" @click="apply(c)">
-              <Check />{{
-                c.kind === 'create_plan_bundle'
-                  ? '一键全部建为草稿'
-                  : c.kind === 'retest'
-                    ? '确认启动复验'
-                    : c.kind === 'prepare_inputs'
-                      ? '保存条件'
-                      : '采纳'
-              }}
-            </button>
-          </div>
-          <b v-else>{{ c.status === 'applied' ? '已采纳' : '已略过' }}</b>
-        </div>
-      </article>
-      <details class="context-box" v-if="list.length && summary.length">
-        <summary>
-          当前页面 ·
-          {{ ['课题信息', '业务模型', '方案配置', '指标对比', '任务证据'][step - 1] }}
-        </summary>
-        <ul>
-          <li v-for="row in summary" :key="row[0]">{{ row[0] }} · {{ row[1] }}</li>
-        </ul>
-      </details>
-      <details v-if="list.length || ws.guided" class="suggested">
-        <summary>本页快捷提问</summary>
-        <div class="quick grid">
-          <button v-for="s in quick" :key="s" class="btn" :disabled="pending" @click="send(s)">
-            {{ s }}
-          </button>
-        </div>
-      </details>
-      <div v-else class="quick grid">
-        <button v-for="(t, i) in quick" :key="t" class="btn" :disabled="pending" @click="send(t)">
-          <component :is="icons[step - 1][i]" />{{ t }}
-        </button>
+        <p v-if="followup || !summary.length">{{ followup || introductions[step - 1] }}</p>
       </div>
     </div>
-    <div class="composer">
-      <small
-        v-if="
-          !ws.guided &&
-          list.length &&
-          !pending &&
-          !error &&
-          (followup || (step === 4 && ws.comparisonCategory))
-        "
-        class="followup"
-        >{{ followup || '正在查看 · ' + ws.comparisonCategory }}</small
+    <div class="chat-window">
+      <div class="conversation" ref="area" @scroll="scrollPosition">
+        <div v-if="!list.length" class="greet">
+          <span class="robot"><Bot /></span>
+          <div class="bubble">{{ followup || introductions[step - 1] }}</div>
+        </div>
+        <article
+          v-for="m in list"
+          :key="m.id"
+          :class="['message', m.role === 'user' ? 'user' : 'reply']"
+        >
+          <div v-if="m.role === 'user'" class="bubble pre">{{ m.text }}</div>
+          <AssistantReply v-else :message="m" :bank="matches(m) ? bank : undefined" />
+          <div
+            v-for="c in m.actions"
+            :key="c.id"
+            class="proposal"
+            :class="{ processed: c.status !== 'pending' }"
+          >
+            <h4 v-if="c.status === 'pending'" class="row"><Sparkles />{{ names[c.kind] }}</h4>
+            <button
+              v-else
+              class="decision"
+              :aria-expanded="expanded.has(c.id)"
+              @click="toggleCard(c.id)"
+            >
+              <Check v-if="c.status === 'applied'" /><X v-else />
+              <span
+                >{{ c.status === 'applied' ? '已采纳' : '已略过' }} · {{ names[c.kind]
+                }}{{
+                  c.kind === 'create_plan_bundle' ? '（' + candidates(c).length + ' 套）' : ''
+                }}</span
+              >
+              <small>{{ expanded.has(c.id) ? '收起' : '查看详情' }}</small><ChevronDown />
+            </button>
+            <template v-if="c.status === 'pending' || expanded.has(c.id)">
+              <p>{{ c.reason }}</p>
+              <details v-if="c.old_value != null">
+                <summary>查看原值</summary>
+                <div class="pre">{{ describe(c.old_value) }}</div>
+              </details>
+              <div v-if="c.kind === 'create_plan_bundle'">
+                <section v-for="(p, i) in candidates(c)" :key="i" class="guide-note">
+                  <b>{{ p.title }}</b> · {{ p.guard_check?.valid ? '合规通过' : '需核对' }}
+                  <p v-for="a in p.config.task_allocations" :key="a.task_type">
+                    {{ a.task_type }} · AI {{ Number((a.ai_share * 100).toFixed(2)) }}%
+                  </p>
+                  <p>目标 · {{ p.design_goal }}</p>
+                  <p>预期收益 · {{ p.expected_benefit }}</p>
+                  <p>风险 · {{ p.potential_risk }}</p>
+                </section>
+              </div>
+              <div v-else class="pre proposed">{{ describe(c.edited ?? c.proposed) }}</div>
+              <div class="row wrap" v-if="c.status === 'pending'">
+                <button @click="apply(c, true)" :disabled="saving">略过</button
+                ><button v-if="c.kind !== 'prepare_inputs'" class="btn ml" @click="editing(c)">
+                  <Pencil />编辑</button
+                ><button class="primary" :disabled="saving" @click="apply(c)">
+                  <Check />{{
+                    c.kind === 'create_plan_bundle'
+                      ? '一键全部建为草稿'
+                      : c.kind === 'retest'
+                        ? '确认启动复验'
+                        : c.kind === 'prepare_inputs'
+                          ? '保存条件'
+                          : '采纳'
+                  }}
+                </button>
+              </div>
+            </template>
+          </div>
+        </article>
+      </div>
+      <button v-if="readingHistory" class="back-down" @click="bottom(true)">
+        回到底部<ArrowDown />
+      </button>
+    </div>
+    <div class="suggestions">
+      <div v-if="quickOpen" class="quick" @wheel="slide">
+        <button v-for="s in quick" :key="s" :disabled="pending || !chat" @click="send(s)">
+          {{ s }}
+        </button>
+      </div>
+      <button
+        class="quick-toggle"
+        :aria-expanded="quickOpen"
+        :aria-label="quickOpen ? '收起快捷提问' : '展开快捷提问'"
+        @click="quickOpen = !quickOpen"
       >
+        <template v-if="!quickOpen">快捷提问<ChevronUp /></template><ChevronDown v-else />
+      </button>
+    </div>
+    <div class="composer">
       <p class="error" v-if="error">{{ error }}<button @click="load">重新加载</button></p>
       <div v-if="attach" class="attachments">
         <label v-for="doc in ws.docs.filter((d) => d.status === 'ready')" :key="doc.id"
@@ -799,37 +838,38 @@ async function apply(c: Card, skip = false) {
         ><button class="btn" @click="fileInput?.click()"><FilePlus />上传并附加</button
         ><input hidden ref="fileInput" type="file" @change="upload" />
       </div>
-      <div v-if="ws.readyDocs.length" style="max-height: 72px; overflow: auto; font-size: 12px">
-        {{ selected.length ? '已自动参考：' : '未附加资料' }}
+      <div v-if="ws.readyDocs.length" class="references" @wheel="slide">
+        <small>{{ selected.length ? '参考' : '未附加资料' }}</small>
         <button
           v-for="doc in ws.readyDocs.filter((d) => selected.includes(d.id))"
           :key="doc.id"
-          class="chip"
           :title="'取消参考 ' + doc.name"
           @click="selected = selected.filter((id) => id !== doc.id)"
         >
-          {{ doc.name }} V{{ doc.version }} <X />
+          <FileText /><span>{{ doc.name }}</span> V{{ doc.version }}<X />
         </button>
       </div>
-      <div class="row">
-        <textarea
-          ref="entry"
-          v-model="input"
-          :rows="ws.guided ? (input.length > 48 ? 4 : 2) : input.length > 18 ? 2 : 1"
-          maxlength="12000"
-          @keydown.enter.exact.prevent="!$event.isComposing && send()"
-          aria-label="向 AI 助手提问"
-          placeholder="请输入你的问题或补充信息…"
-        ></textarea>
-        <button class="icon" @click="attach = !attach" title="附加资料">
-          <Paperclip /></button
-        ><button
+      <textarea
+        ref="entry"
+        v-model="input"
+        rows="1"
+        maxlength="12000"
+        @keydown.enter.exact="submit"
+        aria-label="向 AI 助手提问"
+        placeholder="输入问题或补充信息…"
+      ></textarea>
+      <div class="compose-actions row">
+        <small>{{ pending ? '正在生成…' : 'Enter 发送 · Shift+Enter 换行' }}</small>
+        <button class="icon ml" @click="attach = !attach" :aria-expanded="attach" title="附加资料">
+          <Paperclip />
+        </button>
+        <button
           class="primary"
           aria-label="发送"
-          :disabled="pending || !input.trim()"
+          :disabled="pending || !input.trim() || !chat"
           @click="send()"
         >
-          <Send />
+          <LoaderCircle v-if="pending" class="spin" /><Send v-else />
         </button>
       </div>
     </div>
@@ -904,11 +944,5 @@ async function apply(c: Card, skip = false) {
       <p v-if="formError" class="error">{{ formError }}</p>
       <button class="primary" @click="saveEdit" :disabled="saving">保存建议</button></Modal
     >
-    <DocPreview
-      v-if="preview"
-      :id="preview.id"
-      :locator="preview.loc"
-      @close="preview = undefined"
-    />
   </aside>
 </template>

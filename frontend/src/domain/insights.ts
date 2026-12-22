@@ -1,4 +1,4 @@
-import type { Comparison, Trial, Metric } from '../api';
+import { api, type Comparison, type Trial, type Metric } from '../api';
 import { titles, metric, fmt, change } from './metrics';
 const extra: Record<string, string> = {
   wait: '累计排队时间',
@@ -104,3 +104,95 @@ export function measures(trial: Trial, results: Comparison, category = '') {
   };
 }
 export const mins = (v: number) => Number(v.toFixed(2)) + ' 分钟';
+
+export type Evidence = {
+  run_id: string;
+  source: string;
+  plan_title: string;
+  task_id?: string;
+  wait_minutes?: number | null;
+  metrics?: Record<string, number | null>;
+  manual?: number;
+  handoff?: number;
+  review?: number;
+  other?: number;
+  human_minutes?: number;
+  seed?: number;
+  currency?: string;
+  arrivals?: Record<string, number>;
+  routed?: Record<string, number>;
+  shift_budget?: number | null;
+  target_share?: Record<string, number | null>;
+  actual_share?: Record<string, number | null>;
+};
+export type Base = { plan_title: string; run_id: string; evidence_ids: string[] };
+export type Retest = {
+  base_plan_version_id: string;
+  single_change: { path: string; old_value: number; new_value: number; reason: string };
+};
+type Finding = {
+  kind: string;
+  observation: string;
+  hypothesis: string;
+  evidence_ids: string[];
+  suggested_retest: Retest | null;
+};
+export type Insights = {
+  allocation_actuals: (Base & {
+    task_type: string;
+    target_share: number | null;
+    actual_share: number;
+    ai_count: number;
+    total: number;
+    seed: number;
+  })[];
+  human_ops_breakdown: (Base & {
+    manual: number;
+    handoff: number;
+    review: number;
+    other: number;
+    total: number;
+    verified: boolean;
+  })[];
+  cost_perspectives: (Base & {
+    currency: string;
+    operating_cost: number | null;
+    shift_budget: number | null;
+    released_hours: number | null;
+    human_cost: number | null;
+    ai_charge: number | null;
+    shift_payroll: number | null;
+    missing_reason: string | null;
+  })[];
+  key_findings: Finding[];
+  decision_matrix: (Base & {
+    goal: string;
+    reason: string;
+    alternatives: string[];
+    assumptions: string;
+    pilot: string;
+  })[];
+  evidence_bank: Record<string, Evidence>;
+};
+
+// A finished trial is immutable. Share the request with the briefing, scoped to
+// this workspace's trial object and category. Failed reads must remain retryable.
+const insights = new WeakMap<Trial, Map<string, Promise<Insights>>>();
+export function loadInsights(trial: Trial, category = '') {
+  const cache = insights.get(trial) ?? new Map<string, Promise<Insights>>();
+  insights.set(trial, cache);
+  let result = cache.get(category);
+  if (!result) {
+    result = api<Insights>(
+      'experiments/' +
+        trial.id +
+        '/insights' +
+        (category ? '?business_category=' + encodeURIComponent(category) : ''),
+    ).catch((error) => {
+      cache.delete(category);
+      throw error;
+    });
+    cache.set(category, result);
+  }
+  return result;
+}

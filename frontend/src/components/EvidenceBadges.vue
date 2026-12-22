@@ -1,22 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { titles } from '../domain/metrics';
-type Evidence = {
-  source: string;
-  plan_title: string;
-  task_id?: string;
-  wait_minutes?: number | null;
-  metrics?: Record<string, number | null>;
-  manual?: number;
-  handoff?: number;
-  review?: number;
-  other?: number;
-  human_minutes?: number;
-  seed?: number;
-  currency?: string;
-  arrivals?: Record<string, number>;
-  routed?: Record<string, number>;
-};
+import type { Evidence } from '../domain/insights';
 const props = defineProps<{ ids: string[]; bank: Record<string, Evidence> }>();
 const open = ref('');
 const active = computed(() => props.bank[open.value]);

@@ -226,12 +226,13 @@ export type WorkflowTrace = {
 export type ChatMessage = {
   context?: {
     workflow?: WorkflowTrace;
+    latest_report_id?: string;
     comparison_plan_ids?: string[];
     model_id?: string;
     step?: number;
     experiment_id?: string;
     run_id?: string;
-    comparison?: { business_category?: string };
+    comparison?: { business_category?: string; time_bucket?: string };
   };
   id: string;
   text: string;

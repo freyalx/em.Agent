@@ -2,67 +2,11 @@
 import EvidenceBadges from './EvidenceBadges.vue';
 import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, post, type Trial } from '../api';
+import { loadInsights, type Base, type Insights, type Retest } from '../domain/insights';
+import { post, type Trial } from '../api';
 import { useWorkspace } from '../store';
 import Modal from './Modal.vue';
 const tab = ref(0);
-type Base = { plan_title: string; run_id: string; evidence_ids: string[] };
-type Retest = {
-  base_plan_version_id: string;
-  single_change: { path: string; old_value: number; new_value: number; reason: string };
-};
-type Finding = {
-  kind: string;
-  observation: string;
-  hypothesis: string;
-  evidence_ids: string[];
-  suggested_retest: Retest | null;
-};
-type Insights = {
-  allocation_actuals: (Base & {
-    task_type: string;
-    target_share: number | null;
-    actual_share: number;
-    ai_count: number;
-    total: number;
-    seed: number;
-  })[];
-  human_ops_breakdown: (Base & {
-    manual: number;
-    handoff: number;
-    review: number;
-    other: number;
-    total: number;
-    verified: boolean;
-  })[];
-  cost_perspectives: (Base & {
-    currency: string;
-    operating_cost: number | null;
-    shift_budget: number | null;
-    released_hours: number | null;
-    human_cost: number | null;
-    ai_charge: number | null;
-    shift_payroll: number | null;
-    missing_reason: string | null;
-  })[];
-  key_findings: Finding[];
-  decision_matrix: (Base & {
-    goal: string;
-    reason: string;
-    alternatives: string[];
-    assumptions: string;
-    pilot: string;
-  })[];
-  evidence_bank: Record<
-    string,
-    {
-      metrics?: Record<string, number | null>;
-      source: string;
-      task_id?: string;
-      plan_title: string;
-    }
-  >;
-};
 const props = defineProps<{ category?: string }>();
 const ws = useWorkspace(),
   router = useRouter();
@@ -92,12 +36,7 @@ watch(
     error.value = '';
     if (!ws.trial) return;
     try {
-      const result = await api<Insights>(
-        'experiments/' +
-          ws.trial.id +
-          '/insights' +
-          (props.category ? '?business_category=' + encodeURIComponent(props.category) : ''),
-      );
+      const result = await loadInsights(ws.trial, props.category);
       if (live) data.value = result;
     } catch (e) {
       if (live) error.value = (e as Error).message;

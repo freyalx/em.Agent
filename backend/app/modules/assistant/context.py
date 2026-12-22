@@ -4,6 +4,7 @@ from app.modules.modeling.service import Reader, view
 from app.modules.plans.service import PlanService
 from app.modules.projects.models import Document
 from app.modules.projects.service import selected_fragments
+from app.modules.reports.models import Report
 from app.modules.reports.schemas import FindingListQuery
 from app.modules.reports.service import ReportService
 from app.modules.zpj_contracts import NotFoundError, ValidationError
@@ -40,6 +41,31 @@ def selected_comparison(data, query):
         if by_time:
             data.pop("trends", None)
     return data
+
+
+def recent_reports(db, project_id, experiment_id):
+    """Read metadata only, after project ownership and experiment membership checks."""
+    query = (
+        select(Report.id, Report.title, Report.created_at)
+        .where(Report.project_id == project_id)
+        .order_by(Report.created_at.desc(), Report.id.desc())
+    )
+
+    def summaries(condition, limit):
+        return [
+            {
+                "id": row.id,
+                "title": row.title,
+                "created_at": row.created_at.isoformat(),
+                "api_path": f"/api/v1/reports/{row.id}",
+            }
+            for row in db.execute(query.where(condition).limit(limit))
+        ]
+
+    return {
+        "saved_reports": summaries(Report.experiment_id == experiment_id, 5),
+        "project_reports": summaries(Report.experiment_id != experiment_id, 3),
+    }
 
 
 def collect(auth, conversation, q):
@@ -130,6 +156,9 @@ def collect(auth, conversation, q):
         exp = experiments.get_experiment(db, q.experiment_id)
         if exp.project_id != pid or model_id and exp.model_version_id != model_id:
             raise NotFoundError()
+        facts.update(recent_reports(db, pid, exp.id))
+        if facts["saved_reports"]:
+            context["latest_report_id"] = facts["saved_reports"][0]["id"]
         if exp.parent_experiment_id:
             facts["is_retest"] = True
             facts["single_change"] = exp.single_change

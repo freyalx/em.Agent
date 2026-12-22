@@ -120,6 +120,10 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await button('发送');
   const state = (await prompt).postDataJSON();
   expect(state.comparison_plan_ids).toHaveLength(3);
+  expect(Object.keys(state.ui_state.plan_display_names)).toEqual(
+    state.ui_state.selected_plan_titles,
+  );
+  expect(state.ui_state.plan_display_names[state.ui_state.baseline_title]).toBeTruthy();
   expect(state.model_id).toBeTruthy();
   expect(state.ui_state.footer_button).toEqual({ label: '启动仿真对比', disabled: false });
   expect(state.ui_state.loads[2].ai_allowed).toBe(false);
@@ -410,6 +414,26 @@ test('方案共创保留审批边界并允许在建稿前改名', async ({ page 
   await click('一键全部建为草稿');
   await expect(table.locator('thead th')).toHaveCount(7);
   await expect(table).toContainText('人工参照 · 确认前改名');
+  const decision = card.locator('.decision');
+  await expect(decision).toHaveAttribute('aria-expanded', 'false');
+  await expect(decision).toContainText('已采纳');
+  await expect(card.locator('.guide-note')).toHaveCount(0);
+  await decision.click();
+  await expect(card.locator('.guide-note')).toHaveCount(3);
+  await expect(card).toContainText('人工参照 · 确认前改名');
+  await expect(card.getByRole('button', { name: '一键全部建为草稿' })).toHaveCount(0);
+  const conversation = page.locator('.conversation');
+  await conversation.evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await expect.poll(() => conversation.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  await conversation.evaluate((e) => (e.scrollTop = 0));
+  await expect(page.locator('.back-down')).toBeVisible();
+  await click('回到底部');
+  await expect
+    .poll(() => conversation.evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop))
+    .toBeLessThan(1);
+  await expect(page.locator('.back-down')).toBeHidden();
+  await decision.click();
+  await expect(card.locator('.guide-note')).toHaveCount(0);
   await expect(table.getByRole('button', { name: '定版此稿' })).toHaveCount(4);
   await click('详细设置');
   await expect(table.locator('thead th')).toHaveCount(7);
@@ -531,12 +555,62 @@ test('项目资产与五步进度、运行事件回放播控、Mock 审计与 E1
   await expect(grid).toBeVisible();
   await click('追因复盘');
   await click('保存报告');
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/reports'),
+  );
   await click('确认保存报告');
+  const report = await (await saved).json();
   await expect(rail.locator('a[href="/me"] small')).toHaveText('1');
   await page.keyboard.press('Escape');
   await click('模拟对比');
   await expect(progress.locator('[aria-current=step]')).toHaveAccessibleName('模拟对比');
   await expect(progress.getByRole('button', { name: '追因复盘' }).locator('span')).toHaveText('✓');
+  const assistant = page.locator('.assistant');
+  await expect(assistant.locator('.conversation > details')).toHaveCount(0);
+  await expect(assistant.locator('.context-strip')).toContainText('模拟对比');
+  await click('收起快捷提问');
+  await expect(assistant.locator('.quick')).toBeHidden();
+  await click('展开快捷提问');
+  for (const name of ['.quick', '.references']) {
+    const row = assistant.locator(name);
+    await expect(row).toBeVisible();
+    expect(
+      await row.evaluate(
+        (el) => el.scrollHeight === el.clientHeight && getComputedStyle(el).overflowY === 'hidden',
+      ),
+    ).toBe(true);
+  }
+  const request = page.waitForRequest(
+    (r) => r.method() === 'POST' && r.url().endsWith('/messages'),
+  );
+  const quick = assistant.locator('.quick button').first();
+  const question = await quick.innerText();
+  await quick.click();
+  const payload = (await request).postDataJSON();
+  expect(payload.text).toBe(question);
+  expect(payload.ui_state.plan_display_names[payload.ui_state.baseline_title]).toContain('0% AI');
+  const reply = assistant.locator('.message.reply').last();
+  const pill = reply.getByRole('button', { name: 'E1', exact: true });
+  await expect(pill).toBeVisible({ timeout: 20000 });
+  await expect(reply.locator('.assistant-text')).not.toContainText('[E1]');
+  await expect(reply.locator('.assistant-text li strong').first()).toBeVisible();
+  await pill.click();
+  await expect(reply.locator('.e-summary')).toContainText('comparison');
+  await expect(reply.locator('.e-summary')).toContainText('平均办结');
+  await reply.locator('.tools [aria-expanded]').click();
+  await expect(reply.locator('.sources button').first()).toBeVisible();
+  const entry = page.getByLabel('向 AI 助手提问');
+  await entry.fill('把刚才的报告链接');
+  await entry.press('Shift+Enter');
+  await page.keyboard.insertText('和内容摘要给我');
+  await expect(entry).toHaveValue(/链接\n/);
+  await entry.press('Enter');
+  await expect(reply.locator('code')).toHaveText('/api/v1/reports/' + report.id, {
+    timeout: 20000,
+  });
+  await reply.getByRole('button', { name: '打开报告' }).click();
+  await expect(page.locator('dialog.document-view .readable .pre')).toHaveText(report.body);
+  await page.keyboard.press('Escape');
   await page.route('**/api/v1/me/reports?**', (route) =>
     route.fulfill({ status: 503, json: { message: '临时不可用' } }),
   );

@@ -384,18 +384,18 @@ export const useWorkspace = defineStore('workspace', () => {
     saveError = ref(false);
   const model = computed(() => models.value.find((x) => x.id === modelId.value));
   const root = computed(() => 'projects/' + project.value?.id);
-  const reportCount = ref(0);
+  const projectReports = ref<Pick<Report, 'id' | 'project_id' | 'experiment_id'>[]>([]);
+  const reportCount = computed(() => projectReports.value.length);
   let reportRequest = 0;
   async function refreshReportCount() {
     const id = project.value?.id;
     if (!id) return;
     const request = ++reportRequest;
     try {
-      const rows = await all<Pick<Report, 'project_id'>>('me/reports');
-      if (request === reportRequest)
-        reportCount.value = rows.filter((r) => r.project_id === id).length;
+      const rows = await all<Pick<Report, 'id' | 'project_id' | 'experiment_id'>>('me/reports');
+      if (request === reportRequest) projectReports.value = rows.filter((r) => r.project_id === id);
     } catch {
-      if (request === reportRequest) reportCount.value = 0;
+      if (request === reportRequest) projectReports.value = [];
     }
   }
   const completedSteps = computed(() => {
@@ -418,7 +418,7 @@ export const useWorkspace = defineStore('workspace', () => {
   function clear() {
     next();
     reportRequest++;
-    reportCount.value = 0;
+    projectReports.value = [];
     conversation.value = [];
     attachedIds.value = [];
     request++;
@@ -569,6 +569,7 @@ export const useWorkspace = defineStore('workspace', () => {
   return {
     project,
     reportCount,
+    projectReports,
     refreshReportCount,
     completedSteps,
     frozenPlans,

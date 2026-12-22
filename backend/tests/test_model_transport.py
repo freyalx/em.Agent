@@ -154,6 +154,9 @@ def wire(monkeypatch):
                         proposal("create_plan_bundle", facts["bundle_template"])
                     ),
                 ]
+            elif facts.get("saved_reports") and facts["question"] == "报告链接":
+                latest = facts["saved_reports"][0]
+                chunks = [latest["title"], latest["created_at"], latest["api_path"]]
             elif "insights" in facts:
                 chunks = ["未验证的数值 99999 分钟 ", "[E99]"]
             else:
@@ -312,3 +315,74 @@ def test_retest_context_over_http(http_trial):
         ask(c, q, step, experiment_id=child["id"])
         assert calls[-1][1]["is_retest"] is True
         assert calls[-1][1]["single_change"] == change
+
+
+def test_report_context_is_scoped_and_bounded(http_trial):
+    c, q, path, ids, _, calls = http_trial
+    experiment = ok(c.get(path))
+    eid = experiment["id"]
+    ask(c, q, 4, experiment_id=eid)
+    assert calls[-1][1]["saved_reports"] == []
+    assert calls[-1][1]["project_reports"] == []
+    change = {
+        "path": "role_capacities.finance",
+        "old_value": 1,
+        "new_value": 2,
+        "reason": "验证复验报告归属",
+    }
+    child = ok(
+        c.post(
+            path + "/retests",
+            json={
+                "base_plan_version_id": ids[1],
+                "compare_with_source": True,
+                "single_change": change,
+            },
+        )
+    )
+    child_path = "experiments/" + child["id"]
+    retest = finished(c, child_path)
+
+    def save(url, trial, n):
+        saved = []
+        for i in range(n):
+            payload = {
+                "title": f"复盘 {i}",
+                "run_ids": [trial["runs"][0]["id"]],
+                "summary_text": "不应发送给模型的报告正文",
+            }
+            saved.append(ok(c.post(url + "/reports", json=payload))["id"])
+        return saved[::-1]
+
+    parent_ids = save(path, experiment, 6)
+    child_ids = save(child_path, retest, 4)
+    state = {"plan_display_names": {"协作试点": "AI 预审 100%"}}
+    reply = ask(c, q, 5, "报告链接", experiment_id=eid, ui_state=state)
+    facts = calls[-1][1]
+    assert facts["ui_state"] == state
+    assert reply["context"]["latest_report_id"] == parent_ids[0]
+    assert "复盘 5" in reply["text"]
+    assert facts["saved_reports"][0]["created_at"] in reply["text"]
+    assert "/api/v1/reports/" + parent_ids[0] in reply["text"]
+    assert [r["id"] for r in facts["saved_reports"]] == parent_ids[:5]
+    assert [r["id"] for r in facts["project_reports"]] == child_ids[:3]
+    for row in facts["saved_reports"] + facts["project_reports"]:
+        assert set(row) == {"id", "title", "created_at", "api_path"}
+        assert row["api_path"] == "/api/v1/reports/" + row["id"]
+    assert "不应发送给模型的报告正文" not in json.dumps(facts, ensure_ascii=False)
+    user = {"email": "isolated-reader@example.org", "password": "review-isolation"}
+    ok(c.post("auth/register", json=user))
+    other = ok(c.post("projects", json={"name": "其他账户"}))
+    other_chat = chat(c, "projects/" + other["id"])
+    before = len(calls)
+    question = {
+        "client_id": "cross-account",
+        "step": 5,
+        "text": "报告链接",
+        "experiment_id": eid,
+    }
+    for uri in (q, other_chat):
+        response = c.post(uri, json=question)
+        assert response.status_code == 404
+        assert parent_ids[0] not in response.text
+    assert len(calls) == before

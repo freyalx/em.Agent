@@ -238,13 +238,6 @@
 .guided .proposal .proposed {
   max-height: 20rem;
 }
-.guided .composer textarea {
-  line-height: 1.55;
-}
-.guided .message .bubble,
-.guided .proposal {
-  font-size: 1.02rem;
-}
 @media (max-width: 760px) {
   .barline {
     grid-template-columns: 1fr 1.15fr 1fr;
