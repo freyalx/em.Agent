@@ -19,7 +19,17 @@ import {
   FileText,
   ScanText,
 } from '@lucide/vue';
-import { api, all, post, patch, steps, type Inputs, type ChatMessage, type Card } from '../api';
+import {
+  api,
+  all,
+  post,
+  patch,
+  steps,
+  type Inputs,
+  type ChatMessage,
+  type Card,
+  type Plan,
+} from '../api';
 import { useApp, useWorkspace } from '../store';
 import Modal from '../components/Modal.vue';
 const props = defineProps<{ step: number; primaryAction: string }>();
@@ -649,7 +659,7 @@ type Candidate = {
   expected_benefit: string;
   potential_risk: string;
   guard_check: { valid: boolean };
-  config: { task_allocations: { task_type: string; ai_share: number }[] };
+  config: Plan['config'];
 };
 function candidates(c: Card) {
   return ((c.edited ?? c.proposed) as { plans: Candidate[] }).plans;
@@ -679,7 +689,7 @@ async function apply(c: Card, skip = false) {
       return;
     }
     await flush();
-    const result = await post<{ target: { type: string; id: string } }>(
+    const result = await post<{ target: { type: string; id: string; plan_ids?: string[] } }>(
       key + '/apply',
       c.kind === 'retest' ? { confirm_start: true } : { expected_revision: c.base_revision },
     );
@@ -700,7 +710,10 @@ async function apply(c: Card, skip = false) {
     const next = ['', 'project', 'model', 'plan', 'experiment'].indexOf(result.target.type);
     if (result.target.type === 'plan_bundle' && props.step !== 3) emit('move', 3);
     if (next > 0 && next !== props.step) emit('move', next);
-    app.tell(c.kind === 'retest' ? '已启动复验' : '已采纳，主区域已更新');
+    if (result.target.type === 'plan_bundle' && result.target.plan_ids) {
+      const count = result.target.plan_ids.length;
+      app.tell(`已建 ${count} 套新草稿（跳过 ${candidates(c).length - count} 套重复配置）`);
+    } else app.tell(c.kind === 'retest' ? '已启动复验' : '已采纳，主区域已更新');
   } finally {
     saving.value = false;
   }
@@ -777,6 +790,11 @@ async function apply(c: Card, skip = false) {
               <div v-if="c.kind === 'create_plan_bundle'">
                 <section v-for="(p, i) in candidates(c)" :key="i" class="guide-note">
                   <b>{{ p.title }}</b> · {{ p.guard_check?.valid ? '合规通过' : '需核对' }}
+                  <small
+                    v-if="c.status === 'pending' && ws.hasPlanConfig(c.target_id, p.config)"
+                    class="chip"
+                    >与已有方案配置相同，采纳时自动跳过</small
+                  >
                   <p v-for="a in p.config.task_allocations" :key="a.task_type">
                     {{ a.task_type }} · AI {{ Number((a.ai_share * 100).toFixed(2)) }}%
                   </p>

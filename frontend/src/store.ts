@@ -20,6 +20,24 @@ import {
   type Comparison,
   type ChatMessage,
 } from './api';
+
+// Keep in sync with assistant.bundles.config_fingerprint.
+function configFingerprint(model: Model, config: Plan['config']) {
+  const sorted = (rows: unknown[][]) => rows.map((row) => JSON.stringify(row)).sort();
+  return JSON.stringify([
+    sorted(Object.entries({ ...model.content.capacities, ...config.role_capacities })),
+    sorted(
+      config.task_allocations.map((a) => [
+        a.task_type,
+        a.handler_type,
+        a.role_id ?? '',
+        a.ai_share,
+      ]),
+    ),
+    sorted(config.review_rules.map((r) => [r.reviewer_role_id, r.trigger, r.required])),
+  ]);
+}
+
 export const useApp = defineStore('session', () => {
   const user = ref<User | null>(null),
     projects = ref<Project[]>([]),
@@ -154,10 +172,15 @@ export const useWorkspace = defineStore('workspace', () => {
       return [...recent.slice(0, 3), selected];
     return recent;
   });
-  const labelPlans = computed(() => [...visiblePlans.value, ...choices.value]);
+  const labelPlans = computed(() => [
+    ...visiblePlans.value,
+    ...choices.value,
+    ...plans.value.filter((p) => p.model_version_id === modelId.value),
+  ]);
   const checks = ref<Record<string, { config: Plan['config'] }>>({});
+  let defaultsPending = false;
   watch(
-    () => [...new Set(labelPlans.value.map((p) => p.id))].sort().join(),
+    () => [...new Set(labelPlans.value.map((p) => p.id + ':' + p.revision))].sort().join(),
     async (key, _, cleanup) => {
       checks.value = {};
       if (!key) return;
@@ -167,11 +190,24 @@ export const useWorkspace = defineStore('workspace', () => {
       await Promise.allSettled(
         Array.from(ids, async (id) => {
           const model = await api<{ plan_checks: typeof checks.value }>('models/' + id);
-          if (live) Object.assign(checks.value, model.plan_checks);
+          if (!live) return;
+          Object.assign(checks.value, model.plan_checks);
+          if (defaultsPending && id === s.modelId) selectDefaults();
         }),
       ); // Keep original titles if a model is unavailable.
     },
   );
+  function hasPlanConfig(id: string | undefined, config: Plan['config']) {
+    const m = models.value.find((m) => m.id === id);
+    if (!m) return false;
+    const key = configFingerprint(m, config);
+    return plans.value.some(
+      (p) =>
+        p.model_version_id === id &&
+        checks.value[p.id] &&
+        configFingerprint(m, checks.value[p.id].config) === key,
+    );
+  }
   function choiceTitle(p: PlanHead) {
     const config = checks.value[p.id]?.config;
     const m = models.value.find((m) => m.id === p.model_version_id);
@@ -197,11 +233,28 @@ export const useWorkspace = defineStore('workspace', () => {
   watch(
     () => [...s.selectedPlans],
     (ids) => {
+      defaultsPending = false;
       if (!ids.includes(s.baselineId)) s.baselineId = ids[0] || '';
       invalidate();
     },
     { flush: 'sync' },
   );
+  function selectDefaults() {
+    const m = models.value.find((m) => m.id === s.modelId);
+    if (!m || choices.value.some((p) => !checks.value[p.id])) return;
+    const seen = new Set<string>();
+    const unique = choices.value.filter((p) => {
+      const key = configFingerprint(m, checks.value[p.id].config);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const defaults = unique.slice(0, 4);
+    const base = unique.find((p) => /人工|参照|基线/.test(p.title)) || defaults[0];
+    if (base && !defaults.includes(base)) defaults[3] = base;
+    s.selectedPlans = defaults.map((p) => p.id);
+    s.baselineId = base?.id || '';
+  }
   function initCompare(id = modelId.value, setup = s.setupMode || !trial.value) {
     if (s.modelId !== id) {
       changing = true;
@@ -224,11 +277,10 @@ export const useWorkspace = defineStore('workspace', () => {
     const key = choices.value.map((p) => p.id).join(',');
     if (key !== s.planKey) {
       s.planKey = key;
-      const defaults = choices.value.slice(0, 4);
-      const base = choices.value.find((p) => /人工|参照|基线/.test(p.title)) || defaults[0];
-      if (base && !defaults.includes(base)) defaults[3] = base;
-      s.selectedPlans = defaults.map((p) => p.id);
-      s.baselineId = base?.id || '';
+      s.selectedPlans = [];
+      // Plan summaries omit configs. Wait for plan_checks unless the user selects first.
+      defaultsPending = true;
+      selectDefaults();
     }
     s.setupMode = setup;
   }
@@ -581,6 +633,7 @@ export const useWorkspace = defineStore('workspace', () => {
     readyDocs,
     compareSetup,
     choices,
+    hasPlanConfig,
     initCompare,
     readTable,
     csvFiles,

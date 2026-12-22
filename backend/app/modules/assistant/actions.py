@@ -3,6 +3,7 @@ from app.modules.experiments.schemas import RetestCreateRequest
 from app.modules.experiments.service import ExperimentService, dispatch_experiment
 from app.modules.modeling.schemas import ModelContent
 from app.modules.modeling.service import Reader, reconcile_evidence
+from app.modules.plans.models import PlanVersion
 from app.modules.plans.schemas import PlanConfig, PlanCreateRequest
 from app.modules.plans.service import PlanService
 from app.modules.projects.schemas import ProjectEdit, Topic
@@ -11,7 +12,7 @@ from app.modules.zpj_contracts import ConflictError, NotFoundError, ValidationEr
 from pydantic import ValidationError as Invalid
 from sqlalchemy import select
 
-from .bundles import PlanBundle, checked_bundle
+from .bundles import PlanBundle, checked_bundle, config_fingerprint
 from .models import Action, Conversation, Message
 from .preparation import Scenario, compile_inputs
 
@@ -206,12 +207,21 @@ def apply_action(auth, key, body, worker):
             "target": {"type": "snapshot", "id": snap.id},
         }
     elif card.kind == "create_plan_bundle":
-        model = reader.load(target, pid)
+        # Serialize different cards for the same model before checking existing plans.
+        model = reader.load(target, pid, lock=True)
         reader.get_confirmed_model(pid, target)
         bundle = checked_bundle(model.content, value)
+        existing = {
+            config_fingerprint(model.content, config)
+            for config in db.scalars(
+                select(PlanVersion.config).filter_by(project_id=pid, model_version_id=target)
+            )
+        }
         service = PlanService(auth, reader)
         created = []
         for item in bundle["plans"]:
+            if config_fingerprint(model.content, item["config"]) in existing:
+                continue
             config = PlanConfig.model_validate(item["config"])
             config.notes.update(
                 {
@@ -233,6 +243,8 @@ def apply_action(auth, key, body, worker):
                 ),
             )
             created.append(draft.id)
+        if not created:
+            raise ConflictError("duplicate_plan_bundle", "已有相同配置方案，无需重复创建")
         receipt = {
             "action_id": key,
             "status": "applied",

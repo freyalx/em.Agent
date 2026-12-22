@@ -8,7 +8,7 @@ from dataclasses import replace
 import httpx
 import pytest
 from app.integrations.bottleneck_advisor import analyze_experiment_insights
-from app.modules.assistant.bundles import build_plan_bundle_candidates
+from app.modules.assistant.bundles import build_plan_bundle_candidates, config_fingerprint
 from app.modules.assistant.verification import verify_explanation
 from app.modules.experiments.schemas import RetestCreateRequest
 from app.modules.plans.service import PlanService
@@ -140,6 +140,66 @@ def confirmed(c):
     m = ok(c.post(p + "/models", json={"content": model(upload(c, p))}))["id"]
     ok(c.post("models/" + m + "/confirm", json={"expected_revision": 1}))
     return p, m, chat(c, p)
+
+
+def test_config_fingerprint_ignores_order_and_labels():
+    model = {"capacities": {"staff": 2, "review": 1}}
+    config = {
+        "task_allocations": [
+            {"task_type": t, "handler_type": "hybrid", "role_id": "staff", "ai_share": 0.5}
+            for t in ("a", "b")
+        ],
+        "review_rules": [
+            {"name": t, "trigger": "ai_task:" + t, "reviewer_role_id": "review"}
+            for t in ("a", "b")
+        ],
+    }
+    expected = config_fingerprint(model, config)
+    config["role_capacities"] = {"staff": 2}
+    config["task_allocations"].reverse()
+    config["review_rules"].reverse()
+    config["review_rules"][0]["name"] = "改名"
+    assert config_fingerprint(model, config) == expected
+    for field, change in [
+        ("task_allocations", {"ai_share": 0.51}),
+        ("task_allocations", {"role_id": "review"}),
+        ("review_rules", {"required": False}),
+        ("review_rules", {"trigger": "all"}),
+    ]:
+        other = deepcopy(config)
+        other[field][0].update(change)
+        assert config_fingerprint(model, other) != expected
+    config["role_capacities"]["staff"] = 3
+    assert config_fingerprint(model, config) != expected
+
+
+def test_bundle_skips_existing_configs_at_apply_time(client):  # noqa: F811
+    c = client
+    p, m, q = confirmed(c)
+    args = {"request_plan_bundle": True, "model_id": m}
+    reply = ask(c, q, 3, **args)
+    config = reply["actions"][0]["proposed"]["plans"][0]["config"]
+    config["role_capacities"] = {}
+    base = ok(
+        c.post(
+            p + "/plans",
+            json={"model_version_id": m, "title": "已有人工基线", "config": config},
+        )
+    )
+    ok(c.post("plans/" + base["id"] + "/freeze", json={"expected_revision": 1}))
+    url = action(reply) + "/apply"
+    receipt = ok(c.post(url, json={}))
+    assert ok(c.post(url, json={})) == receipt
+    ids = receipt["target"]["plan_ids"]
+    assert len(ids) == 2 and base["id"] not in ids
+    assert [
+        ok(c.get("plans/" + i))["config"]["task_allocations"][0]["ai_share"]
+        for i in ids
+    ] == [1, 0.5]
+    repeated = c.post(action(ask(c, q, 3, **args)) + "/apply", json={})
+    assert repeated.status_code == 409
+    assert repeated.json()["message"] == "已有相同配置方案，无需重复创建"
+    assert ok(c.get(p + "/plans"))["total"] == 3
 
 
 def test_bundle_atomic_and_insights(client, monkeypatch):  # noqa: F811

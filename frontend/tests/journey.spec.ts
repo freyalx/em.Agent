@@ -407,20 +407,22 @@ test('方案共创保留审批边界并允许在建稿前改名', async ({ page 
   await click('AI 智能生成多套候选方案');
   const card = page.locator('.proposal').last();
   await expect(card).toContainText('合规通过', { timeout: 20000 });
+  await expect(card.getByText('与已有方案配置相同，采纳时自动跳过')).toHaveCount(1);
   await expect(table.locator('thead th')).toHaveCount(4);
   await card.getByRole('button', { name: '编辑' }).click();
-  await page.locator('dialog input').first().fill('人工参照 · 确认前改名');
+  await page.locator('dialog input').nth(1).fill('全量预审 · 确认前改名');
   await click('保存建议');
   await click('一键全部建为草稿');
-  await expect(table.locator('thead th')).toHaveCount(7);
-  await expect(table).toContainText('人工参照 · 确认前改名');
+  await expect(page.getByText('已建 2 套新草稿（跳过 1 套重复配置）')).toBeVisible();
+  await expect(table.locator('thead th')).toHaveCount(6);
+  await expect(table).toContainText('全量预审 · 确认前改名');
   const decision = card.locator('.decision');
   await expect(decision).toHaveAttribute('aria-expanded', 'false');
   await expect(decision).toContainText('已采纳');
   await expect(card.locator('.guide-note')).toHaveCount(0);
   await decision.click();
   await expect(card.locator('.guide-note')).toHaveCount(3);
-  await expect(card).toContainText('人工参照 · 确认前改名');
+  await expect(card).toContainText('全量预审 · 确认前改名');
   await expect(card.getByRole('button', { name: '一键全部建为草稿' })).toHaveCount(0);
   const conversation = page.locator('.conversation');
   await conversation.evaluate((e) => (e.scrollTop = e.scrollHeight));
@@ -434,9 +436,33 @@ test('方案共创保留审批边界并允许在建稿前改名', async ({ page 
   await expect(page.locator('.back-down')).toBeHidden();
   await decision.click();
   await expect(card.locator('.guide-note')).toHaveCount(0);
-  await expect(table.getByRole('button', { name: '定版此稿' })).toHaveCount(4);
+  await expect(table.getByRole('button', { name: '定版此稿' })).toHaveCount(3);
   await click('详细设置');
-  await expect(table.locator('thead th')).toHaveCount(7);
+  await expect(table.locator('thead th')).toHaveCount(6);
+
+  // Reproduce a historical duplicate through the normal manual version API.
+  const project = new URL(page.url()).pathname.split('/')[2];
+  const plans = `/api/v1/projects/${project}/plans`;
+  const { items } = await (await page.request.get(plans)).json();
+  const base = items.find((p: { title: string }) => p.title === '方案 A 全人工');
+  const copy = await page.request.post(plans, {
+    data: { previous_version_id: base.id, title: '人工参照副本' },
+  });
+  expect(copy.ok()).toBeTruthy();
+  const { id, revision } = await copy.json();
+  const frozen = await page.request.post(`/api/v1/plans/${id}/freeze`, {
+    data: { expected_revision: revision },
+  });
+  expect(frozen.ok()).toBeTruthy();
+  await page.goto(`/projects/${project}/4`);
+  await page.getByText('选择方案与参照', { exact: true }).click();
+  const options = page.locator('details:has([aria-label="参照方案"])');
+  await expect(options.locator('input:checked')).toHaveCount(2);
+  await expect(page.getByLabel('参照方案')).toHaveValue(base.id);
+  const duplicate = options.locator(`input[value="${id}"]`);
+  await expect(duplicate).not.toBeChecked();
+  await duplicate.check();
+  await expect(options.locator('input:checked')).toHaveCount(3);
 });
 
 test('项目资产与五步进度、运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ page }) => {

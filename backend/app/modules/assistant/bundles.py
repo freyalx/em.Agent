@@ -26,6 +26,23 @@ class PlanBundle(Schema):
     plans: list[PlanBundleItem] = Field(min_length=3, max_length=3)
 
 
+def config_fingerprint(model: dict, config: dict) -> tuple:
+    """Compare effective staffing and routing, independent of labels and row order."""
+    plan = PlanConfig.model_validate(config)
+    return (
+        tuple(sorted((model["capacities"] | plan.role_capacities).items())),
+        tuple(
+            sorted(
+                (a.task_type, a.handler_type, a.role_id or "", a.ai_share)
+                for a in plan.task_allocations
+            )
+        ),
+        tuple(
+            sorted((r.reviewer_role_id, r.trigger, r.required) for r in plan.review_rules)
+        ),
+    )
+
+
 def build_plan_bundle_candidates(model: dict) -> dict:
     """Create three policy-constrained reference allocations for the confirmed model."""
     designs = [
