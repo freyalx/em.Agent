@@ -11,6 +11,7 @@ import {
   type User,
   type Topic,
   type Project,
+  type Report,
   type Doc,
   type Model,
   type PlanHead,
@@ -140,20 +141,35 @@ export const useWorkspace = defineStore('workspace', () => {
       .filter((p) => p.status === 'frozen' && p.model_version_id === s.modelId)
       .sort((a, b) => a.created_at.localeCompare(b.created_at)),
   );
+  const frozenPlans = computed(() =>
+    plans.value
+      .filter((p) => p.status === 'frozen')
+      .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+  );
+  // Share the same config-based names between the sidebar and comparison setup.
+  const visiblePlans = computed(() => {
+    const recent = frozenPlans.value.slice(0, 4);
+    const selected = plan.value;
+    if (selected?.status === 'frozen' && !recent.some((p) => p.id === selected.id))
+      return [...recent.slice(0, 3), selected];
+    return recent;
+  });
+  const labelPlans = computed(() => [...visiblePlans.value, ...choices.value]);
   const checks = ref<Record<string, { config: Plan['config'] }>>({});
   watch(
-    () => s.setupMode && s.modelId && s.planKey,
+    () => [...new Set(labelPlans.value.map((p) => p.id))].sort().join(),
     async (key, _, cleanup) => {
       checks.value = {};
       if (!key) return;
       let live = true;
       cleanup(() => (live = false));
-      try {
-        const model = await api<{ plan_checks: typeof checks.value }>('models/' + s.modelId);
-        if (live) checks.value = model.plan_checks;
-      } catch {
-        /* The original title remains available if label enrichment fails. */
-      }
+      const ids = new Set(labelPlans.value.map((p) => p.model_version_id));
+      await Promise.allSettled(
+        Array.from(ids, async (id) => {
+          const model = await api<{ plan_checks: typeof checks.value }>('models/' + id);
+          if (live) Object.assign(checks.value, model.plan_checks);
+        }),
+      ); // Keep original titles if a model is unavailable.
     },
   );
   function choiceTitle(p: PlanHead) {
@@ -368,10 +384,41 @@ export const useWorkspace = defineStore('workspace', () => {
     saveError = ref(false);
   const model = computed(() => models.value.find((x) => x.id === modelId.value));
   const root = computed(() => 'projects/' + project.value?.id);
+  const reportCount = ref(0);
+  let reportRequest = 0;
+  async function refreshReportCount() {
+    const id = project.value?.id;
+    if (!id) return;
+    const request = ++reportRequest;
+    try {
+      const rows = await all<Pick<Report, 'project_id'>>('me/reports');
+      if (request === reportRequest)
+        reportCount.value = rows.filter((r) => r.project_id === id).length;
+    } catch {
+      if (request === reportRequest) reportCount.value = 0;
+    }
+  }
+  const completedSteps = computed(() => {
+    const topic = project.value?.draft;
+    return [
+      !!(
+        topic?.question.trim() &&
+        topic.scenario.trim() &&
+        topic.goals.length &&
+        topic.evaluation.length
+      ),
+      models.value.some((m) => m.status === 'confirmed'),
+      frozenPlans.value.filter((p) => p.model_version_id === modelId.value).length >= 2,
+      trials.value.some((t) => t.status === 'completed'),
+      reportCount.value > 0,
+    ];
+  });
   let version = 0;
   const next = () => ++version;
   function clear() {
     next();
+    reportRequest++;
+    reportCount.value = 0;
     conversation.value = [];
     attachedIds.value = [];
     request++;
@@ -412,6 +459,7 @@ export const useWorkspace = defineStore('workspace', () => {
     ]);
     if (gen !== version) return;
     project.value = p;
+    void refreshReportCount();
     docs.value = d;
     models.value = m;
     modelId.value = m[0]?.id || '';
@@ -520,6 +568,11 @@ export const useWorkspace = defineStore('workspace', () => {
   }
   return {
     project,
+    reportCount,
+    refreshReportCount,
+    completedSteps,
+    frozenPlans,
+    visiblePlans,
     guided,
     answering,
     conversation,

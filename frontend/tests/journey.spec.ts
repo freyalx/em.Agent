@@ -158,6 +158,9 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await page.locator('.stagebar .primary').click();
   await page.getByTitle('记录发现').first().waitFor();
   await capture(page, 'review');
+  await expect(page.locator('.stepper .done span')).toHaveText(['✓', '✓', '✓', '✓']);
+  const reports = page.locator('.rail a[href="/me"] small');
+  await expect(reports).toHaveText('0');
   await expect(page.locator('.insights')).toContainText('人工操作构成拆解');
   await button('决策建议与复验');
   await expect(page.locator('.insights')).toContainText('面向管理层');
@@ -176,6 +179,7 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await page.getByText('已核对首条业务记录', { exact: false }).first().waitFor();
   await page.locator('.stagebar .primary').click();
   await button('确认保存');
+  await expect(reports).toHaveText('1');
   await expect(page.locator('.readable tbody').first().locator('tr')).toHaveCount(5);
   await expect(page.getByLabel('排班试算')).toContainText('整班预算');
   await expect(page.locator('.readable')).toContainText('已核对首条业务记录');
@@ -213,16 +217,30 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await page.locator('.projects .panel').first().click();
   await page.getByRole('heading', { name: '追因复盘', exact: true }).waitFor();
   await button('详细设置');
+  await expect(reports).toHaveText('1');
   await button('配置复验');
   await button('确认启动复验');
   await expect(page.getByRole('heading', { name: '模拟对比', exact: true })).toBeVisible();
   await page.locator('.bars-chart').waitFor({ timeout: 30000 });
   await expect(page.getByLabel('切换对比').locator('option:checked')).toContainText('容量复验');
+  await expect(page.locator('.stepper .done').last()).toHaveAccessibleName('追因复盘');
+  const history = page.locator('.rail section[aria-label="推演与复验"] .item');
+  await expect(history).toHaveCount(2);
+  await expect(history.first()).toContainText('复验');
+  await button('追因复盘');
+  await history.last().click();
+  await expect(history.last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/\/5$/);
+  await expect(page.getByLabel('对比历史').locator('option:checked')).not.toContainText('容量复验');
   await button('提出问题');
   await expect(page.getByLabel('问题描述')).toHaveValue(/保障人工复核/);
   await expect(page.locator('.proposal')).toContainText('已采纳');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByLabel('收起 AI 助手').click();
+  await page.getByRole('button', { name: '导航', exact: true }).click();
+  await expect(page.locator('.rail')).toBeVisible();
+  await button('关闭项目栏');
+  await expect(page.locator('.rail')).toBeHidden();
   await capture(page, 'mobile');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByLabel('展开 AI 助手').click();
@@ -241,10 +259,13 @@ test('空白项目、真实上传、手动建模、定版及版本隔离', async
   await page.locator('.welcome').getByText('新建项目').click();
   await page.getByPlaceholder('例如，客户服务 AI 应用工作区').fill('客服流程核对');
   await button('创建并进入');
-  await page.getByRole('button', { name: '模拟对比', exact: true }).first().click();
+  const progress = page.getByRole('navigation', { name: '决策流程' });
+  await expect(progress.getByRole('button')).toHaveCount(5);
+  await expect(progress.locator('.done')).toHaveCount(0);
+  await button('模拟对比');
   await button('返回补充方案');
   await expect(page).toHaveURL(/\/3$/);
-  await page.getByRole('button', { name: '提出问题', exact: true }).first().click();
+  await button('提出问题');
   await button('详细设置');
   await page.getByLabel('问题描述').fill('如何减轻人工坐席负担？');
   await page.getByLabel('业务目标', { exact: true }).fill('减少客服重复答复次数');
@@ -258,8 +279,20 @@ test('空白项目、真实上传、手动建模、定版及版本隔离', async
   await page.getByTitle('查看原文').click();
   await expect(page.locator('dialog')).toContainText('普通咨询由客服人工答复。');
   await page.getByLabel('关闭', { exact: true }).click();
+  await page.locator('.docs input[type=file]').setInputFiles({
+    name: '制度.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('新版由客服确认后办结。'),
+  });
+  const documents = page.locator('.rail section[aria-label="企业资料"] .item');
+  await expect(documents).toHaveText(['制度.txtV2']);
+  await documents.click();
+  await expect(page.locator('dialog .evidence-text')).toContainText('新版由客服确认后办结。');
+  await page.keyboard.press('Escape');
   await capture(page, 'small-desktop');
   await button('下一步：业务建模');
+  await expect(progress.locator('.done span')).toHaveText(['✓']);
+  await expect(progress.locator('[aria-current=step]')).toHaveAccessibleName('业务建模');
   await page.locator('.modeling .empty button').click();
   await button('添加岗位');
   await page.getByPlaceholder('岗位名称').fill('客服');
@@ -273,6 +306,8 @@ test('空白项目、真实上传、手动建模、定版及版本隔离', async
   await button('确认模型');
   await button('确认并保存');
   await button('下一步：方案共创');
+  await expect(progress.locator('.done span')).toHaveText(['✓', '✓']);
+  await expect(page.locator('.rail .model')).toContainText('已确认');
   await button('新建方案');
   await page.locator('dialog input').fill('人工基线');
   await button('创建草稿');
@@ -380,7 +415,7 @@ test('方案共创保留审批边界并允许在建稿前改名', async ({ page 
   await expect(table.locator('thead th')).toHaveCount(7);
 });
 
-test('运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ page }) => {
+test('项目资产与五步进度、运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ page }) => {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await page.goto('/login');
   await click('立即注册');
@@ -389,6 +424,25 @@ test('运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ 
   await click('注册并进入');
   await click('创建客服示例');
   await click('模拟对比');
+  const rail = page.locator('.rail');
+  const progress = page.locator('.stepper');
+  for (const name of ['提出问题', '业务建模', '方案共创', '模拟对比', '追因复盘']) {
+    await expect(rail.getByRole('button', { name, exact: true })).toHaveCount(0);
+    await expect(progress.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  const health = await (await page.request.get('/health')).json();
+  await expect(rail.locator('.runtime')).toContainText(
+    health.orchestrator === 'openjiuwen' ? 'openJiuwen' : '直连模式',
+  );
+  await expect(rail.locator('.runtime')).toContainText('演示模式');
+  await expect(rail.locator('.runtime')).toContainText('离线模式');
+  await expect(rail.locator('.runtime')).not.toContainText('AgentSociety');
+  await expect(rail.locator('.model')).toContainText('已确认');
+  await expect(rail).toContainText('客服业务量');
+  await expect(rail.locator('section[aria-label="定版方案"] .item')).toHaveCount(2);
+  await expect(rail.locator('section[aria-label="定版方案"]')).toContainText('0% AI');
+  await expect(progress.locator('.done span')).toHaveText(['✓', '✓', '✓']);
+  await expect(progress.locator('.done span').first()).toHaveCSS('color', 'rgb(8, 113, 80)');
   await click('确认条件并启动仿真');
   const grid = page.locator('.replay .deck');
   await grid.waitFor({ timeout: 40000 });
@@ -397,14 +451,27 @@ test('运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ 
   await expect(page.getByLabel('回放进度')).not.toHaveValue('0');
   await click('暂停');
   await click('回到起点');
-  for (const width of [1440, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(
-      await grid.evaluate(
-        (el) =>
-          el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth === innerWidth,
-      ),
-    ).toBe(true);
+  await expect(rail.locator('.item[aria-pressed=true] .completed')).toHaveCount(1);
+  await expect(rail).toContainText('主对比');
+  for (const width of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 760 });
+    for (const compact of [false, true]) {
+      await expect(rail).toHaveCSS(
+        'width',
+        (compact ? 56 : Math.min(256, Math.max(210, width * 0.15))) + 'px',
+      );
+      await expect(rail.locator('.runtime')).toBeInViewport({ ratio: 1 });
+      const overflow = await page.evaluate(() =>
+        ['html', '.rail', '.assets', '.workspace', 'main', '.stepper', '.replay', '.deck'].map(
+          (selector) => {
+            const el = document.querySelector(selector)!;
+            return el.scrollWidth - el.clientWidth;
+          },
+        ),
+      );
+      expect(Math.max(...overflow)).toBe(0);
+      await page.getByTitle(compact ? '展开项目栏' : '收起项目栏').click();
+    }
   }
   await page.locator('.audit > summary').click();
   await expect(page.locator('.audit')).toContainText('调度 mock');
@@ -453,6 +520,34 @@ test('运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ 
     await page.locator('.proof summary').click();
     await expect(page.locator('.proof pre')).toContainText('run_id');
   }
+  await rail.locator('.model').click();
+  await expect(page).toHaveURL(/\/2$/);
+  const plan = rail.locator('section[aria-label="定版方案"] .item').last();
+  await plan.click();
+  await expect(page).toHaveURL(/\/3$/);
+  await expect(plan).toHaveAttribute('aria-pressed', 'true');
+  await rail.locator('section[aria-label="推演与复验"] .item').click();
+  await expect(page).toHaveURL(/\/4$/);
+  await expect(grid).toBeVisible();
+  await click('追因复盘');
+  await click('保存报告');
+  await click('确认保存报告');
+  await expect(rail.locator('a[href="/me"] small')).toHaveText('1');
+  await page.keyboard.press('Escape');
+  await click('模拟对比');
+  await expect(progress.locator('[aria-current=step]')).toHaveAccessibleName('模拟对比');
+  await expect(progress.getByRole('button', { name: '追因复盘' }).locator('span')).toHaveText('✓');
+  await page.route('**/api/v1/me/reports?**', (route) =>
+    route.fulfill({ status: 503, json: { message: '临时不可用' } }),
+  );
+  const countFailure = page.waitForResponse(
+    (r) => r.url().includes('/api/v1/me/reports?') && r.status() === 503,
+  );
+  await page.reload();
+  await countFailure;
+  await expect(grid).toBeVisible();
+  await expect(rail.locator('a[href="/me"] small')).toHaveText('0');
+  await expect(progress.locator('.done span')).toHaveText(['✓', '✓', '✓']);
 });
 
 test('业务标签依据目标比例，保留自定义名称和岗位复验信息', () => {

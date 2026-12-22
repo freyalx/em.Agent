@@ -279,6 +279,7 @@ async function writeReport() {
       run_ids: ids,
       finding_ids: notes.filter((x) => ids.includes(x.run_id)).map((x) => x.id),
     });
+    void ws.refreshReportCount();
     saving.value = false;
   } finally {
     ws.busy = false;

@@ -1,19 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onUnmounted, nextTick, provide } from 'vue';
 import { onBeforeRouteUpdate, onBeforeRouteLeave, useRouter, useRoute } from 'vue-router';
-import {
-  MessageSquareMore,
-  Network,
-  UsersRound,
-  ChartColumnIncreasing,
-  MessageCircleMore,
-  Sparkles,
-  ArrowRight,
-  ArrowLeft,
-  BookmarkCheck,
-  Trash2,
-  PanelLeft,
-} from '@lucide/vue';
+import { Sparkles, ArrowRight, ArrowLeft, BookmarkCheck, Trash2, PanelLeft } from '@lucide/vue';
 import { steps, date } from '../api';
 import { useApp, useWorkspace } from '../store';
 import Header from '../components/Header.vue';
@@ -25,6 +13,7 @@ import Review from '../workspace/details/Review.vue';
 import Guide from '../workspace/Guide.vue';
 import Results from '../workspace/Results.vue';
 import '../styles/guide.css';
+import ProjectSidebar from '../workspace/ProjectSidebar.vue';
 import Assistant from '../workspace/Assistant.vue';
 const app = useApp(),
   ws = useWorkspace(),
@@ -38,8 +27,7 @@ const names = [
   '让各方案处理同一批任务，衡量收益、代价和未达成的目标。',
   '从运行记录中寻找差异的原因，验证改进建议能否成立。',
 ];
-const sections = [Topic, Modeling, Plans, Compare, Review],
-  icons = [MessageSquareMore, Network, UsersRound, ChartColumnIncreasing, MessageCircleMore];
+const sections = [Topic, Modeling, Plans, Compare, Review];
 const assistant = ref<InstanceType<typeof Assistant>>();
 async function organize(ids: string[]) {
   closed.value = false;
@@ -56,7 +44,8 @@ const stage = ref<{
   }>(),
   main = ref<HTMLElement>(),
   closed = ref(window.innerWidth <= 1000),
-  tiny = ref(false),
+  drawer = ref(false),
+  collapsed = ref(false),
   err = ref(''),
   moving = ref(false);
 const primaryAction = computed(() => {
@@ -96,7 +85,7 @@ watch(
   { immediate: true, flush: 'sync' },
 );
 watch(step, async () => {
-  tiny.value = false;
+  drawer.value = false;
   await nextTick();
   main.value?.scrollTo(0, 0);
 });
@@ -143,6 +132,31 @@ onUnmounted(() => ws.clear());
 async function move(n: number) {
   if (!ws.ready || moving.value) return;
   await router.push('/projects/' + current + '/' + n);
+}
+async function openAsset(kind: 'model' | 'plan' | 'trial', id: string) {
+  if (!ws.ready || moving.value) return;
+  const project = ws.project;
+  const target = kind === 'model' ? 2 : kind === 'plan' ? 3 : step.value === 5 ? 5 : 4;
+  moving.value = true;
+  try {
+    // Same-step jumps bypass the route guard. Save before replacing an edited plan.
+    if (step.value === target) await flush();
+    else if (await router.push('/projects/' + current + '/' + target)) return;
+    if (ws.project?.id !== project?.id || step.value !== target) return;
+    if (kind === 'plan') {
+      await ws.selectPlan(id);
+      if (ws.plan?.id === id) ws.modelId = ws.plan.model_version_id;
+    } else if (kind === 'trial') {
+      await ws.selectTrial(id);
+      if (ws.trial?.id === id) ws.compareSetup.setupMode = false;
+    }
+    drawer.value = false;
+    main.value?.scrollTo(0, 0);
+  } catch (e) {
+    app.fail(e);
+  } finally {
+    moving.value = false;
+  }
 }
 async function next() {
   if (moving.value) return;
@@ -193,29 +207,17 @@ function showChat() {
 }
 </script>
 <template>
-  <div class="shell" :class="[{ closed, mini: tiny, 'narrow-rail': step !== 1 }, 'page-' + step]">
-    <aside class="rail">
-      <RouterLink to="/" class="brand"><img src="/mark.svg" /><b>AI 入企沙盘</b></RouterLink>
-      <nav>
-        <button
-          v-for="(name, i) in steps"
-          :key="i"
-          :title="name"
-          :class="{ selected: step === i + 1 }"
-          :aria-label="name"
-          :disabled="!ws.ready || moving"
-          @click="move(i + 1)"
-        >
-          <component :is="icons[i]" /><span>{{ name }}</span>
-        </button>
-      </nav>
-      <svg viewBox="0 0 230 240" preserveAspectRatio="none" class="waves">
-        <path fill="#f9eade" d="M0 1 C95 2 160 102 230 114V240H0Z" />
-        <path fill="#f7e1cc" d="M0 32 C103 36 154 140 230 146V240H0Z" />
-      </svg>
-    </aside>
+  <div class="shell" :class="[{ closed, drawer, collapsed }, 'page-' + step]">
+    <ProjectSidebar
+      :key="ws.project?.id"
+      :collapsed="collapsed"
+      :moving="moving"
+      @toggle="collapsed = !collapsed"
+      @close="drawer = false"
+      @open="openAsset"
+    />
     <div class="body">
-      <button class="menu icon" aria-label="导航" @click="tiny = !tiny">
+      <button class="menu icon" aria-label="导航" :aria-expanded="drawer" @click="drawer = !drawer">
         <PanelLeft /></button
       ><Header compact />
       <div v-if="!ws.ready" class="empty">
@@ -228,14 +230,23 @@ function showChat() {
             <div class="heading">
               <div class="row">
                 <h1>{{ steps[step - 1] }}</h1>
-                <div class="stepper">
+                <div class="stepper" role="navigation" aria-label="决策流程">
                   <button
                     v-for="(name, i) in steps"
                     :key="i"
-                    :class="{ active: step === i + 1 }"
+                    :class="{
+                      active: step === i + 1,
+                      done: step !== i + 1 && ws.completedSteps[i],
+                    }"
+                    :aria-label="name"
+                    :aria-current="step === i + 1 ? 'step' : undefined"
+                    :aria-description="ws.completedSteps[i] ? '已完成' : '未完成'"
+                    :disabled="moving"
                     @click="move(i + 1)"
                   >
-                    <span>{{ i + 1 }}</span><b>{{ name }}</b>
+                    <span aria-hidden="true">{{
+                      step !== i + 1 && ws.completedSteps[i] ? '✓' : i + 1
+                    }}</span><b>{{ name }}</b>
                   </button>
                 </div>
               </div>

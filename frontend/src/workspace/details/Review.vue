@@ -187,6 +187,7 @@ async function submit() {
         run_ids: completed,
         finding_ids: notes.filter((f) => completed.includes(f.run_id)).map((f) => f.id),
       });
+      void ws.refreshReportCount();
       show('已保存到我的报告');
     } else if (panel.value === '记录发现' && ev.value) {
       const { event_id, task_id, seq, stage } = ev.value;
