@@ -36,7 +36,7 @@
 
 ## 4. 按官方样例打包
 
-[赛题详情](https://developer.huaweicloud.com/competition/information/1300000328/circumstance)写视频 3 分钟内、ZIP 不超过 500 MB。[开发说明第 4 节](https://developer.huaweicloud.com/competition/information/1300000328/html5)写视频 5 分钟内、单片不超过 500 MB。当前横屏视频为完整讲解版，先介绍平台功能，再从 04:10 开始演示虚构的门店技术支持案例。全长约 8 分 31 秒，1080p、50 帧、MP4，约 452 MB。时长超过两处要求，提交前需核对最终规则并剪辑。
+[赛题详情](https://developer.huaweicloud.com/competition/information/1300000328/circumstance)写视频 3 分钟内、ZIP 不超过 500 MB。[开发说明第 4 节](https://developer.huaweicloud.com/competition/information/1300000328/html5)写视频 5 分钟内、单片不超过 500 MB。[决赛演示视频](demo/em-agent.mp4)以出库审核为例，全长约 4 分 25 秒，1080p、30 fps、MP4，约 30 MB。成片符合上述 5 分钟口径，超过 3 分钟口径，提交前需核对最终规则。
 
 赛题详情沿用创意作品命名，决赛建议按 DEMO 专项说明命名为 `DEMO-em.Agent-AI入企沙盘.zip`。下列目录来自官网附件。源码放个人 GitHub 或 AtomGit，提交包只放仓库链接和材料。
 
