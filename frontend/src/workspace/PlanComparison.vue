@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoTip from '../components/InfoTip.vue';
 import AgentPipeline from '../components/AgentPipeline.vue';
 import { computed, inject, ref, watch } from 'vue';
 import { Sparkles } from '@lucide/vue';
@@ -91,26 +92,41 @@ async function freeze(id: string) {
 <template>
   <section class="panel stack plan-comparison">
     <div class="row wrap">
-      <h3>多方案横向配置对照表</h3>
+      <h3>
+        多方案横向配置对照表<InfoTip label="方案采纳说明"
+          >采纳后只创建草稿，可修改名称和分工。表内展示已保存配置，浅色行标出差异。</InfoTip
+        >
+      </h3>
       <button class="primary ml" :disabled="ws.busy || ws.answering" @click="generate(model.id)">
         <Sparkles />AI 智能生成多套候选方案
       </button>
     </div>
     <AgentPipeline :step="3" />
-    <small>采纳后只创建草稿，可修改名称和分工。表内展示已保存配置，浅色行标出差异。</small>
+
     <p v-if="error" class="error">{{ error }}</p>
     <div v-else-if="plans.length" class="scroll-table">
       <table>
         <thead>
           <tr>
             <th>配置</th>
-            <th v-for="p in plans" :key="p.id">{{ p.title }}</th>
+            <th v-for="p in plans" :key="p.id">{{ ws.choiceTitle(p) }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="r in rows" :key="r.title" :class="{ diff: r.diff }">
             <th>{{ r.title }}</th>
-            <td v-for="(v, i) in r.values" :key="i">{{ v }}</td>
+            <td v-for="(v, i) in r.values" :key="i">
+              <span v-if="r.title === '规则校验' && v === '通过'" class="valid">✓ 合规</span
+              ><template v-else
+                >{{ v }}
+                <div
+                  v-if="r.title.endsWith(' · AI') && v.endsWith('%')"
+                  class="share"
+                  :title="'AI ' + v + ' · 人工 ' + Number((100 - parseFloat(v)).toFixed(2)) + '%'"
+                >
+                  <div :style="{ width: v }"></div></div
+              ></template>
+            </td>
           </tr>
           <tr>
             <th>版本</th>
@@ -155,5 +171,23 @@ th {
 .diff {
   background: #fff4e2;
   color: #804214;
+}
+.share {
+  margin-top: 6px;
+  height: 6px;
+  background: #f0cfab;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.share div {
+  height: 100%;
+  background: #427cbe;
+}
+.valid {
+  color: #12674f;
+  background: #dff5ef;
+  border-radius: 20px;
+  padding: 3px 9px;
+  font-size: 0.84rem;
 }
 </style>

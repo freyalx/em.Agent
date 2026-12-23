@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoTip from '../components/InfoTip.vue';
 import { computed, inject, ref } from 'vue';
 import { FileText, Paperclip, Sparkles, MessageSquareText, Check, FolderOpen } from '@lucide/vue';
 import { post, patch, clone, type Model, type Plan } from '../api';
@@ -199,10 +200,17 @@ defineExpose({ next, prepare });
     </p>
     <template v-if="step === 1">
       <section class="brief">
-        <div class="kicker"><Sparkles />决策课题</div>
+        <div class="kicker">
+          <Sparkles />决策课题<InfoTip label="整理资料说明"
+            >整理时附上右侧已选的 {{ ws.attachedIds.length }} 份资料，最多 12 份。</InfoTip
+          >
+        </div>
         <template v-if="!topic.question">
           <h2>你希望 AI 帮团队解决什么问题？</h2>
-          <p>描述目前的工作方式和期望的变化。已有制度或业务记录可以直接附上。</p>
+          <div class="micro-steps">
+            <span>1. 描述或上传资料</span> → <span>2. AI 整理课题</span> →
+            <span>3. 进入业务建模</span>
+          </div>
           <textarea
             class="describe"
             v-model="typing"
@@ -226,8 +234,11 @@ defineExpose({ next, prepare });
             class="key-value"
           >
             <b>{{ key }}</b>
-            <div>
-              <p v-for="v in values" :key="v">{{ v }}</p>
+            <div
+              class="topic-points"
+              :class="{ 'goal-list': key === '希望改善', limits: key === '业务限制' }"
+            >
+              <span v-for="v in values" :key="v">{{ v }}</span>
               <span v-if="!values.length" class="muted">未提供</span>
             </div>
           </div></template
@@ -249,7 +260,6 @@ defineExpose({ next, prepare });
             <FileText />{{ d.name }}
             <small>{{ d.status === 'ready' ? '可引用' : d.error || d.status }}</small>
           </button>
-          <small>整理时附上右侧已选的 {{ ws.attachedIds.length }} 份资料，最多 12 份。</small>
         </div>
       </section>
     </template>
@@ -275,38 +285,32 @@ defineExpose({ next, prepare });
             <p>{{ c.summary }}</p>
           </details>
           <Flow :workflow="c.workflow" :rules="c.rules" />
-          <div class="people">
+          <div class="people roles">
             <span v-for="r in c.roles" :key="r.id"
-              >{{ r.name }} · {{ c.capacities[r.id] ?? '待确认' }} 人</span
+              >{{ r.name }} <b>{{ c.capacities[r.id] ?? '待确认' }} 人</b></span
             >
           </div>
-          <div v-for="r in c.rules" :key="r.id" class="key-value">
-            <b
-              >{{ r.task_type }} <RuleSource :rule="r" :content="c" @preview="preview = $event"
-            /></b>
-            <div>
-              {{ role(r.role_id) }}负责 ·
-              {{
-                r.human_only || !r.ai_allowed
-                  ? '仅限人工'
-                  : r.ai_reviewer_id
-                    ? 'AI 处理后由' + role(r.ai_reviewer_id) + '复核'
-                    : '允许 AI 参与'
-              }}
-              <details>
-                <summary>查看规则与依据</summary>
-                <p>{{ r.description }}</p>
-                <p v-if="r.manual_basis">{{ r.manual_basis }}</p>
-                <button
-                  class="source-text"
-                  v-for="e in c.evidence.filter((x) => x.rule_id === r.id)"
-                  :key="e.quote"
-                  @click="preview = { id: e.document_id, loc: e.locator }"
-                >
-                  {{ e.locator }} · {{ e.quote }}
-                </button>
-              </details>
-            </div>
+          <div v-for="r in c.rules" :key="r.id" class="rule-card">
+            <b>{{ r.task_type }}</b>
+            <span v-if="r.human_only || !r.ai_allowed" class="permission manual">仅限人工</span>
+            <span v-else-if="r.ai_reviewer_id" class="permission review">AI 预审 + 须复核</span>
+            <span v-else class="permission">允许 AI</span>
+            <span class="owner">{{ role(r.role_id) }}负责</span>
+            <RuleSource :rule="r" :content="c" @preview="preview = $event" />
+            <details>
+              <summary>详情</summary>
+              <p v-if="r.ai_reviewer_id">AI 处理后由{{ role(r.ai_reviewer_id) }}复核</p>
+              <p>{{ r.description }}</p>
+              <p v-if="r.manual_basis">{{ r.manual_basis }}</p>
+              <button
+                class="source-text"
+                v-for="e in c.evidence.filter((x) => x.rule_id === r.id)"
+                :key="e.quote"
+                @click="preview = { id: e.document_id, loc: e.locator }"
+              >
+                {{ e.locator }} · {{ e.quote }}
+              </button>
+            </details>
           </div>
           <details v-if="c.assumptions.length">
             <summary>核对推演假设（{{ c.assumptions.length }}）</summary>
@@ -357,78 +361,92 @@ defineExpose({ next, prepare });
         <p>返回业务建模，核实岗位和权限。</p>
       </section>
       <PlanComparison v-else :model="m" />
-      <section v-if="c && m?.status === 'confirmed'" class="brief">
-        <div class="row wrap">
-          <div class="kicker"><Sparkles />人机分工</div>
-          <select
-            v-if="drafts.length"
-            class="auto ml"
-            aria-label="选择分工方案"
-            :value="plan?.id"
-            @change="ws.selectPlan(($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="v in drafts" :key="v.id" :value="v.id">
-              {{ v.title }} · {{ v.status === 'draft' ? '草稿' : '已定版' }}
-            </option>
-          </select>
-        </div>
-        <h2>{{ plan?.title || '以现有岗位的人工处理方式作为参照' }}</h2>
-        <p v-if="!plan">可生成三套候选方案，核对差异后再决定是否建稿。</p>
-        <p v-else>
-          {{ fixed.length ? '对照方案 · ' + fixed.at(-1)?.title : '尚未建立参照方案' }}　{{
-            plan.status === 'draft' ? '可通过对话修改' : '已定版'
-          }}
-        </p>
-        <div v-for="r in c.rules" :key="r.id" class="key-value">
-          <b>{{ r.task_type }}</b>
-          <div v-if="plan">
-            <template
-              v-for="a in plan.config.task_allocations.filter((x) => x.task_type === r.task_type)"
-              :key="a.task_type"
+      <section v-if="c && m?.status === 'confirmed'" class="brief plan-focus">
+        <details :key="drafts.length > 0 ? 'plans' : 'empty'" :open="!drafts.length">
+          <summary>
+            {{
+              plan
+                ? '当前选中：' +
+                  ws.choiceTitle(plan) +
+                  ' · ' +
+                  (plan.status === 'draft' ? '草稿' : '已定版') +
+                  ' · 点击展开详情或用右侧助手微调'
+                : '人机分工详情与微调'
+            }}
+          </summary>
+          <div class="row wrap">
+            <div class="kicker"><Sparkles />人机分工</div>
+            <select
+              v-if="drafts.length"
+              class="auto ml"
+              aria-label="选择分工方案"
+              :value="plan?.id"
+              @change="ws.selectPlan(($event.target as HTMLSelectElement).value)"
             >
-              <strong v-if="a.ai_share"
-                >AI 处理 {{ Number((a.ai_share * 100).toFixed(1)) }}%</strong
-              >
-              <span v-if="a.ai_share"> · {{ role(a.role_id) }}接手异常任务</span>
-              <span v-else>{{ role(a.role_id) }}处理</span>
-              <span
-                v-for="v in plan.config.review_rules.filter(
-                  (x) =>
-                    x.required &&
-                    (['all', r.task_type].includes(x.trigger) ||
-                      (a.ai_share > 0 &&
-                        ['ai_handled', 'ai_task:' + r.task_type].includes(x.trigger))),
-                )"
-                :key="v.name"
-              >
-                · {{ role(v.reviewer_role_id) }}复核</span
-              >
-            </template>
+              <option v-for="v in drafts" :key="v.id" :value="v.id">
+                {{ v.title }} · {{ v.status === 'draft' ? '草稿' : '已定版' }}
+              </option>
+            </select>
           </div>
-          <div v-else>
-            {{ role(r.role_id) }}负责 ·
-            {{ r.human_only || !r.ai_allowed ? '仅限人工' : '可评估 AI 参与' }}
+          <h2>{{ plan?.title || '以现有岗位的人工处理方式作为参照' }}</h2>
+          <p v-if="!plan">可生成三套候选方案，核对差异后再决定是否建稿。</p>
+          <p v-else>
+            {{ fixed.length ? '对照方案 · ' + fixed.at(-1)?.title : '尚未建立参照方案' }}　{{
+              plan.status === 'draft' ? '可通过对话修改' : '已定版'
+            }}
+          </p>
+          <div v-for="r in c.rules" :key="r.id" class="key-value">
+            <b>{{ r.task_type }}</b>
+            <div v-if="plan">
+              <template
+                v-for="a in plan.config.task_allocations.filter((x) => x.task_type === r.task_type)"
+                :key="a.task_type"
+              >
+                <strong v-if="a.ai_share"
+                  >AI 处理 {{ Number((a.ai_share * 100).toFixed(1)) }}%</strong
+                >
+                <span v-if="a.ai_share"> · {{ role(a.role_id) }}接手异常任务</span>
+                <span v-else>{{ role(a.role_id) }}处理</span>
+                <span
+                  v-for="v in plan.config.review_rules.filter(
+                    (x) =>
+                      x.required &&
+                      (['all', r.task_type].includes(x.trigger) ||
+                        (a.ai_share > 0 &&
+                          ['ai_handled', 'ai_task:' + r.task_type].includes(x.trigger))),
+                  )"
+                  :key="v.name"
+                >
+                  · {{ role(v.reviewer_role_id) }}复核</span
+                >
+              </template>
+            </div>
+            <div v-else>
+              {{ role(r.role_id) }}负责 ·
+              {{ r.human_only || !r.ai_allowed ? '仅限人工' : '可评估 AI 参与' }}
+            </div>
           </div>
-        </div>
-        <div class="people">
-          <span v-for="r in c.roles" :key="r.id"
-            >{{ r.name }} · {{ plan?.config.role_capacities[r.id] ?? c.capacities[r.id] }} 人</span
-          >
-        </div>
-        <div class="row wrap actions">
-          <button v-if="!fixed.length" class="primary" :disabled="disabled" @click="compareHuman">
-            定版人工参照，请 AI 设计试点
-          </button>
-          <button
-            v-if="plan?.status === 'frozen'"
-            class="btn"
-            @click="makePlan(trialName(), plan.id)"
-            :disabled="disabled"
-          >
-            复制为新草稿
-          </button>
-          <button v-else class="btn" @click="discuss()"><MessageSquareText />描述分工要求</button>
-        </div>
+          <div class="people">
+            <span v-for="r in c.roles" :key="r.id"
+              >{{ r.name }} ·
+              {{ plan?.config.role_capacities[r.id] ?? c.capacities[r.id] }} 人</span
+            >
+          </div>
+          <div class="row wrap actions">
+            <button v-if="!fixed.length" class="primary" :disabled="disabled" @click="compareHuman">
+              定版人工参照，请 AI 设计试点
+            </button>
+            <button
+              v-if="plan?.status === 'frozen'"
+              class="btn"
+              @click="makePlan(trialName(), plan.id)"
+              :disabled="disabled"
+            >
+              复制为新草稿
+            </button>
+            <button v-else class="btn" @click="discuss()"><MessageSquareText />描述分工要求</button>
+          </div>
+        </details>
       </section>
     </template>
     <DocPreview

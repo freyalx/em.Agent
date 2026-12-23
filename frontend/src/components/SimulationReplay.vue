@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoTip from '../components/InfoTip.vue';
 import { computed, ref, watch } from 'vue';
 import { useApp, useWorkspace } from '../store';
 import { Maximize2, Layers } from '@lucide/vue';
@@ -277,7 +278,12 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
         </button>
       </div>
       <div class="head">
-        <b>{{ frame.label }}</b><small
+        <b
+          >{{ frame.label
+          }}<InfoTip label="回放口径"
+            >切换回放不改变分析对象。曲线按各方案回放进度对齐，共用同一指标的纵轴。等待按完成复核时入账。事件流仅展示本时段最近记录。</InfoTip
+          ></b
+        ><small
           >{{ executionSource(runs.find((r) => r.id === selected)) }} · 全部任务 · {{ index + 1 }} /
           {{ last + 1 }}</small
         >
@@ -328,14 +334,13 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
           </svg>
         </div>
       </div>
-      <small
-        >切换回放不改变分析对象。曲线按各方案回放进度对齐，共用同一指标的纵轴。等待按完成复核时入账。事件流仅展示本时段最近记录。</small
-      >
     </template>
     <div class="clock" v-if="settled && ready.length">
       <div class="head" v-if="!zoom">
-        <b>同步回放 · 时段 {{ index + 1 }} / {{ last + 1 }}</b
-        ><small>按各方案进度对齐 · 峰值按各时段末排队总数统计</small>
+        <b
+          >同步回放 · 时段 {{ index + 1 }} / {{ last + 1
+          }}<InfoTip label="同步回放口径">按各方案进度对齐 · 峰值按各时段末排队总数统计</InfoTip></b
+        >
       </div>
       <input
         aria-label="回放进度"

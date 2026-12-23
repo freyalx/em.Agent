@@ -72,8 +72,9 @@
   margin-top: 1.5rem;
   border-top: 1px solid var(--line);
   padding-top: 1rem;
-  display: grid;
-  gap: 0.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
 }
 .sources-list button {
   width: fit-content;
@@ -84,7 +85,7 @@
 }
 .guide .key-value {
   display: grid;
-  grid-template-columns: minmax(86px, 18%) 1fr;
+  grid-template-columns: minmax(86px, 18%) minmax(0, 1fr);
   gap: 1rem;
   border-top: 1px solid var(--line);
   padding: 1rem 0;
@@ -275,4 +276,111 @@
   .bartrack i {
     transition: none;
   }
+}
+.guide :is(.brief, .panel),
+.welcome {
+  border-radius: 14px;
+  border: 1px solid #e2e8ef;
+  box-shadow: 0 4px 18px #1a355608;
+}
+.guide .panel {
+  padding: clamp(16px, 1.3vw, 24px);
+}
+.guide small {
+  font-size: 0.82rem;
+  color: #586e85;
+}
+.topic-points,
+.rule-card,
+.micro-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.micro-steps {
+  color: #506884;
+  font-size: 0.88rem;
+}
+.topic-points span,
+.permission,
+.owner,
+.sources-list button {
+  padding: 0.35rem 0.8rem;
+  border-radius: 24px;
+  font-size: 0.9rem;
+  background: #edf4fd;
+  color: #24548c;
+  max-width: 100%;
+}
+.topic-points:not(.limits, .goal-list) span,
+.permission.review {
+  color: #126958;
+  background: #e2f5ef;
+}
+.limits span,
+.permission.manual {
+  color: #984417;
+  background: #fff0e2;
+}
+.goal-list {
+  display: grid;
+}
+.goal-list span {
+  background: none;
+  color: #304961;
+  padding: 0;
+  line-height: 1.9;
+}
+.goal-list span:before {
+  content: '•';
+  color: #8eb8ca;
+  margin-right: 0.7rem;
+}
+.guide .roles span {
+  border-radius: 12px;
+  padding: 0.6rem 0.9rem;
+  background: #f3f7fc;
+}
+.roles b {
+  margin-left: 8px;
+  padding: 3px 9px;
+  background: white;
+  border-radius: 8px;
+  color: #244f84;
+}
+.rule-card {
+  border: 1px solid #e0e8f0;
+  margin: 0.7rem 0;
+  padding: 0.8rem 1rem;
+  border-radius: 14px;
+}
+.rule-card .owner {
+  color: #52647a;
+  background: #f3f5f9;
+}
+.rule-card .chip {
+  margin-left: auto;
+}
+.rule-card details[open] {
+  width: 100%;
+}
+.rule-card summary,
+.plan-focus summary {
+  font-size: 0.9rem;
+}
+.guide .plan-focus {
+  margin-top: 1rem;
+  padding: 1rem 1.3rem;
+}
+.plan-focus details[open] summary {
+  margin-bottom: 1rem;
+}
+
+.guide .result-shell {
+  padding: clamp(14px, 1.5vw, 24px);
+}
+.sources-list button {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

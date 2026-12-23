@@ -118,3 +118,115 @@ export async function createExample() {
   }
   return api<Project>(root);
 }
+
+// Keep the uploaded materials identical to examples/出库审核, including line breaks.
+const policy = `出库审核制度（虚构联调资料）
+本轮只处理普通出库单和易碎品出库单。收单、分类和归档自动完成，不占用人手，出库单均审核通过后归档。
+单证员共2人，负责普通出库单。现行由单证员人工核对。试点允许 AI 预审。识别失败由单证员接手。凡 AI 经手的普通出库单，包括转人工的，必须在归档前由复核员逐单复核。
+复核员共1人，负责易碎品出库单。易碎品出库单一律由复核员人工核对，禁止使用 AI。
+希望缩短平均办结时长，同时观察复核排队和人工工时。
+`;
+const volumes = `任务类型,单量,人工分钟,AI分钟,转人工百分比,复核分钟,到达小时,人工时薪,AI单价
+普通出库单,96,8,1,10,2,8,50,0.2
+易碎品出库单,24,6,0,0,0,8,50,0.2
+`;
+
+export async function createWarehouseExample() {
+  const project = await post<Project>('projects', {
+    name: '电商仓储中心 AI 出库审核（推荐案例）',
+    draft: {
+      question: '不增加人员，怎样分配普通出库单的 AI 预审比例，才能缩短办结时间？',
+      scenario: '电商仓储 · 出库审核',
+      goals: ['缩短出库单平均办结时间', '减少复核环节排队'],
+      evaluation: ['平均办结时长', '复核累计等待', '运营成本', '整班预算'],
+      constraints: ['易碎品仅限人工', 'AI 经手逐单复核', '不增加编制'],
+    },
+  });
+  const root = 'projects/' + project.id;
+  async function upload(file: File) {
+    const form = new FormData();
+    form.set('file', file);
+    return post<Doc>(root + '/documents', form);
+  }
+  const doc = await upload(new File([policy], '出库审核制度.txt', { type: 'text/plain' }));
+  const csv = await upload(new File([volumes], '出库审核业务量.csv', { type: 'text/csv' }));
+  const capacities = { document_clerk: 2, reviewer: 1 };
+  const lines = policy.split('\n');
+  const rules = ['普通出库单', '易碎品出库单'].map((task_type, i) => ({
+    id: 'rule' + i,
+    task_type,
+    role_id: i ? 'reviewer' : 'document_clerk',
+    description: lines[i + 2],
+    ai_allowed: !i,
+    human_only: !!i,
+    ai_reviewer_id: i ? null : 'reviewer',
+  }));
+  const evidence = rules.flatMap((r, i) => [
+    { document_id: doc.id, rule_id: r.id, locator: '第' + (3 + i) + '行', quote: r.description },
+    {
+      document_id: csv.id,
+      rule_id: r.id,
+      locator: '第' + (2 + i) + '行',
+      quote: volumes.split('\n')[1 + i].replaceAll(',', ' '),
+    },
+  ]);
+  const edges = [
+    ['收单分类', '普通出库单人工审核'],
+    ['收单分类', '普通出库单 AI 预审'],
+    ['普通出库单 AI 预审', '识别失败转人工'],
+    ['识别失败转人工', '复核员逐单复核'],
+    ['普通出库单 AI 预审', '复核员逐单复核'],
+    ['收单分类', '易碎品出库单人工核对'],
+    ...['普通出库单人工审核', '复核员逐单复核', '易碎品出库单人工核对'].map((step) => [
+      step,
+      '归档',
+    ]),
+  ].map(([source, target]) => ({ source, target }));
+  const steps = [...new Set(edges.flatMap((e) => [e.source, e.target]))];
+  const content = {
+    summary: lines[1],
+    roles: [
+      { id: 'document_clerk', name: '单证员', description: '处理普通单和 AI 识别失败的普通单' },
+      { id: 'reviewer', name: '复核员', description: '复核 AI 经手的普通单，人工核对易碎品单' },
+    ],
+    capacities,
+    rules,
+    evidence,
+    workflow: { steps, edges },
+  };
+  const model = await post<Model>(root + '/models', { content });
+  await post('models/' + model.id + '/confirm', { expected_revision: model.revision });
+  for (const [title, share] of [
+    ['A · 现状人工审核（0%）', 0],
+    ['B · AI 全量预审（100%）', 1],
+    ['C · AI 部分预审（50%）', 0.5],
+  ] as const) {
+    const config = {
+      role_capacities: capacities,
+      task_allocations: rules.map((r) => ({
+        task_type: r.task_type,
+        role_id: r.role_id,
+        handler_type: r.human_only || !share ? 'human' : share === 1 ? 'ai' : 'hybrid',
+        ai_share: r.human_only ? 0 : share,
+      })),
+      review_rules: share
+        ? [
+            {
+              name: '普通出库单逐单复核',
+              trigger: 'ai_task:普通出库单',
+              reviewer_role_id: 'reviewer',
+              required: true,
+            },
+          ]
+        : [],
+    };
+    const plan = await post<Plan>(root + '/plans', {
+      model_version_id: model.id,
+      title,
+      change_note: '普通单 AI 预审 ' + share * 100 + '%，易碎品全部人工核对。',
+      config,
+    });
+    await post('plans/' + plan.id + '/freeze', { expected_revision: plan.revision });
+  }
+  return api<Project>(root);
+}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoTip from '../components/InfoTip.vue';
 import { retestQuestion, retestSummary } from '../domain/planLabel';
 import ResultViews from '../components/ResultViews.vue';
 import { ref, computed, inject, watch, onUnmounted } from 'vue';
@@ -394,68 +395,80 @@ defineExpose({ next, saveReport });
     </section>
     <section v-else-if="!trial || !c" class="brief">请先在模拟对比中运行方案。</section>
     <template v-else>
-      <section class="brief">
-        <div class="row wrap">
-          <div class="kicker">
-            <component :is="step === 4 ? ChartColumnIncreasing : Search" />{{
-              step === 4 ? '方案差异' : '运行证据'
-            }}
-          </div>
-          <select
-            class="ml auto"
-            :disabled="disabled"
-            :value="trial.id"
-            aria-label="切换对比"
-            @change="ws.selectTrial(($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="r in ws.trials" :key="r.id" :value="r.id">
-              {{ r.title || '复验' }} · {{ date(r.created_at) }}
-            </option>
-          </select>
-          <button
-            v-if="step === 4"
-            class="btn"
-            @click="
-              category = '';
-              setup = true;
-            "
-            :disabled="disabled"
-          >
-            新建对比
-          </button>
-        </div>
-        <h2>{{ focus?.question || trial.title }}</h2>
-        <p v-if="!finished">
-          {{ reconnect ? '正在重新连接' : statuses[trial.status] }} · 完成
-          {{ trial.completed_runs }} / {{ trial.total_runs }} 套方案
-        </p>
-        <p v-for="r in trial.runs.filter((r) => r.failure_reason)" :key="r.id" class="error">
-          {{ r.plan_title }} · {{ r.failure_reason }}
-        </p>
-        <div v-if="runs.length" class="row wrap controls">
-          <select class="auto" aria-label="分析方案" v-model="ws.runId" :disabled="ws.answering">
-            <option v-for="r in runs" :key="r.id" :value="r.id">
-              {{ versionName(r.id, r.plan_title)
-              }}{{
-                r.is_baseline && !versionName(r.id, r.plan_title).includes('参照') ? ' · 参照' : ''
+      <section class="brief result-shell">
+        <ResultViews :key="trial.id" :step="step" :category="category">
+          <template #filters>
+            <div class="kicker">
+              <component :is="step === 4 ? ChartColumnIncreasing : Search" />{{
+                step === 4 ? '方案差异' : '运行证据'
               }}
-            </option>
-          </select>
-          <select
-            class="auto"
-            aria-label="按业务类型查看"
-            v-model="category"
-            @change="detail = ''"
-            :disabled="ws.answering"
-          >
-            <option value="">全部任务</option>
-            <option v-for="x in c.available_business_categories" :key="x" :value="x">
-              {{ x }}
-            </option>
-          </select>
-          <span class="muted ml">{{ engine }}</span>
-        </div>
-        <ResultViews :key="trial.id" :step="step" :category="category" />
+            </div>
+            <select
+              class="ml auto"
+              :disabled="disabled"
+              :value="trial.id"
+              aria-label="切换对比"
+              @change="ws.selectTrial(($event.target as HTMLSelectElement).value)"
+            >
+              <option v-for="r in ws.trials" :key="r.id" :value="r.id">
+                {{ r.title || '复验' }} · {{ date(r.created_at) }}
+              </option>
+            </select>
+            <button
+              v-if="step === 4"
+              class="btn"
+              @click="
+                category = '';
+                setup = true;
+              "
+              :disabled="disabled"
+            >
+              新建对比
+            </button>
+            <template v-if="runs.length"
+              ><select
+                class="auto"
+                aria-label="分析方案"
+                v-model="ws.runId"
+                :disabled="ws.answering"
+              >
+                <option v-for="r in runs" :key="r.id" :value="r.id">
+                  {{ versionName(r.id, r.plan_title)
+                  }}{{
+                    r.is_baseline && !versionName(r.id, r.plan_title).includes('参照')
+                      ? ' · 参照'
+                      : ''
+                  }}
+                </option>
+              </select>
+              <select
+                class="auto"
+                aria-label="按业务类型查看"
+                v-model="category"
+                @change="detail = ''"
+                :disabled="ws.answering"
+              >
+                <option value="">全部任务</option>
+                <option v-for="x in c.available_business_categories" :key="x" :value="x">
+                  {{ x }}
+                </option>
+              </select>
+            </template>
+          </template>
+          <template #context>
+            <details class="result-question">
+              <summary>本轮课题</summary>
+              {{ focus?.question || trial.title }} · {{ engine }}
+            </details>
+            <p v-if="!finished">
+              {{ reconnect ? '正在重新连接' : statuses[trial.status] }} · 完成
+              {{ trial.completed_runs }} / {{ trial.total_runs }} 套方案
+            </p>
+            <p v-for="r in trial.runs.filter((r) => r.failure_reason)" :key="r.id" class="error">
+              {{ r.plan_title }} · {{ r.failure_reason }}
+            </p>
+          </template>
+        </ResultViews>
         <template v-if="step === 4 && chart">
           <div class="pills">
             <button
@@ -496,7 +509,9 @@ defineExpose({ next, saveReport });
               >{{ stageName(worst.stage) }}的累计等待最长，合计
               {{ mins(worst.total_wait_minutes) }}。</b
             >
-            <p>以下为该环节等待最久的一条记录，用于核对过程，不能代表平均情况。</p>
+            <InfoTip label="等待样本说明"
+              >以下为该环节等待最久的一条记录，用于核对过程，不能代表平均情况。</InfoTip
+            >
           </div>
           <p v-else>
             {{

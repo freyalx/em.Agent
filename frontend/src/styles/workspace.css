@@ -748,3 +748,12 @@
     }
   }
 }
+.welcome .warehouse {
+  background: #e7f4ef;
+  color: #12634f;
+  border-color: #bfdfd5;
+}
+.welcome section {
+  gap: 12px;
+  min-width: 0;
+}

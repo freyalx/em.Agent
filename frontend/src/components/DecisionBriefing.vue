@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import InfoTip from '../components/InfoTip.vue';
 import EvidenceBadges from './EvidenceBadges.vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { loadInsights, type Base, type Insights, type Retest } from '../domain/insights';
 import { post, type Trial } from '../api';
@@ -25,6 +26,68 @@ const data = ref<Insights>(),
 function number(n: number | null, factor = 1) {
   return n == null ? '—' : Number((n * factor).toFixed(2));
 }
+function decimal(value: number | null) {
+  return value == null ? '—' : value.toFixed(2);
+}
+const metrics = computed(() => {
+  const result = data.value;
+  if (!result) return [];
+  const rows = result.cost_perspectives.map((c) => {
+    const e = result.evidence_bank[c.evidence_ids[0]];
+    return {
+      id: c.run_id,
+      title: name(c),
+      values: [
+        e?.metrics?.response_time_minutes ?? null,
+        c.operating_cost,
+        e?.wait_minutes ?? null,
+      ],
+    };
+  });
+  return ['平均办结', '运营成本', '复核累计等待'].map((title, i) => {
+    const values = rows.map((r) => r.values[i]).filter((v): v is number => v != null);
+    const best = values.length >= 2 ? Math.min(...values) : null;
+    const max = Math.max(0, ...values);
+    return {
+      title,
+      unit: i === 1 ? result.cost_perspectives[0]?.currency : '分钟',
+      items: rows.map((r) => {
+        const value = r.values[i];
+        return {
+          id: r.id,
+          title: r.title,
+          value,
+          best: best !== null && value === best,
+          width: max && value != null ? (100 * value) / max : 0,
+        };
+      }),
+    };
+  });
+});
+const headlines = computed(() => {
+  const result = data.value;
+  if (!result) return [];
+  const lines = result.decision_matrix
+    .filter((m) => ['最短办结时间', '最低运营成本'].includes(m.goal))
+    .map((m) => {
+      const cost = m.goal === '最低运营成本';
+      const row = metrics.value[cost ? 1 : 0];
+      const value = row.items.find((x) => x.id === m.run_id)?.value;
+      const wait = metrics.value[2].items.find((x) => x.id === m.run_id)?.value;
+      return (
+        m.goal +
+        ' · ' +
+        name(m) +
+        '（' +
+        (value == null ? m.reason : decimal(value) + ' ' + row.unit) +
+        (cost && wait != null ? '，复核累计等待 ' + decimal(wait) + ' 分钟' : '') +
+        '）'
+      );
+    });
+  return lines.length
+    ? lines
+    : [result.key_findings[0]?.observation || '缺少可用于推荐的完整指标。'];
+});
 watch(
   () => [ws.trial?.id, props.category],
   async (_, __, cleanup) => {
@@ -68,39 +131,24 @@ async function start() {
   <div class="stack insights">
     <p class="error" v-if="error">{{ error }}</p>
     <template v-if="data">
-      <header class="panel stack">
-        <h3>决策简报 · {{ category || '全部任务' }}</h3>
-        <div class="kpis">
-          <div v-for="c in data.cost_perspectives" :key="c.run_id">
-            <b>{{ name(c) }}</b>
-            <strong
-              >{{
-                number(
-                  data.evidence_bank[c.evidence_ids[0]]?.metrics?.response_time_minutes ?? null,
-                )
-              }}
-              分钟</strong
-            >
-            <small>平均办结 · 运营成本 {{ number(c.operating_cost) }} {{ c.currency }}</small>
-          </div>
-        </div>
-        <nav aria-label="简报分层">
-          <button
-            v-for="(title, index) in [
-              '概览',
-              '核心发现 (' + data.key_findings.length + ')',
-              '决策建议与复验',
-              '局限与边界',
-              '证据库 (' + Object.keys(data.evidence_bank).length + ')',
-            ]"
-            :key="index"
-            :aria-pressed="tab === index"
-            @click="tab = index"
-          >
-            {{ title }}
-          </button>
-        </nav>
-      </header>
+      <nav aria-label="简报分层">
+        <button
+          v-for="(title, index) in [
+            '概览',
+            '核心发现 (' + data.key_findings.length + ')',
+            '决策建议与复验',
+            '数据明细',
+            '局限与边界',
+            '证据库 (' + Object.keys(data.evidence_bank).length + ')',
+          ]"
+          :key="index"
+          :aria-pressed="tab === index"
+          @click="tab = index"
+        >
+          {{ title }}
+        </button>
+      </nav>
+
       <section v-if="tab === 1" class="panel stack">
         <h3>核心发现</h3>
         <p v-if="!data.key_findings.length">当前可比记录中未发现反向变化。</p>
@@ -118,12 +166,12 @@ async function start() {
           </button>
         </article>
       </section>
-      <section v-else-if="tab === 4" class="panel stack">
+      <section v-else-if="tab === 5" class="panel stack">
         <h3>证据库</h3>
         <p>点击编号展开当前筛选范围的证据，原始字段保留完整精度。</p>
         <EvidenceBadges :ids="Object.keys(data.evidence_bank)" :bank="data.evidence_bank" />
       </section>
-      <section v-else-if="tab === 3" class="panel stack">
+      <section v-else-if="tab === 4" class="panel stack">
         <h3>局限与边界</h3>
         <p>
           结论仅针对本轮的输入快照、随机种子与已完成方案。按任务筛选后不分摊整班工资。实际分流可能偏离目标比例。
@@ -178,33 +226,67 @@ async function start() {
           </article>
         </template>
       </section>
-      <template v-else>
-        <section class="panel stack">
-          <h3>三口径成本</h3>
+      <template v-else-if="tab === 0">
+        <div class="takeaway">
+          <strong v-for="line in headlines" :key="line">{{ line }}</strong>
+        </div>
+        <div class="metric-grid">
+          <article v-for="metric in metrics" :key="metric.title">
+            <b>{{ metric.title }} · {{ metric.unit }}</b>
+            <div
+              class="sample"
+              v-for="item in metric.items"
+              :key="item.id"
+              :class="{ winner: item.best }"
+            >
+              <small>{{ item.title }}</small>
+              <div class="value">
+                <strong>{{ decimal(item.value) }}</strong
+                ><span v-if="item.best">最低</span>
+              </div>
+              <div v-if="item.value != null" class="track">
+                <div :style="{ width: item.width + '%' }"></div>
+              </div>
+            </div>
+          </article>
+        </div>
+        <section>
+          <h3>
+            三口径成本<InfoTip label="三口径成本说明"
+              >以基线人工工时为参照，释放工时不等于直接节省现金工资。整班工资不含班后加班费。按任务筛选时不分摊整班工资。—
+              表示缺少依据或不适用。</InfoTip
+            >
+          </h3>
           <div class="cost-grid">
             <article v-for="c in data.cost_perspectives" :key="c.run_id">
               <b>{{ name(c) }}</b>
-              <p>
-                模拟工时运营成本 <strong>{{ number(c.operating_cost) }} {{ c.currency }}</strong>
-              </p>
-              <small>人工 {{ number(c.human_cost) }} + AI {{ number(c.ai_charge) }}</small>
-              <p>
-                固定整班排班预算 <strong>{{ number(c.shift_budget) }} {{ c.currency }}</strong>
-              </p>
-              <small>整班工资 {{ number(c.shift_payroll) }} + AI {{ number(c.ai_charge) }}</small>
-              <p>
-                AI 释放人工工时 <strong>{{ number(c.released_hours) }} 小时</strong>
-              </p>
-              <small v-if="c.missing_reason">{{ c.missing_reason }}</small>
+              <div class="value" title="模拟工时运营成本">
+                <strong>{{ decimal(c.operating_cost) }}</strong> {{ c.currency }}
+                <InfoTip :label="name(c) + '成本构成'"
+                  >模拟工时运营成本：人工 {{ number(c.human_cost) }} + AI
+                  {{ number(c.ai_charge) }}。固定整班排班预算：整班工资
+                  {{ number(c.shift_payroll) }} + AI {{ number(c.ai_charge) }}。{{
+                    c.missing_reason
+                  }}</InfoTip
+                >
+              </div>
+              <small
+                >整班预算 <b>{{ decimal(c.shift_budget) }} {{ c.currency }}</b></small
+              >
+              <small
+                >释放工时 <b>{{ number(c.released_hours) }} 小时</b></small
+              >
             </article>
           </div>
-          <small
-            >以基线人工工时为参照，释放工时不等于直接节省现金工资。整班工资不含班后加班费。按任务筛选时不分摊整班工资。—
-            表示缺少依据或不适用。</small
-          >
         </section>
+      </template>
+      <template v-else>
         <section class="panel stack">
-          <h3>目标与实际 AI 分担比例</h3>
+          <h3>
+            目标与实际 AI 分担比例<InfoTip label="分流抽样说明"
+              >按种子逐单随机抽样，实际分担比例可能偏离配置目标。</InfoTip
+            >
+          </h3>
           <div class="scroll-table">
             <table>
               <thead>
@@ -229,7 +311,7 @@ async function start() {
               </tbody>
             </table>
           </div>
-          <small>按种子逐单随机抽样，实际分担比例可能偏离配置目标。</small>
+
           <h3>人工操作构成拆解</h3>
           <div class="scroll-table">
             <table>
@@ -282,22 +364,85 @@ async function start() {
   </div>
 </template>
 <style scoped>
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  gap: 8px;
-}
-.kpis div {
+.takeaway {
   display: grid;
   gap: 4px;
-  padding: 12px;
-  background: #edf4fb;
-  border-radius: 12px;
+  color: #154e59;
+  background: linear-gradient(105deg, #e4f5ef, #edf4ff);
+  padding: 14px 18px;
+  border-radius: 14px;
+  border-left: 4px solid #218474;
   overflow-wrap: anywhere;
 }
-.kpis strong {
-  font-size: 1.15rem;
-  color: #244e7b;
+.metric-grid,
+.cost-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 14px;
+}
+.metric-grid article,
+.cost-grid article {
+  border-radius: 14px;
+  border: 1px solid #e1e8ef;
+  background: #fff;
+  font-size: 0.9rem;
+  min-width: 0;
+}
+.sample {
+  margin-top: 12px;
+}
+.value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  line-height: 1.35;
+  margin: 4px 0;
+}
+.value strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  color: #183d65;
+}
+.value span {
+  color: #10664a;
+  background: #def5ea;
+  padding: 2px 7px;
+  border-radius: 20px;
+  font-size: 0.78rem;
+}
+.track {
+  height: 5px;
+  border-radius: 8px;
+  background: #e5ecf5;
+  overflow: hidden;
+}
+.track div {
+  height: 100%;
+  background: #6287b8;
+}
+.winner .track div {
+  background: #1e947b;
+}
+.winner strong {
+  color: #10705b;
+}
+.cost-grid {
+  margin-top: 10px;
+}
+.cost-grid article {
+  background: #f6f9fc;
+}
+.cost-grid small {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.insights small {
+  color: #52677f;
+  font-size: 0.82rem;
 }
 nav {
   display: flex;
@@ -336,11 +481,6 @@ th {
   border-bottom: 1px solid #dae3ec;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-.cost-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
-  gap: 12px;
 }
 article {
   padding: 14px;

@@ -31,7 +31,7 @@ import { useApp } from '../store';
 import Header from '../components/Header.vue';
 import Modal from '../components/Modal.vue';
 import ReportView from '../components/ReportView.vue';
-import { createExample } from '../domain/example';
+import { createExample, createWarehouseExample } from '../domain/example';
 const app = useApp(),
   route = useRoute(),
   router = useRouter(),
@@ -105,13 +105,16 @@ async function run(fn: () => Promise<void>) {
     busy.value = false;
   }
 }
-function create(sample = false) {
+function create(sample?: 'service' | 'warehouse') {
   return run(async () => {
-    const project = sample
-      ? await createExample()
-      : await post<Project>('projects', { name: name.value.trim() });
+    const project =
+      sample === 'warehouse'
+        ? await createWarehouseExample()
+        : sample
+          ? await createExample()
+          : await post<Project>('projects', { name: name.value.trim() });
     await app.load();
-    await router.push('/projects/' + project.id + '/1');
+    await router.push('/projects/' + project.id + (sample === 'warehouse' ? '/4' : '/1'));
   });
 }
 watch(selected, async (id, _, onCleanup) => {
@@ -166,13 +169,19 @@ async function logout() {
         <h1>{{ app.user?.nickname }}，你好</h1>
         <p>从一个业务问题开始，逐步找到适合团队的 AI 应用方式。</p>
       </div>
-      <div class="row wrap">
-        <button class="btn" :disabled="busy" @click="create(true)">
-          <Layers />{{ busy ? '正在准备…' : '创建客服示例' }}</button
-        ><button class="primary" :disabled="busy" @click="show('新建项目')">
-          <Plus />新建项目
-        </button>
-      </div>
+      <section class="stack" aria-label="快速体验">
+        <strong>快速体验</strong>
+        <div class="row wrap">
+          <button class="primary" :disabled="busy" @click="show('新建项目')">
+            <Plus />新建项目
+          </button>
+          <button class="btn warehouse" :disabled="busy" @click="create('warehouse')">
+            <Layers />体验仓储案例（推荐）
+          </button>
+          <button class="btn" :disabled="busy" @click="create('service')">创建客服示例</button>
+        </div>
+        <small v-if="busy" role="status">正在准备…</small>
+      </section>
     </div>
     <template v-else>
       <div class="panel row wrap profile">

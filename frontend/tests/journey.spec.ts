@@ -171,6 +171,7 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await expect(page.locator('.stepper .done span')).toHaveText(['✓', '✓', '✓', '✓']);
   const reports = page.locator('.rail a[href="/me"] small');
   await expect(reports).toHaveText('0');
+  await button('数据明细');
   await expect(page.locator('.insights')).toContainText('人工操作构成拆解');
   await button('决策建议与复验');
   await expect(page.locator('.insights')).toContainText('面向管理层');
@@ -773,4 +774,71 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
   } finally {
     server.close();
   }
+});
+
+test('仓储快捷入口、逐字证据、方案占比与六层简报在三档宽度可用', async ({ page }) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  async function widths() {
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            Array.from(
+              document.querySelectorAll(
+                'html,main,.home,.workspace,.guide,.brief,.plan-comparison,.views,.deck,.insights,.metric-grid,.cost-grid',
+              ),
+            )
+              .filter((e) => e.scrollWidth > e.clientWidth)
+              .map((e) => e.className),
+          ),
+        )
+        .toEqual([]);
+    }
+  }
+  await page.goto('/login');
+  await click('立即注册');
+  await page.locator('input[type=email]').fill(randomUUID() + '@example.org');
+  await page.locator('input[type=password]').fill(randomUUID());
+  await click('注册并进入');
+  await expect(page.getByText('快速体验')).toBeVisible();
+  await widths();
+  await click('体验仓储案例（推荐）');
+  await expect(page.locator('.guide')).toContainText('120 单');
+  await click('提出问题');
+  await expect(page.locator('.topic-points')).toHaveCount(3);
+  await widths();
+  const tip = page.getByLabel('整理资料说明');
+  await tip.focus();
+  await expect(page.getByRole('tooltip')).toContainText('最多 12 份');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await click('业务建模');
+  await expect(page.locator('.rule-card')).toHaveCount(2);
+  await widths();
+  await click('原文依据 · 第4行');
+  await expect(page.locator('dialog .highlight')).toContainText(
+    '易碎品出库单一律由复核员人工核对，禁止使用 AI。',
+  );
+  await page.keyboard.press('Escape');
+  await click('方案共创');
+  await expect(page.locator('.valid')).toHaveCount(3);
+  await expect(page.locator('.share')).toHaveCount(6);
+  await widths();
+  await expect(page.getByLabel('选择分工方案')).not.toBeVisible();
+  await page.locator('.plan-focus summary').click();
+  await expect(page.getByLabel('选择分工方案')).toBeVisible();
+  await click('模拟对比');
+  await click('确认条件并启动仿真');
+  await expect(page.locator('.deck .live-values')).toHaveCount(3, { timeout: 40000 });
+  await widths();
+  await click('追因复盘');
+  await expect(page.locator('.takeaway')).toBeVisible();
+  await expect(page.locator('.insights nav button')).toHaveCount(6);
+  await expect(page.locator('.insights table')).toHaveCount(0);
+  await expect(page.locator('.metric-grid .sample')).toHaveCount(9);
+  await widths();
+  await click('数据明细');
+  await expect(page.locator('.insights table')).toHaveCount(2);
+  await widths();
 });
