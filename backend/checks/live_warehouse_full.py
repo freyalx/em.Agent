@@ -97,7 +97,7 @@ def extract(c, p, chat, docs):
 
 
 def plans(c, p, chat, mid, body):
-    from app.integrations.plan_guard import check_plan
+    from ecosystem_assets import check_plan
 
     reply = ask(
         c,

@@ -1,5 +1,6 @@
 """Trusted local AgentSociety runner, isolated from backend/CLI credentials."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -9,8 +10,8 @@ from pathlib import Path
 
 from app.modules.zpj_contracts import ValidationError
 
-from .base import artifact
-from .compiler import compile_simulation_config
+from .base import artifact, resolve_run_dir
+from .compiler import compile_simulation_config, local_inputs
 from .schemas import (
     BusinessEvent,
     EngineStatusReport,
@@ -32,16 +33,74 @@ class LocalSocietyAdapter:
     def engine_run_id_for(run_id):
         return run_id
 
+    @staticmethod
+    def fingerprint(inputs):
+        program = DRIVER.read_bytes()
+        material = {
+            k: v for k, v in inputs.items() if k not in ("run_id", "experiment_id")
+        }
+        return hashlib.sha256(
+            program + json.dumps(material, sort_keys=True, allow_nan=False).encode()
+        ).hexdigest()
+
+    def _restore_reference(self, request, directory, key, env):
+        if not request.is_baseline or not request.reuse_baseline:
+            return False
+        parent, source = request.reuse_baseline
+        root = directory.parents[2]
+        if directory != resolve_run_dir(
+            root, request.project_id, request.experiment_id, request.run_id
+        ):
+            raise ValidationError(message="参照运行目录与项目不符")
+        origin = resolve_run_dir(root, request.project_id, parent, source)
+        receipt_file = artifact(origin, "execution.json")
+        events = artifact(origin, "events.jsonl")
+        if not receipt_file.is_file() or not events.is_file():
+            return False
+        receipt = self.receipt(origin)
+        if (
+            receipt.get("engine") != "agentsociety2"
+            or receipt.get("run_id") != source
+            or receipt.get("fingerprint") != key
+            or receipt.get("reused_from_run_id")
+        ):
+            return False
+        version = subprocess.run(
+            [
+                self.python,
+                "-I",
+                "-c",
+                "from importlib.metadata import version; print(version('agentsociety2'))",
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if version.returncode or version.stdout.strip() != receipt.get("version"):
+            return False
+        content = events.read_bytes()
+        if hashlib.sha256(content).hexdigest() != receipt.get("events_sha256"):
+            raise ValidationError(message="原参照回放已改变，不能复用")
+        artifact(directory, "events.pending").write_bytes(content)
+        # Keep the actual SDK receipt untouched. A separate local execution
+        # record identifies this as a reference replay, never an extra sample.
+        artifact(directory, "source-receipt.json").write_bytes(
+            receipt_file.read_bytes()
+        )
+        receipt.update(
+            run_id=request.run_id, reused_from_run_id=source, elapsed_seconds=0
+        )
+        artifact(directory, "execution.json").write_text(
+            json.dumps(receipt), encoding="utf8"
+        )
+        return True
+
     def submit(self, request: SimulationRunRequest, run_dir: Path):
         config = compile_simulation_config(request)
-        missing = {w.task_type for w in config.workloads} - {
-            a["task_type"] for a in config.allocations
-        }
-        if missing:
-            raise ValidationError(
-                "missing_allocation",
-                "以下任务未设置分工，请补充后再运行：" + "、".join(sorted(missing)),
-            )
+        safe = local_inputs(config)
         run_dir = run_dir.resolve()
         run_dir.mkdir(parents=True, exist_ok=True)
         if any(run_dir.iterdir()):
@@ -49,13 +108,6 @@ class LocalSocietyAdapter:
                 "sdk_run_exists", "工作目录已经有数据，请重新创建运行"
             )
         path = artifact(run_dir, "config.json")
-        # Only execution parameters cross the process boundary.
-        safe = config.model_dump(mode="json")
-        safe["extra_conditions"] = {
-            k: v
-            for k, v in safe["extra_conditions"].items()
-            if k == "task_timeout_minutes"
-        }
         path.write_text(json.dumps(safe, ensure_ascii=False), encoding="utf8")
         env = {
             k: v
@@ -80,6 +132,34 @@ class LocalSocietyAdapter:
             ANONYMIZED_TELEMETRY="False",
             LITELLM_LOCAL_MODEL_COST_MAP="True",
         )
+        key = self.fingerprint(safe)
+        if not self._restore_reference(request, run_dir, key, env):
+            self._launch(run_dir, env)
+        receipt = self.receipt(run_dir)
+        if (
+            receipt["engine"] != "agentsociety2"
+            or receipt["run_id"] != request.run_id
+            or receipt["steps"] < 1
+        ):
+            raise ValidationError("sdk_invalid", "执行回执与当前运行不符")
+        self.publish(run_dir, config.workloads, receipt["events"])
+        if "reused_from_run_id" not in receipt:
+            with artifact(run_dir, "events.jsonl").open("rb") as stream:
+                receipt.update(
+                    fingerprint=key,
+                    events_sha256=hashlib.file_digest(stream, "sha256").hexdigest(),
+                )
+            artifact(run_dir, "execution.json").write_text(
+                json.dumps(receipt), encoding="utf8"
+            )
+        return EngineSubmission(
+            engine_run_id=request.run_id,
+            run_id=request.run_id,
+            run_dir=str(run_dir),
+            adapter_name=self.name,
+        )
+
+    def _launch(self, run_dir, env):
         try:
             with artifact(run_dir, "sdk.log").open("xb") as log:
                 result = subprocess.run(
@@ -105,20 +185,6 @@ class LocalSocietyAdapter:
                 "sdk_failed",
                 "AgentSociety 执行失败，请检查本地版 SDK 及运行日志 sdk.log",
             )
-        receipt = self.receipt(run_dir)
-        if (
-            receipt["engine"] != "agentsociety2"
-            or receipt["run_id"] != request.run_id
-            or receipt["steps"] < 1
-        ):
-            raise ValidationError("sdk_invalid", "执行回执与当前运行不符")
-        self.publish(run_dir, config.workloads, receipt["events"])
-        return EngineSubmission(
-            engine_run_id=request.run_id,
-            run_id=request.run_id,
-            run_dir=str(run_dir),
-            adapter_name=self.name,
-        )
 
     @staticmethod
     def receipt(directory):

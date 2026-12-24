@@ -68,8 +68,11 @@ class ShiftWorkload:
                 None if event.ai_cost is None else self.ai_charge + event.ai_cost
             )
 
-    def estimate(self, people: int, prices: UnitCosts) -> StaffingEstimate:
-        scheduled = people * self.horizon
+    def estimate(
+        self, people: int, prices: UnitCosts, scheduled: int | None = None
+    ) -> StaffingEstimate:
+        if scheduled is None:
+            scheduled = people * self.horizon
         rate = prices.human_hourly_cost
         payroll = None if rate is None else scheduled * rate / 60
         total = (

@@ -258,6 +258,24 @@ def test_topic_and_history(client):
     assert ok(c.get(p + "/documents"))["total"] == 2
 
 
+def test_confirmed_policy_feedback_is_minimal(client):
+    c=client
+    p=project(c)
+    text="费用审核由财务处理，内部名单严禁交给 AI 审核。"
+    doc=ok(c.post(p+"/documents",files={"file":("制度.txt",text.encode())}))
+    raw=model(doc)
+    raw["rules"][0].update(ai_allowed=False,human_only=True)
+    raw["evidence"][0]["quote"]=text
+    mid=ok(c.post(p+"/models",json={"content":raw}))["id"]
+    path="models/"+mid
+    assert not ok(c.get(path))["policy_feedback"]
+    ok(c.post(path+"/confirm",json={"expected_revision":1}))
+    assert ok(c.get(path))["policy_feedback"]==["严禁交给AI"]
+    c.cookies.clear()
+    ok(c.post("auth/register",json={"email":"feedback@example.org","password":"otherphrase"}))
+    assert c.get(path).status_code==404
+
+
 def test_model_validation_and_history(client):
     c = client
     p = project(c)

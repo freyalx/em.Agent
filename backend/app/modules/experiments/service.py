@@ -4,6 +4,7 @@ import json
 from collections import defaultdict
 from typing import cast, get_args
 
+from app.algorithms.allocation import staffed_minutes
 from app.integrations.agentsociety.schemas import (
     BusinessEvent,
     InputSnapshotData,
@@ -33,6 +34,7 @@ from ..zpj_contracts import (
     RetestActionResult,
     ValidationError,
 )
+from .calibration import check_manual
 from .models import Experiment, InputSnapshot, Run, RunMetric
 from .replay import ReplayUnavailable, execution_info, iter_run_events
 from .schemas import (
@@ -192,6 +194,7 @@ def _frozen_plans(
 
 
 def _run_requests(
+    db: Session,
     exp: Experiment,
     runs: list[Run],
     model: ConfirmedModel,
@@ -199,6 +202,23 @@ def _run_requests(
     snapshot: InputSnapshot,
 ) -> list[SimulationRunRequest]:
     conditions = InputSnapshotData.model_validate(snapshot.conditions)
+    source = None
+    if exp.parent_experiment_id and exp.baseline_plan_version_id and exp.single_change:
+        # Only a completed run of the same immutable plan in the actual parent
+        # experiment is eligible. No source ID or path comes from the client.
+        source = db.scalar(
+            select(Run.id)
+            .join(Experiment, Run.experiment_id == Experiment.id)
+            .where(
+                Experiment.id == exp.parent_experiment_id,
+                Experiment.project_id == exp.project_id,
+                Experiment.model_version_id == exp.model_version_id,
+                Experiment.snapshot_id == exp.snapshot_id,
+                Experiment.status == "completed",
+                Run.plan_version_id == exp.baseline_plan_version_id,
+                Run.status == "completed",
+            )
+        )
     return [
         SimulationRunRequest(
             project_id=exp.project_id,
@@ -210,6 +230,9 @@ def _run_requests(
             ),
             snapshot=conditions,
             is_baseline=run.is_baseline,
+            reuse_baseline=(exp.parent_experiment_id, source)
+            if run.is_baseline and source
+            else None,
         )
         for run in runs
     ]
@@ -274,6 +297,36 @@ class ExperimentService:
         change: dict | None = None,
     ) -> tuple[ExperimentDetail, list[SimulationRunRequest]]:
         plans = _frozen_plans(db, project_id, model.id, payload.plan_version_ids)
+        extra = snapshot.conditions.get("extra_conditions", {})
+        if set(extra.get("role_calendars", {})) - model.capacities.keys():
+            raise ValidationError(message="排班岗位与已确认模型不一致，请核对岗位编号")
+        for plan in plans.values():
+            capacities = model.capacities | plan.config.get("role_capacities", {})
+            for role, calendar in extra.get("role_calendars", {}).items():
+                if max(calendar.get("staffing") or [0]) > capacities[role]:
+                    raise ValidationError(
+                        message=f"{role} 的排班人数超过方案容量，请先调整排班"
+                    )
+                if (
+                    change
+                    and calendar.get("staffing")
+                    and change["path"] == f"role_capacities.{role}"
+                ):
+                    raise ValidationError(
+                        message="已指定逐段人数，请修改实际在岗时段并新建对照，不能只改岗位总人数"
+                    )
+        if "calibration" in extra:
+            history = extra.get("history")
+            if (
+                not isinstance(history, dict)
+                or not payload.baseline_plan_version_id
+                or history.get("plan_version_id") != payload.baseline_plan_version_id
+            ):
+                raise ValidationError(message="回测参照方案改变，请重新校准")
+            check_manual(
+                plans.values(),
+                {w["task_type"] for w in snapshot.conditions["workloads"]},
+            )
         exp = Experiment(
             project_id=project_id,
             model_version_id=model.id,
@@ -295,7 +348,7 @@ class ExperimentService:
         ]
         db.add_all(runs)
         db.flush()
-        requests = _run_requests(exp, runs, model, plans, snapshot)
+        requests = _run_requests(db, exp, runs, model, plans, snapshot)
         return _detail(exp, snapshot, _runs(db, exp)), requests
 
     def list_project_experiments(
@@ -444,7 +497,14 @@ class ExperimentService:
             if labor and not note:
                 config = versions[run.plan_version_id].config
                 staff = model.capacities | config.get("role_capacities", {})
-                staffing = labor.estimate(sum(staff.values()), inputs.unit_costs)
+                calendars = inputs.extra_conditions.get("role_calendars", {})
+                scheduled = sum(
+                    staffed_minutes(calendars.get(role), n, inputs.horizon_minutes)
+                    for role, n in staff.items()
+                )
+                staffing = labor.estimate(
+                    sum(staff.values()), inputs.unit_costs, scheduled
+                )
             result.stage_distribution.append(
                 RunStageDistribution(
                     **common, stages=stages, note=note, staffing=staffing
@@ -586,7 +646,7 @@ class ExperimentService:
         plans = _frozen_plans(
             db, exp.project_id, model.id, [r.plan_version_id for r in runs]
         )
-        return _run_requests(exp, runs, model, plans, snapshot)
+        return _run_requests(db, exp, runs, model, plans, snapshot)
 
     def apply_retest_action(
         self,

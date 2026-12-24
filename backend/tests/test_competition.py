@@ -5,15 +5,16 @@ import sys
 from pathlib import Path
 
 import pytest
-from app.integrations import plan_guard
 from app.integrations.agentsociety.local_adapter import LocalSocietyAdapter
 from app.integrations.agentsociety.schemas import TaskWorkloadItem
 from app.modules.zpj_contracts import ValidationError
 
+from ecosystem_assets import plan_guard
+
 
 def example(name="customer"):
     return json.loads(
-        Path(plan_guard.__file__).with_name(name + ".json").read_text(encoding="utf8")
+        (Path(plan_guard.__file__).parents[1]/"examples"/(name+".json")).read_text(encoding="utf8")
     )
 
 
@@ -104,9 +105,10 @@ def test_guard_in_real_workflow():
 
 def test_invalid_proposal_never_becomes_a_card():
     pytest.importorskip("openjiuwen")
+    from types import SimpleNamespace
+
     from app.integrations.jiuwen import assist
     from app.modules.assistant.schemas import Proposal
-    from types import SimpleNamespace
 
     data = example()
     reply = SimpleNamespace(context={}, text="")
@@ -136,9 +138,10 @@ def test_invalid_proposal_never_becomes_a_card():
     reason="separate AgentSociety interpreter required",
 )
 def test_native_sdk_and_replay(tmp_path):
+    from types import SimpleNamespace
+
     from agentsociety import scenario
     from app.modules.experiments.replay import iter_run_events
-    from types import SimpleNamespace
 
     adapter = LocalSocietyAdapter(os.environ["TEST_SOCIETY_PYTHON"])
     waits = []
@@ -206,8 +209,9 @@ def test_real_engine_failure_does_not_produce_fallback(tmp_path):
 
 
 def test_source_is_per_run_and_unverified_sources_are_unknown(tmp_path):
-    from app.modules.experiments.replay import execution_info
     from types import SimpleNamespace
+
+    from app.modules.experiments.replay import execution_info
 
     directory = tmp_path / "project" / "trial" / "sample"
     directory.mkdir(parents=True)

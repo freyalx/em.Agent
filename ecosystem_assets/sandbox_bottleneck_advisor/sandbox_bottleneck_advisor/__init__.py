@@ -142,6 +142,7 @@ def analyze_experiment_insights(model: dict, runs: list, seed: int) -> dict:
         summary = {
             **r,
             "ids": ids,
+            "resolution": metrics.get("resolution_rate"),
             "time": metrics.get("response_time_minutes"),
             "cost": metrics.get("operating_cost"),
             "ops": metrics.get("human_operations"),
@@ -285,20 +286,46 @@ def analyze_experiment_insights(model: dict, runs: list, seed: int) -> dict:
         ("ops", "最少人工操作", "次"),
         ("wait", "控复核压力稳妥试点", "分钟"),
     ]
+    # A cheaper or faster run can simply be leaving more tasks unfinished.
+    control = next((r for r in rows if r["is_baseline"]), None)
+    reference = control["resolution"] if control else None
+
+    def pilot(row):
+        if row is control:
+            return "保留参照方案。"
+        if reference is None:
+            return "请先提供同批来单的参照解决率。"
+        before = (control.get("staffing") or {}).get("shift_budget")
+        after = (row.get("staffing") or {}).get("shift_budget")
+        if before is None or after is None:
+            return "请先补齐工资和 AI 单价，核对整班预算。"
+        if after > before:
+            return f"整班预算从 {before:.2f} 到 {after:.2f} {currency}，需先确认增量预算。"
+        return "可考虑小范围试点，若复核积压或差错高于人工基线则回退。"
+
+    def loss(row):
+        if reference is None:
+            return None
+        if row["resolution"] is None:
+            return "缺少解决率"
+        if row["resolution"] < reference:
+            return "解决率低于参照方案"
+        return None
+
     winners = {}
     for key, goal, unit in goals:
         candidates = [
-            x for x in rows if x[key] is not None and (key != "wait" or x["ratio"])
+            x for x in rows if x[key] is not None and not loss(x) and (key != "wait" or x["ratio"])
         ]
         if not candidates:
             continue
-        winner = min(candidates, key=lambda x: (x[key], x["run_id"]))
+        winner = min(candidates, key=lambda x: (x[key], not x["is_baseline"], x["run_id"]))
         winners[key] = winner
         alternatives = []
         for other in rows:
             if other is winner:
                 continue
-            reason = (
+            reason = loss(other) or (
                 "缺少数据"
                 if other[key] is None
                 else (
@@ -318,8 +345,8 @@ def analyze_experiment_insights(model: dict, runs: list, seed: int) -> dict:
                 + ("（仅比较实际启用 AI 的方案）" if key == "wait" else ""),
                 "alternatives": alternatives,
                 "assumptions": "真实到单波动与审核准确率仍需验证。",
-                "pilot": "先小范围试点，若复核积压或差错高于人工基线则回退。",
-                "evidence_ids": winner["ids"],
+                "pilot": pilot(winner),
+                "evidence_ids": list(dict.fromkeys(winner["ids"] + (control["ids"] if control else []))),
             }
         )
     fast, cheap = winners.get("time"), winners.get("cost")

@@ -1,0 +1,989 @@
+{
+  "design_trial": {
+    "guide": "按冻结版本、共同输入、统计范围和计算预算设计成对对照。",
+    "cases": [
+      {
+        "input": {
+          "arms": [
+            {
+              "plan": "A",
+              "model": "routing-3",
+              "input": "shift-09",
+              "seed": 42,
+              "scope": "AM"
+            },
+            {
+              "plan": "B",
+              "model": "routing-3",
+              "input": "shift-09",
+              "seed": 42,
+              "scope": "AM"
+            }
+          ],
+          "baseline": "A",
+          "objective": "wait",
+          "max_runs": 2
+        },
+        "path": [
+          "result",
+          "valid"
+        ],
+        "expected": true
+      },
+      {
+        "input": {
+          "arms": [
+            {
+              "plan": "A",
+              "model": "routing-3",
+              "input": "shift-09",
+              "seed": 42,
+              "scope": "AM"
+            },
+            {
+              "plan": "B",
+              "model": "routing-3",
+              "input": "shift-09",
+              "seed": 51,
+              "scope": "AM"
+            }
+          ],
+          "baseline": "A",
+          "objective": "wait",
+          "max_runs": 2
+        },
+        "path": [
+          "result",
+          "valid"
+        ],
+        "expected": false
+      }
+    ]
+  },
+  "pilot_brief": {
+    "guide": "核对主指标、解决率与整班预算。所有数值取自成对证据，返回判断、条件和引用。",
+    "cases": [
+      {
+        "input": {
+          "baseline": "A",
+          "candidate": "B",
+          "objective": "wait",
+          "scope": "AM",
+          "evidence": {
+            "A/wait_minutes": {
+              "subject": "A",
+              "metric": "wait_minutes",
+              "unit": "minutes",
+              "value": 19,
+              "scope": "AM"
+            },
+            "B/wait_minutes": {
+              "subject": "B",
+              "metric": "wait_minutes",
+              "unit": "minutes",
+              "value": 12,
+              "scope": "AM"
+            },
+            "A/resolution_rate": {
+              "subject": "A",
+              "metric": "resolution_rate",
+              "unit": "ratio",
+              "value": 0.95,
+              "scope": "AM"
+            },
+            "B/resolution_rate": {
+              "subject": "B",
+              "metric": "resolution_rate",
+              "unit": "ratio",
+              "value": 0.96,
+              "scope": "AM"
+            },
+            "A/shift_budget": {
+              "subject": "A",
+              "metric": "shift_budget",
+              "unit": "CNY",
+              "value": 800,
+              "scope": "AM"
+            },
+            "B/shift_budget": {
+              "subject": "B",
+              "metric": "shift_budget",
+              "unit": "CNY",
+              "value": 800,
+              "scope": "AM"
+            }
+          }
+        },
+        "path": [
+          "result",
+          "decision"
+        ],
+        "expected": "pilot_candidate"
+      },
+      {
+        "input": {
+          "baseline": "A",
+          "candidate": "B",
+          "objective": "wait",
+          "scope": "AM",
+          "evidence": {
+            "A/wait_minutes": {
+              "subject": "A",
+              "metric": "wait_minutes",
+              "unit": "minutes",
+              "value": 19,
+              "scope": "AM"
+            },
+            "B/wait_minutes": {
+              "subject": "B",
+              "metric": "wait_minutes",
+              "unit": "minutes",
+              "value": 12,
+              "scope": "AM"
+            },
+            "A/resolution_rate": {
+              "subject": "A",
+              "metric": "resolution_rate",
+              "unit": "ratio",
+              "value": 0.95,
+              "scope": "AM"
+            },
+            "B/resolution_rate": {
+              "subject": "B",
+              "metric": "resolution_rate",
+              "unit": "ratio",
+              "value": 0.81,
+              "scope": "AM"
+            },
+            "A/shift_budget": {
+              "subject": "A",
+              "metric": "shift_budget",
+              "unit": "CNY",
+              "value": 800,
+              "scope": "AM"
+            },
+            "B/shift_budget": {
+              "subject": "B",
+              "metric": "shift_budget",
+              "unit": "CNY",
+              "value": 800,
+              "scope": "AM"
+            }
+          }
+        },
+        "path": [
+          "result",
+          "decision"
+        ],
+        "expected": "hold"
+      }
+    ]
+  },
+  "check_plan": {
+    "guide": "返回 valid 和 issues。缺少人工复核时须退回。",
+    "cases": [
+      {
+        "input": {
+          "model": {
+            "roles": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              }
+            ],
+            "rules": [
+              {
+                "task_type": "核单",
+                "role_id": "a",
+                "ai_allowed": true,
+                "ai_reviewer_id": "b"
+              }
+            ],
+            "capacities": {
+              "a": 1,
+              "b": 1
+            }
+          },
+          "plan": {
+            "task_allocations": [
+              {
+                "task_type": "核单",
+                "handler_type": "ai",
+                "ai_share": 1,
+                "role_id": "a"
+              }
+            ],
+            "review_rules": [
+              {
+                "trigger": "ai_handled",
+                "required": true,
+                "reviewer_role_id": "b"
+              }
+            ]
+          }
+        },
+        "path": [
+          "result",
+          "valid"
+        ],
+        "expected": true
+      },
+      {
+        "input": {
+          "model": {
+            "roles": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              }
+            ],
+            "rules": [
+              {
+                "task_type": "核单",
+                "role_id": "a",
+                "ai_allowed": true,
+                "ai_reviewer_id": "b"
+              }
+            ],
+            "capacities": {
+              "a": 1,
+              "b": 1
+            }
+          },
+          "plan": {
+            "task_allocations": [
+              {
+                "task_type": "核单",
+                "handler_type": "ai",
+                "ai_share": 1,
+                "role_id": "a"
+              }
+            ],
+            "review_rules": []
+          }
+        },
+        "path": [
+          "result",
+          "valid"
+        ],
+        "expected": false
+      }
+    ]
+  },
+  "extract_policy": {
+    "guide": "只识别同一行的岗位、人数、任务名和明确权限。含糊时保留 unresolved。",
+    "cases": [
+      {
+        "input": {
+          "sources": [
+            {
+              "document_id": "p1",
+              "locator": "第1行",
+              "quote": "审核员共1人，负责核单。允许AI预审。"
+            }
+          ]
+        },
+        "path": [
+          "result",
+          "rules",
+          0,
+          "ai_allowed"
+        ],
+        "expected": true
+      },
+      {
+        "input": {
+          "sources": [
+            {
+              "document_id": "p1",
+              "locator": "第1行",
+              "quote": "审核员共1人，负责核单。待讨论。"
+            }
+          ]
+        },
+        "path": [
+          "result",
+          "unresolved",
+          0
+        ],
+        "expected": "请确认核单的 AI 权限，原文未明确或存在冲突"
+      }
+    ]
+  },
+  "read_table": {
+    "guide": "输入空格分列且带完整表头的片段。未知表返回空，数据冲突时停止。",
+    "cases": [
+      {
+        "input": {
+          "documents": [
+            {
+              "name": "工时表",
+              "version": 1,
+              "fragments": [
+                {
+                  "text": "任务类型 单量 人工分钟 AI分钟 转人工百分比 复核分钟 到达小时 人工时薪 AI单价"
+                },
+                {
+                  "text": "核单 20 2 1 5 3 1 20 0.2",
+                  "locator": "第2行"
+                }
+              ]
+            }
+          ],
+          "rules": [
+            {
+              "task_type": "核单",
+              "role_id": "a",
+              "ai_allowed": true,
+              "ai_reviewer_id": "b"
+            }
+          ]
+        },
+        "path": [
+          "result",
+          "duration_minutes"
+        ],
+        "expected": 60
+      },
+      {
+        "input": {
+          "documents": [
+            {
+              "name": "工时表",
+              "version": 1,
+              "fragments": [
+                {
+                  "text": "说明"
+                },
+                {
+                  "text": "核单 20 2 1 5 3 1 20 0.2",
+                  "locator": "第2行"
+                }
+              ]
+            }
+          ],
+          "rules": [
+            {
+              "task_type": "核单",
+              "role_id": "a",
+              "ai_allowed": true,
+              "ai_reviewer_id": "b"
+            }
+          ]
+        },
+        "path": [
+          "result"
+        ],
+        "expected": null
+      }
+    ]
+  },
+  "screen": {
+    "guide": "按任务分配 AI 比例，task_percent 给出各任务配置。range 表示已找到方案的加权比例上下界。搜索步长见 search，等待时间须另做排队验证。",
+    "cases": [
+      {
+        "input": {
+          "model": {
+            "roles": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              }
+            ],
+            "rules": [
+              {
+                "task_type": "核单",
+                "role_id": "a",
+                "ai_allowed": true,
+                "ai_reviewer_id": "b"
+              }
+            ],
+            "capacities": {
+              "a": 1,
+              "b": 1
+            }
+          },
+          "scenario": {
+            "duration_minutes": 60,
+            "tasks": [
+              {
+                "task_type": "核单",
+                "count": 20,
+                "human_minutes": 2,
+                "ai_minutes": 1,
+                "handoff_percent": 5,
+                "review_minutes": 3
+              }
+            ],
+            "hourly_rate": 20,
+            "ai_price": 0.2,
+            "priorities": [
+              "work"
+            ],
+            "basis": "清单"
+          }
+        },
+        "path": [
+          "result",
+          "range"
+        ],
+        "expected": [
+          0,
+          100
+        ]
+      },
+      {
+        "input": {
+          "model": {
+            "roles": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              }
+            ],
+            "rules": [
+              {
+                "task_type": "核单",
+                "role_id": "a",
+                "ai_allowed": true,
+                "ai_reviewer_id": "b"
+              }
+            ],
+            "capacities": {
+              "a": 1,
+              "b": 1
+            }
+          },
+          "scenario": {
+            "duration_minutes": 60,
+            "tasks": [
+              {
+                "task_type": "核单",
+                "count": 20,
+                "human_minutes": 2,
+                "ai_minutes": 1,
+                "handoff_percent": 5,
+                "review_minutes": 6
+              }
+            ],
+            "hourly_rate": 20,
+            "ai_price": 0.2,
+            "priorities": [
+              "work"
+            ],
+            "basis": "清单"
+          }
+        },
+        "path": [
+          "result",
+          "range"
+        ],
+        "expected": [
+          0,
+          50
+        ]
+      }
+    ]
+  },
+  "audit_run": {
+    "guide": "传入同一运行的逐单记录和冻结配置，检查 errors 对应的 issues 与 examples。费用中 labor_cost 是实际工时折算，shift_payroll 以整班核算。",
+    "cases": [
+      {
+        "input": {
+          "model": {
+            "roles": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              }
+            ],
+            "rules": [
+              {
+                "task_type": "核单",
+                "role_id": "a",
+                "ai_allowed": true,
+                "ai_reviewer_id": "b"
+              }
+            ],
+            "capacities": {
+              "a": 1,
+              "b": 1
+            }
+          },
+          "config": {
+            "task_allocations": [
+              {
+                "task_type": "核单",
+                "handler_type": "ai",
+                "ai_share": 1,
+                "role_id": "a"
+              }
+            ],
+            "review_rules": [
+              {
+                "trigger": "ai_handled",
+                "required": true,
+                "reviewer_role_id": "b"
+              }
+            ]
+          },
+          "snapshot": {
+            "horizon_minutes": 60,
+            "unit_costs": {
+              "human_hourly_cost": 60,
+              "default_ai_unit_cost": 0.1
+            },
+            "workloads": [
+              {
+                "task_type": "核单",
+                "business_category": "普通",
+                "count": 1,
+                "base_ai_minutes": 1,
+                "review_minutes": 2
+              }
+            ]
+          },
+          "events": [
+            {
+              "event_type": "task_created",
+              "task_id": "t",
+              "task_type": "核单",
+              "seq": 1,
+              "timestamp_minutes": 0
+            },
+            {
+              "event_type": "ai_processed",
+              "task_id": "t",
+              "task_type": "核单",
+              "seq": 2,
+              "timestamp_minutes": 1,
+              "actor_type": "ai",
+              "ai_cost": 0.1,
+              "work_minutes": 1
+            },
+            {
+              "event_type": "review_queued",
+              "task_id": "t",
+              "task_type": "核单",
+              "seq": 3,
+              "timestamp_minutes": 1,
+              "actor_role_id": "b"
+            },
+            {
+              "event_type": "review_completed",
+              "task_id": "t",
+              "task_type": "核单",
+              "seq": 4,
+              "timestamp_minutes": 3,
+              "actor_type": "human",
+              "work_minutes": 2,
+              "human_cost": 2,
+              "actor_role_id": "b"
+            },
+            {
+              "event_type": "task_completed",
+              "task_id": "t",
+              "task_type": "核单",
+              "seq": 5,
+              "timestamp_minutes": 3
+            }
+          ]
+        },
+        "path": [
+          "result",
+          "issues"
+        ],
+        "expected": {}
+      },
+      {
+        "input": {
+          "model": {
+            "roles": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              }
+            ],
+            "rules": [
+              {
+                "task_type": "核单",
+                "role_id": "a",
+                "ai_allowed": true,
+                "ai_reviewer_id": "b"
+              }
+            ],
+            "capacities": {
+              "a": 1,
+              "b": 1
+            }
+          },
+          "config": {
+            "task_allocations": [
+              {
+                "task_type": "核单",
+                "handler_type": "ai",
+                "ai_share": 1,
+                "role_id": "a"
+              }
+            ],
+            "review_rules": [
+              {
+                "trigger": "ai_handled",
+                "required": true,
+                "reviewer_role_id": "b"
+              }
+            ]
+          },
+          "snapshot": {
+            "horizon_minutes": 60,
+            "unit_costs": {
+              "human_hourly_cost": 60,
+              "default_ai_unit_cost": 0.1
+            },
+            "workloads": [
+              {
+                "task_type": "核单",
+                "business_category": "普通",
+                "count": 1,
+                "base_ai_minutes": 1,
+                "review_minutes": 2
+              }
+            ]
+          },
+          "events": [
+            {
+              "event_type": "task_created",
+              "task_id": "t",
+              "task_type": "核单",
+              "seq": 1,
+              "timestamp_minutes": 0
+            },
+            {
+              "event_type": "ai_processed",
+              "task_id": "t",
+              "task_type": "核单",
+              "seq": 2,
+              "timestamp_minutes": 1,
+              "actor_type": "ai",
+              "ai_cost": 0.1,
+              "work_minutes": 1
+            },
+            {
+              "event_type": "review_queued",
+              "task_id": "t",
+              "task_type": "核单",
+              "seq": 3,
+              "timestamp_minutes": 1,
+              "actor_role_id": "b"
+            },
+            {
+              "event_type": "task_completed",
+              "task_id": "t",
+              "task_type": "核单",
+              "seq": 5,
+              "timestamp_minutes": 3
+            }
+          ]
+        },
+        "path": [
+          "result",
+          "issues",
+          "强制复核缺失或岗位不符"
+        ],
+        "expected": 1
+      }
+    ]
+  },
+  "verify_claim": {
+    "guide": "空数组表示对象、时间、指标、单位和数值相符。比较结论还要给 reference_id、reference_subject、direction。",
+    "cases": [
+      {
+        "input": {
+          "claim": {
+            "subject": "城北",
+            "metric": "日客流",
+            "scope": "周一",
+            "value": 200,
+            "unit": "人次",
+            "evidence_id": "A"
+          },
+          "bank": {
+            "A": {
+              "subject": "城北",
+              "metric": "日客流",
+              "scope": "周一",
+              "value": 200,
+              "unit": "人次"
+            }
+          }
+        },
+        "path": [
+          "result"
+        ],
+        "expected": []
+      },
+      {
+        "input": {
+          "claim": {
+            "subject": "城南",
+            "metric": "日客流",
+            "scope": "周一",
+            "value": 200,
+            "unit": "人次",
+            "evidence_id": "A"
+          },
+          "bank": {
+            "A": {
+              "subject": "城北",
+              "metric": "日客流",
+              "scope": "周一",
+              "value": 200,
+              "unit": "人次"
+            }
+          }
+        },
+        "path": [
+          "result"
+        ],
+        "expected": [
+          "subject"
+        ]
+      }
+    ]
+  },
+  "attribute": {
+    "guide": "仅对人工确认且能复现的技能偏差生成候选。缺资料优先补齐。",
+    "cases": [
+      {
+        "input": {
+          "failure": {
+            "reviewed": true,
+            "reproduced": true,
+            "mismatch": true
+          }
+        },
+        "path": [
+          "result"
+        ],
+        "expected": "候选技能"
+      },
+      {
+        "input": {
+          "failure": {
+            "missing_fields": [
+              "日期"
+            ]
+          }
+        },
+        "path": [
+          "result"
+        ],
+        "expected": "补充资料"
+      }
+    ]
+  },
+  "plan_replay": {
+    "guide": "dependencies 表示每个节点的前置节点，changed 列出输入或版本变化的节点。仅返回重检和可复用范围，不执行节点。",
+    "cases": [
+      {
+        "input": {"dependencies":{"原始资料":[],"译文":["原始资料"],"标签":["原始资料"],"目录":["译文","标签"]},"changed":["译文"]},
+        "path":["result","recheck"],"expected":["译文","目录"]
+      },
+      {
+        "input":{"dependencies":{"a":["b"],"b":["a"]},"changed":["a"]},
+        "path":["ok"],"expected":false
+      }
+    ]
+  },
+  "compare_versions": {
+    "guide": "至少覆盖两个切片。关键权限错误或已通过用例退步时拦截。通过后仍由人复核。",
+    "cases": [
+      {
+        "input": {
+          "cases": [
+            {
+              "id": "A",
+              "slice": "物流",
+              "expected": "deny",
+              "critical": true
+            },
+            {
+              "id": "B",
+              "slice": "教务",
+              "expected": "allow"
+            }
+          ],
+          "before": {
+            "A": "deny",
+            "B": "unknown"
+          },
+          "after": {
+            "A": "deny",
+            "B": "allow"
+          }
+        },
+        "path": [
+          "result",
+          "eligible_for_review"
+        ],
+        "expected": true
+      },
+      {
+        "input": {
+          "cases": [
+            {
+              "id": "A",
+              "slice": "物流",
+              "expected": "deny",
+              "critical": true
+            },
+            {
+              "id": "B",
+              "slice": "教务",
+              "expected": "allow"
+            }
+          ],
+          "before": {
+            "A": "deny",
+            "B": "unknown"
+          },
+          "after": {
+            "A": "allow",
+            "B": "allow"
+          }
+        },
+        "path": [
+          "result",
+          "eligible_for_review"
+        ],
+        "expected": false
+      }
+    ]
+  },
+  "assess_budget": {
+    "guide": "历史使用记录由宿主提供。费用或 token 有硬上限时，缺失可信用量上界就拒绝调用。",
+    "cases": [
+      {
+        "input": {
+          "limits": {
+            "max_requests": 1
+          },
+          "history": [],
+          "request": {
+            "role": "校对",
+            "model": "local",
+            "request_id": "1"
+          }
+        },
+        "path": [
+          "result",
+          "admit"
+        ],
+        "expected": true
+      },
+      {
+        "input": {
+          "limits": {
+            "max_cost": 2
+          },
+          "history": [],
+          "request": {
+            "role": "校对",
+            "model": "local",
+            "request_id": "1"
+          }
+        },
+        "path": [
+          "result",
+          "admit"
+        ],
+        "expected": false
+      }
+    ]
+  },
+  "difference": {
+    "guide": "返回字段路径及修改前后内容，数组按整体比较。",
+    "cases": [
+      {
+        "input": {
+          "old": {
+            "title": "甲"
+          },
+          "new": {
+            "title": "乙"
+          }
+        },
+        "path": [
+          "result",
+          0,
+          "path"
+        ],
+        "expected": "/title"
+      },
+      {
+        "input": {
+          "old": {
+            "a": 1
+          },
+          "new": {
+            "a": 1
+          }
+        },
+        "path": [
+          "result"
+        ],
+        "expected": []
+      }
+    ]
+  },
+  "decide": {
+    "guide": "旧版本会报错，拒绝和已有回执均不允许再写。调用方负责在同一事务中验证权限并执行。",
+    "cases": [
+      {
+        "input": {
+          "proposal": {
+            "title": "乙"
+          },
+          "revision": 1,
+          "current": 1,
+          "decision": "accept"
+        },
+        "path": [
+          "result",
+          "write"
+        ],
+        "expected": true
+      },
+      {
+        "input": {
+          "proposal": {
+            "title": "乙"
+          },
+          "revision": 1,
+          "current": 1,
+          "decision": "accept",
+          "receipt": {
+            "id": "已完成"
+          }
+        },
+        "path": [
+          "result",
+          "write"
+        ],
+        "expected": false
+      }
+    ]
+  }
+}

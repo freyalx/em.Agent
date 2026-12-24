@@ -1,9 +1,12 @@
 from typing import Literal
 
+from app.algorithms.controls import difference
 from app.modules.experiments.schemas import ComparisonQuery, RunEventsQuery
 from app.modules.plans.schemas import NonBlank
 from app.modules.zpj_contracts import Id, Revision, Schema
-from pydantic import AwareDatetime, Field, JsonValue
+from pydantic import AwareDatetime, Field, JsonValue, computed_field
+
+from .preparation import Scenario
 
 
 class Chat(Schema):
@@ -47,6 +50,7 @@ class Question(Schema):
     run_id: Id | None = None
     document_ids: list[Id] = Field(default_factory=list, max_length=12)
     request_plan_bundle: bool = False
+    workload: Scenario | None = None
     auto_attach_documents: bool = True
     ui_state: dict[str, JsonValue] | None = None
     comparison: ComparisonQuery = ComparisonQuery()
@@ -93,6 +97,14 @@ class Card(Schema):
     reason: str
     status: str
     receipt: dict | None
+
+    @computed_field
+    @property
+    def changes(self) -> list[dict]:
+        value = self.proposed if self.edited is None else self.edited
+        if self.kind == "patch_plan_config":
+            value = self.old_value | value
+        return difference(self.old_value, value)
 
 
 class MessageView(Schema):

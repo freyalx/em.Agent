@@ -65,7 +65,23 @@ def make_action(pid, context, facts, proposal):
         and kind == "create_plan_bundle"
         and facts.get("model", {}).get("status") == "confirmed"
     ):
-        value = checked_bundle(facts["model"]["content"], value)
+        content = facts["model"]["content"]
+        value = checked_bundle(content, value)
+        if "allocation" in facts:
+            from .bundles import build_plan_bundle_candidates
+
+            expected = build_plan_bundle_candidates(
+                content | {"allocation": facts["allocation"]}
+            )
+            for actual, reference in zip(
+                value["plans"], expected["plans"], strict=True
+            ):
+                if config_fingerprint(content, actual["config"]) != config_fingerprint(
+                    content, reference["config"]
+                ):
+                    raise ValidationError(
+                        message="生成的分流配置与容量初筛不一致，请重新生成"
+                    )
         target, rev, old = context["model_id"], None, None
     elif step == 4 and kind == "prepare_inputs" and facts.get("candidates"):
         if facts["model"]["status"] != "confirmed":
@@ -161,6 +177,33 @@ def apply_action(auth, key, body, worker):
             "请按建议卡上的修订号确认",
             current_revision=card.base_revision,
         )
+    if card.kind in ("create_plan_bundle", "prepare_inputs"):
+        from app.modules.projects.models import Document
+
+        context = db.get(Message, card.message_id).context
+        if context.get("workload_basis"):
+            project = auth.project(pid, lock=True)
+            if project.revision != context["project_revision"]:
+                raise ConflictError("revision_conflict", "课题已变更，请重新计算")
+            for doc_id, (name, version) in context.get(
+                "workload_documents", {}
+            ).items():
+                doc = db.get(Document, doc_id)
+                newer = db.scalar(
+                    select(Document.id)
+                    .where(
+                        Document.project_id == pid,
+                        Document.name == name,
+                        Document.version > version,
+                        Document.removed.is_(False),
+                        Document.status == "ready",
+                    )
+                    .limit(1)
+                )
+                if not doc or doc.project_id != pid or doc.removed or newer:
+                    raise ConflictError(
+                        "revision_conflict", "资料版本已变更，请重新整理业务量"
+                    )
     reader = Reader(auth)
     target = card.target_id
     shared = {
@@ -214,7 +257,9 @@ def apply_action(auth, key, body, worker):
         existing = {
             config_fingerprint(model.content, config)
             for config in db.scalars(
-                select(PlanVersion.config).filter_by(project_id=pid, model_version_id=target)
+                select(PlanVersion.config).filter_by(
+                    project_id=pid, model_version_id=target
+                )
             )
         }
         service = PlanService(auth, reader)
@@ -244,7 +289,9 @@ def apply_action(auth, key, body, worker):
             )
             created.append(draft.id)
         if not created:
-            raise ConflictError("duplicate_plan_bundle", "已有相同配置方案，无需重复创建")
+            raise ConflictError(
+                "duplicate_plan_bundle", "已有相同配置方案，无需重复创建"
+            )
         receipt = {
             "action_id": key,
             "status": "applied",

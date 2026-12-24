@@ -13,7 +13,7 @@ def build(case, tasks, roles, inputs):
     from app.integrations.agentsociety.local_adapter import LocalSocietyAdapter
     from app.integrations.agentsociety.metrics import compute_run_metrics
     from app.integrations.agentsociety.schemas import SimulationRunRequest
-    from app.integrations.bottleneck_advisor import aggregate_events
+    from ecosystem_assets import aggregate_events
     from app.modules.assistant.bundles import build_plan_bundle_candidates
     from app.modules.experiments.workload import ShiftWorkload
 

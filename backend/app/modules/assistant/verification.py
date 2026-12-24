@@ -50,6 +50,32 @@ def _supported_values(entry, unit):
     return [100 * r for r in ratios if r is not None]
 
 
+def _scoped_values(entry, unit, phrase):
+    # Explicit labels narrow the evidence. Never turn a different cost column into a match.
+    labels = {
+        "整班预算": "shift_budget",
+        "整班工资": "shift_payroll",
+        "人工费用": "human_cost",
+        "人工成本": "human_cost",
+        "AI费用": "ai_charge",
+        "AI收费": "ai_charge",
+        "运营成本": "operating_cost",
+        "平均办结时长": "response_time_minutes",
+        "响应时长": "response_time_minutes",
+        "复核等待": "wait_minutes",
+        "人工工时": "human_minutes",
+    }
+    if unit in {"元", "分钟"}:
+        hits = [
+            (phrase.rfind(term), key) for term, key in labels.items() if term in phrase
+        ]
+        if hits:
+            key = max(hits)[1]
+            value = entry.get(key, entry.get("metrics", {}).get(key))
+            return [value] if value in _supported_values(entry, unit) else []
+    return _supported_values(entry, unit)
+
+
 def _verified(text, bank):
     if not set(re.findall(r"E[0-9]+", text)).issubset(bank):
         return False
@@ -62,11 +88,23 @@ def _verified(text, bank):
             n, unit = match.groups()
             citation = re.match(r"\s*[【\[]\s*(E\d+)\s*[】\]]", sentence[match.end() :])
             selected = {citation[1]} if citation else refs
+            phrase = re.split(r"[，,；;]", sentence[: match.start()])[-1].replace(
+                " ", ""
+            )
+            named = {
+                e["run_id"]
+                for e in bank.values()
+                if e.get("plan_title")
+                and e["plan_title"].replace(" ", "") in phrase
+                and e.get("run_id")
+            }
+            if named:
+                selected = {key for key in selected if bank[key].get("run_id") in named}
             places = len(n.partition(".")[2])
             if not any(
                 round(v, places) == float(n)
                 for ref in selected
-                for v in _supported_values(bank[ref], unit)
+                for v in _scoped_values(bank[ref], unit, phrase)
                 if v is not None
             ):
                 return False

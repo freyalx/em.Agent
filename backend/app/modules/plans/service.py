@@ -22,7 +22,7 @@ from ..zpj_contracts import (
     Revision,
     ValidationError,
 )
-from app.integrations.plan_guard import check_plan
+from ecosystem_assets import check_plan
 
 from .models import PlanVersion, utcnow
 from .schemas import (

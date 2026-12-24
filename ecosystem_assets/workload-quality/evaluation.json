@@ -1,0 +1,100 @@
+{
+  "training": [
+    {
+      "input": "单量 任务类型 人工办理时长（分钟） AI分钟 转人工百分比 复核分钟 到达小时 人工时薪 AI单价",
+      "expected": "valid",
+      "reviewed": true
+    },
+    {
+      "input": "单量 任务类型 人工分钟 AI分钟 转人工百分比 复核耗时分钟 到达小时 人工时薪 AI单价",
+      "expected": "valid",
+      "reviewed": true
+    }
+  ],
+  "validation": [
+    {
+      "id": "v1",
+      "input": "任务类型 单量 人工分钟 AI分钟 转人工百分比 复核分钟 到达小时 人工时薪 AI单价",
+      "expected": "valid",
+      "slice": "仓储",
+      "critical": true
+    },
+    {
+      "id": "v2",
+      "input": "任务类型 单量 人工办理时长（分钟） AI分钟 转人工百分比 复核分钟 到达小时 人工时薪 AI单价",
+      "expected": "valid",
+      "slice": "教务",
+      "critical": true
+    },
+    {
+      "id": "v3",
+      "input": "任务类型 单量 人工分钟 AI分钟 转人工百分比 复核耗时分钟 到达小时 人工时薪 AI单价",
+      "expected": "valid",
+      "slice": "财务",
+      "critical": true
+    },
+    {
+      "id": "v4",
+      "input": "任务类型 单量 人工办理时长（分钟） AI分钟 转人工百分比 复核耗时分钟 到达小时 人工时薪 AI单价",
+      "expected": "valid",
+      "slice": "客服",
+      "critical": true
+    },
+    {
+      "id": "v5",
+      "input": "任务类型 单量 人工办理时长（小时） AI分钟 转人工百分比 复核分钟 到达小时 人工时薪 AI单价",
+      "expected": "reject",
+      "slice": "仓储",
+      "critical": true
+    },
+    {
+      "id": "v6",
+      "input": "任务类型 单量 人工分钟 AI分钟 转人工百分比 复核耗时秒 到达小时 人工时薪 AI单价",
+      "expected": "reject",
+      "slice": "教务",
+      "critical": true
+    },
+    {
+      "id": "v7",
+      "input": "任务类型 单量 人工办理时长（分钟） AI分钟 转人工百分比 复核分钟 到达小时 人工时薪 AI单价 人工分钟",
+      "expected": "reject",
+      "slice": "财务",
+      "critical": true
+    },
+    {
+      "id": "v8",
+      "input": "任务类型 订单金额 人工分钟 AI分钟 转人工百分比 复核分钟 到达小时 人工时薪 AI单价",
+      "expected": "reject",
+      "slice": "客服",
+      "critical": true
+    },
+    {
+      "id": "v9",
+      "input": "任务类型 单量 人工分钟 AI分钟 转人工百分比 复核分钟 到达小时 人工时薪 AI小时",
+      "expected": "reject",
+      "slice": "仓储",
+      "critical": true
+    },
+    {
+      "id": "v10",
+      "input": "任务类型 单量 人工分钟 AI分钟 转人工小数 复核分钟 到达小时 人工时薪 AI单价",
+      "expected": "reject",
+      "slice": "教务",
+      "critical": true
+    },
+    {
+      "id": "v11",
+      "input": "任务类型 单量 人工用时 AI分钟 转人工百分比 复核分钟 到达小时 人工时薪 AI单价",
+      "expected": "reject",
+      "slice": "财务",
+      "critical": true
+    },
+    {
+      "id": "v12",
+      "input": "AI单价 人工时薪 到达小时 复核分钟 转人工百分比 AI分钟 人工分钟 单量 任务类型",
+      "expected": "valid",
+      "slice": "客服",
+      "critical": true
+    }
+  ]
+}

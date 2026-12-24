@@ -1,6 +1,7 @@
 """Report bodies are generated once from persisted data, never on read."""
 
 from collections import defaultdict
+from datetime import timedelta
 from typing import TypeVar
 
 from sqlalchemy import func, select
@@ -10,7 +11,7 @@ from ..experiments.models import Experiment, Run, RunMetric
 from ..experiments.replay import ReplayUnavailable, execution_info, iter_run_events
 from ..experiments.schemas import ComparisonQuery, StaffingEstimate
 from ..experiments.service import ExperimentService
-from ..plans.models import PlanVersion
+from ..plans.models import PlanVersion, utcnow
 from ..zpj_contracts import (
     AuthContext,
     ConflictError,
@@ -210,7 +211,14 @@ def _render(
 
 
 class ReportService:
-    def __init__(self, auth: AuthContext, experiments: ExperimentService | None = None):
+    def __init__(
+        self,
+        auth: AuthContext,
+        experiments: ExperimentService | None = None,
+        *,
+        orchestrator="direct",
+    ):
+        self.orchestrator = orchestrator
         self.experiments = experiments
         self.auth = auth
 
@@ -284,6 +292,9 @@ class ReportService:
                 return "缺少依据" if x is None else f"{x:.2f}"
 
             lines = ["", "## 关键发现摘要"]
+            from ..experiments.review import review_before_advice
+
+            checked = review_before_advice(db, self.experiments, detail, self.orchestrator)
             lines.extend(
                 ["- " + _line(f["observation"]) for f in result["key_findings"]]
                 or ["暂无可核对的差异。"]
@@ -307,8 +318,66 @@ class ReportService:
                 ]
                 or ["暂无完整指标。"]
             )
+            if checked:
+                if checked["status"] == "returned":
+                    lines = [
+                        "",
+                        "## 独立复核未通过",
+                        "已暂停自动推荐，请先核对以下问题。",
+                    ]
+                    lines.extend(
+                        f"- {issue['stage']} {_line(issue['reason'])}"
+                        for issue in checked["feedback"][:12]
+                    )
+                    if next_check := checked.get("recheck"):
+                        lines.append(next_check["reason"])
+                elif note := checked.get("calibration_note"):
+                    lines = ["", "## 人工基线回测", note]
+                else:
+                    lines.extend(
+                        [
+                            "",
+                            "## 独立复核",
+                            "已核对来单、分流、异常接手、逐单复核和汇总指标。仅核验系统记录，用户自述仍需人工判断。",
+                        ]
+                    )
+                    lines.extend(checked["limits"])
+                    if checked.get("retest_result") and len(payload.run_ids)==len(detail.runs):
+                        lines.extend(["","## 单因素复验",_line(checked["retest_result"])])
+                    titles = {r.id:_line(r.plan_title) for r in detail.runs}
+                    for brief in checked["briefs"]:
+                        if not {brief["baseline"],brief["candidate"]}.issubset(payload.run_ids):
+                            continue
+                        lines.extend(["",f"## {titles[brief['candidate']]} 与参照 {titles[brief['baseline']]} 的试点判断", brief["reason"]])
+                        seen = set()
+                        for entry in (brief["primary"],brief["quality"],brief["budget"]):
+                            if not entry or entry["metric"] in seen:
+                                continue
+                            seen.add(entry["metric"])
+                            unit = {"minutes":"分钟","ops":"次","ratio":"%"}.get(entry["unit"], entry["unit"])
+                            scale = 100 if unit=="%" else 1
+                            lines.append(f"- {entry['label']}从 {entry['before']*scale:.2f} {unit} 到 {entry['after']*scale:.2f} {unit}。依据 " + "、".join(entry["evidence_ids"]))
+                        lines.append(brief["stop_rule"])
+                    for run in detail.runs:
+                        if run.id in payload.run_ids:
+                            count = sum(
+                                1
+                                for e in checked["evidence"].values()
+                                if e["subject"] == run.id
+                            )
+                            lines.append(
+                                f"- {_line(run.plan_title)} · {count} 项指标可复算，运行编号 {run.id}"
+                            )
+            else:
+                lines.append("本轮使用测试引擎，结果仅供流程核对。")
             body += "\n" + "\n".join(lines)
+        # Keep sequential saves ordered even if the host clock stalls or moves back.
+        latest = db.scalar(
+            select(func.max(Report.created_at)).where(Report.project_id == exp.project_id)
+        )
+        now = utcnow()
         report = Report(
+            created_at=latest + timedelta(microseconds=1) if latest and latest >= now else now,
             project_id=exp.project_id,
             experiment_id=exp.id,
             title=payload.title,

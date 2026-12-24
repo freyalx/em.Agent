@@ -378,6 +378,110 @@
         "title": "BusinessEvent",
         "type": "object"
       },
+      "CalibrationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline_plan_version_id": {
+            "minLength": 1,
+            "title": "Baseline Plan Version Id",
+            "type": "string"
+          },
+          "end_hour": {
+            "maximum": 24.0,
+            "minimum": 1.0,
+            "title": "End Hour",
+            "type": "integer"
+          },
+          "max_relative_error": {
+            "minimum": 0.0,
+            "title": "Max Relative Error",
+            "type": "number"
+          },
+          "method": {
+            "default": "queue",
+            "enum": [
+              "queue",
+              "recent_wait",
+              "adaptive",
+              "weekday",
+              "auto"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "model_version_id": {
+            "minLength": 1,
+            "title": "Model Version Id",
+            "type": "string"
+          },
+          "previous_experiment_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Experiment Id"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "maxItems": 20000,
+            "minItems": 2,
+            "title": "Records",
+            "type": "array"
+          },
+          "role_calendars": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RoleCalendar"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Role Calendars",
+            "type": "object"
+          },
+          "seed": {
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "source": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "start_hour": {
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Start Hour",
+            "type": "integer"
+          },
+          "validation_day": {
+            "format": "date",
+            "title": "Validation Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "model_version_id",
+          "baseline_plan_version_id",
+          "validation_day",
+          "start_hour",
+          "end_hour",
+          "max_relative_error",
+          "seed",
+          "records"
+        ],
+        "title": "CalibrationRequest",
+        "type": "object"
+      },
       "Card": {
         "additionalProperties": false,
         "properties": {
@@ -391,6 +495,15 @@
               }
             ],
             "title": "Base Revision"
+          },
+          "changes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "readOnly": true,
+            "title": "Changes",
+            "type": "array"
           },
           "edited": {
             "$ref": "#/components/schemas/JsonValue"
@@ -452,7 +565,8 @@
           "edited",
           "reason",
           "status",
-          "receipt"
+          "receipt",
+          "changes"
         ],
         "title": "Card",
         "type": "object"
@@ -865,6 +979,18 @@
               }
             ],
             "title": "Events"
+          },
+          "reused_from_run_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reused From Run Id"
           },
           "steps": {
             "anyOf": [
@@ -1788,6 +1914,18 @@
       "ModelView": {
         "additionalProperties": false,
         "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
           "content": {
             "$ref": "#/components/schemas/ModelContent"
           },
@@ -1859,6 +1997,18 @@
       "ModelWithPlans": {
         "additionalProperties": false,
         "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
           "content": {
             "$ref": "#/components/schemas/ModelContent"
           },
@@ -1886,6 +2036,13 @@
             },
             "title": "Plan Checks",
             "type": "object"
+          },
+          "policy_feedback": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Policy Feedback",
+            "type": "array"
           },
           "previous_version_id": {
             "anyOf": [
@@ -1931,6 +2088,7 @@
           "revision",
           "created_at",
           "saved_at",
+          "policy_feedback",
           "plan_checks"
         ],
         "title": "ModelWithPlans",
@@ -1960,6 +2118,39 @@
           "name"
         ],
         "title": "NewProject",
+        "type": "object"
+      },
+      "Observation": {
+        "additionalProperties": false,
+        "properties": {
+          "arrived": {
+            "format": "date-time",
+            "title": "Arrived",
+            "type": "string"
+          },
+          "finished": {
+            "format": "date-time",
+            "title": "Finished",
+            "type": "string"
+          },
+          "started": {
+            "format": "date-time",
+            "title": "Started",
+            "type": "string"
+          },
+          "task_type": {
+            "minLength": 1,
+            "title": "Task Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_type",
+          "arrived",
+          "started",
+          "finished"
+        ],
+        "title": "Observation",
         "type": "object"
       },
       "Page_BusinessEvent_": {
@@ -2309,6 +2500,38 @@
           "new_password"
         ],
         "title": "PasswordEdit",
+        "type": "object"
+      },
+      "PilotRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "approved_shift_budget": {
+            "minimum": 0.0,
+            "title": "Approved Shift Budget",
+            "type": "number"
+          },
+          "control": {
+            "$ref": "#/components/schemas/TrialBatch"
+          },
+          "pilot": {
+            "$ref": "#/components/schemas/TrialBatch"
+          },
+          "source": {
+            "enum": [
+              "exercise",
+              "field"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "control",
+          "pilot",
+          "approved_shift_budget"
+        ],
+        "title": "PilotRequest",
         "type": "object"
       },
       "PlanConfig": {
@@ -3059,6 +3282,16 @@
               }
             ],
             "title": "Ui State"
+          },
+          "workload": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scenario"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3440,6 +3673,61 @@
           "name"
         ],
         "title": "Role",
+        "type": "object"
+      },
+      "RoleCalendar": {
+        "additionalProperties": false,
+        "description": "Service windows in minutes since the snapshot's start, including future shifts.",
+        "properties": {
+          "opening_load_minutes": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Opening Load Minutes",
+            "type": "number"
+          },
+          "staffing": {
+            "anyOf": [
+              {
+                "items": {
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staffing"
+          },
+          "windows": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 525600.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                {
+                  "maximum": 525600.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "maxItems": 366,
+            "minItems": 1,
+            "title": "Windows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "windows"
+        ],
+        "title": "RoleCalendar",
         "type": "object"
       },
       "Rule": {
@@ -3970,6 +4258,130 @@
         "title": "RunTrendSeries",
         "type": "object"
       },
+      "Scenario": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_parallelism": {
+            "anyOf": [
+              {
+                "maximum": 1024.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Parallelism"
+          },
+          "ai_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Price"
+          },
+          "arrival_weights": {
+            "anyOf": [
+              {
+                "items": {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "maxItems": 288,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Weights"
+          },
+          "basis": {
+            "minLength": 1,
+            "title": "Basis",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "minimum": 1.0,
+            "title": "Duration Minutes",
+            "type": "integer"
+          },
+          "hourly_rate": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Rate"
+          },
+          "priorities": {
+            "items": {
+              "enum": [
+                "response_time_minutes",
+                "resolution_rate",
+                "relative_human_load",
+                "human_operations",
+                "operating_cost",
+                "wait",
+                "review",
+                "work",
+                "budget"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Priorities",
+            "type": "array"
+          },
+          "role_calendars": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/RoleCalendar"
+                },
+                "propertyNames": {
+                  "minLength": 1
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Calendars"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskInput"
+            },
+            "minItems": 1,
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "duration_minutes",
+          "tasks",
+          "hourly_rate",
+          "ai_price",
+          "priorities",
+          "basis"
+        ],
+        "title": "Scenario",
+        "type": "object"
+      },
       "Selection": {
         "additionalProperties": false,
         "properties": {
@@ -4388,6 +4800,83 @@
         "title": "TaskAllocation",
         "type": "object"
       },
+      "TaskInput": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_minutes": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Minutes"
+          },
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "handoff_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handoff Percent"
+          },
+          "human_minutes": {
+            "exclusiveMinimum": 0.0,
+            "title": "Human Minutes",
+            "type": "number"
+          },
+          "retry_error_rates": {
+            "items": {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "title": "Retry Error Rates",
+            "type": "array"
+          },
+          "review_minutes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Minutes"
+          },
+          "task_type": {
+            "minLength": 1,
+            "title": "Task Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_type",
+          "count",
+          "human_minutes",
+          "ai_minutes",
+          "handoff_percent",
+          "review_minutes"
+        ],
+        "title": "TaskInput",
+        "type": "object"
+      },
       "TaskWorkloadItem": {
         "additionalProperties": false,
         "properties": {
@@ -4417,6 +4906,16 @@
             "minimum": 0.0,
             "title": "Count",
             "type": "integer"
+          },
+          "retry_error_rates": {
+            "items": {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "title": "Retry Error Rates",
+            "type": "array"
           },
           "review_minutes": {
             "default": 5.0,
@@ -4551,6 +5050,18 @@
               }
             ],
             "title": "Events"
+          },
+          "reused_from_run_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reused From Run Id"
           },
           "scheduler": {
             "anyOf": [
@@ -4894,6 +5405,112 @@
           }
         },
         "title": "Topic",
+        "type": "object"
+      },
+      "TrialBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_charge": {
+            "minimum": 0.0,
+            "title": "Ai Charge",
+            "type": "number"
+          },
+          "batch": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Batch",
+            "type": "string"
+          },
+          "currency": {
+            "minLength": 1,
+            "title": "Currency",
+            "type": "string"
+          },
+          "horizon_minutes": {
+            "exclusiveMinimum": 0.0,
+            "title": "Horizon Minutes",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrialItem"
+            },
+            "maxItems": 20000,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "payroll": {
+            "minimum": 0.0,
+            "title": "Payroll",
+            "type": "number"
+          },
+          "plan_version_id": {
+            "minLength": 1,
+            "title": "Plan Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch",
+          "plan_version_id",
+          "horizon_minutes",
+          "currency",
+          "payroll",
+          "ai_charge",
+          "items"
+        ],
+        "title": "TrialBatch",
+        "type": "object"
+      },
+      "TrialItem": {
+        "additionalProperties": false,
+        "properties": {
+          "human_minutes": {
+            "minimum": 0.0,
+            "title": "Human Minutes",
+            "type": "number"
+          },
+          "human_operations": {
+            "minimum": 0.0,
+            "title": "Human Operations",
+            "type": "integer"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "boolean"
+          },
+          "review_wait_minutes": {
+            "minimum": 0.0,
+            "title": "Review Wait Minutes",
+            "type": "number"
+          },
+          "task_type": {
+            "minLength": 1,
+            "title": "Task Type",
+            "type": "string"
+          },
+          "total_minutes": {
+            "minimum": 0.0,
+            "title": "Total Minutes",
+            "type": "number"
+          },
+          "wait_minutes": {
+            "minimum": 0.0,
+            "title": "Wait Minutes",
+            "type": "number"
+          }
+        },
+        "required": [
+          "task_type",
+          "resolved",
+          "wait_minutes",
+          "total_minutes",
+          "human_minutes",
+          "human_operations",
+          "review_wait_minutes"
+        ],
+        "title": "TrialItem",
         "type": "object"
       },
       "UnitCosts": {
@@ -6568,6 +7185,101 @@
         ]
       }
     },
+    "/api/v1/experiments/{experiment_id}/pilot-review": {
+      "post": {
+        "description": "Compare two equally scoped, anonymous batches. No rollout or model calls.",
+        "operationId": "pilot_review_api_v1_experiments__experiment_id__pilot_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PilotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pilot Review Api V1 Experiments  Experiment Id  Pilot Review Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Pilot Review",
+        "tags": [
+          "决策洞察"
+        ]
+      }
+    },
     "/api/v1/experiments/{experiment_id}/reports": {
       "post": {
         "operationId": "create_report_api_v1_experiments__experiment_id__reports_post",
@@ -6749,6 +7461,105 @@
         "summary": "Create Retest",
         "tags": [
           "experiments"
+        ]
+      }
+    },
+    "/api/v1/experiments/{experiment_id}/review": {
+      "get": {
+        "description": "Independently recheck a completed comparison. Never start a new run.",
+        "operationId": "review_api_v1_experiments__experiment_id__review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "enum": [
+                "full",
+                "changes"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Review Api V1 Experiments  Experiment Id  Review Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Review",
+        "tags": [
+          "决策洞察"
         ]
       }
     },
@@ -8438,6 +9249,99 @@
         "summary": "Conversation",
         "tags": [
           "项目助手"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/calibration": {
+      "post": {
+        "description": "Preview a historical backtest. Do not store observations or start runs.",
+        "operationId": "calibrate_api_v1_projects__project_id__calibration_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalibrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotCreateRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Calibrate",
+        "tags": [
+          "决策洞察"
         ]
       }
     },

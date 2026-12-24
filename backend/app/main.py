@@ -42,8 +42,12 @@ def experiment_service(auth: Auth):
     return ExperimentService(auth, Reader(auth))
 
 
-def report_service(auth: Auth):
-    return ReportService(auth, experiment_service(auth))
+def report_service(auth: Auth, request: Request):
+    return ReportService(
+        auth,
+        experiment_service(auth),
+        orchestrator=request.app.state.settings.orchestrator,
+    )
 
 
 def get_worker(request: Request):
@@ -76,6 +80,10 @@ def create_app(settings: Settings | None = None, adapter=None):
 
     @asynccontextmanager
     async def lifespan(app):
+        from app.modules.modeling.profile import VOCABULARIES, skill_terms
+
+        for skill in VOCABULARIES:
+            skill_terms(skill)
         adapters = {
             "mock": MockSimulationAdapter,
             "agentsociety": lambda: LocalSocietyAdapter(cfg.society_python),

@@ -2,8 +2,8 @@ import asyncio
 from typing import Annotated
 
 from app.core.dependencies import DB, Auth, paginate, reserve_write
-from app.integrations.llm.runtime import resolve_settings
 from app.db.base import new_id
+from app.integrations.llm.runtime import resolve_settings
 from app.modules.zpj_contracts import NotFoundError, Page, PageParams, ValidationError
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
@@ -82,7 +82,7 @@ def ask(
     existing = db.scalar(select(Message.id).filter_by(**keys, role="assistant"))
     if existing:
         return Accepted(reply_id=existing)
-    context, facts = collect(auth, chat, body)
+    context, facts = collect(auth, chat, body, request.app.state.settings.orchestrator)
     prompt = Message(
         **keys,
         role="user",

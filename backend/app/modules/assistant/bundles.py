@@ -1,9 +1,10 @@
 """Candidate designs. No database writes, even when invoked as a native tool."""
 
-from app.integrations.plan_guard import check_plan
 from app.modules.plans.schemas import NonBlank, PlanConfig
 from app.modules.zpj_contracts import Schema, ValidationError
 from pydantic import Field
+
+from ecosystem_assets import check_plan
 
 
 class GuardCheck(Schema):
@@ -38,7 +39,9 @@ def config_fingerprint(model: dict, config: dict) -> tuple:
             )
         ),
         tuple(
-            sorted((r.reviewer_role_id, r.trigger, r.required) for r in plan.review_rules)
+            sorted(
+                (r.reviewer_role_id, r.trigger, r.required) for r in plan.review_rules
+            )
         ),
     )
 
@@ -68,6 +71,38 @@ def build_plan_bundle_candidates(model: dict) -> dict:
             "抽样波动可能影响短期收益",
         ),
     ]
+    analysis = model.get("allocation")
+    if analysis:
+        designs = designs[:1]
+        low, high = analysis["range"]
+        objectives = {
+            "operating_cost": "用工与 AI 费用",
+            "work": "人工工时",
+            "budget": "整班预算",
+            "peak_load": "最高岗位负荷",
+        }
+        for letter, option in zip("BC", analysis["selected"], strict=True):
+            pct = option["percent"]
+            shares = option["task_percent"]
+            summary = (
+                "可分流任务交 AI " + f"{pct:g}%"
+                if len(shares) == 1
+                else "按任务分流，合计 " + f"{pct:g}%"
+            )
+            goal = (
+                f"按{objectives[option['objective']]}筛选"
+                if letter == "B"
+                else "对照另一种可行分流比例"
+            )
+            designs.append(
+                (
+                    shares,
+                    f"{letter} · {summary}",
+                    goal,
+                    f"预计占用人工 {option['human_minutes']:g} 分钟，最高负荷 {option['peak']:.1%}",
+                    f"预计转人工 {option['handoffs']:g} 笔。已找到方案的总体分流比例介于 {low:g}% 和 {high:g}%。高峰排队需模拟核实",
+                )
+            )
     plans = []
     for share, title, goal, benefit, risk in designs:
         tasks = {}
@@ -75,7 +110,7 @@ def build_plan_bundle_candidates(model: dict) -> dict:
         for rule in model["rules"]:
             task = rule["task_type"]
             ratio = (
-                share
+                (share.get(task, 0) / 100 if isinstance(share, dict) else share)
                 if all(
                     r["ai_allowed"] and not r.get("human_only")
                     for r in model["rules"]
@@ -85,7 +120,7 @@ def build_plan_bundle_candidates(model: dict) -> dict:
             )
             tasks[task] = {
                 "task_type": task,
-                "handler_type": {0: "human", 1: "ai", 0.5: "hybrid"}[ratio],
+                "handler_type": {0: "human", 1: "ai"}.get(ratio, "hybrid"),
                 "role_id": rule["role_id"],
                 "ai_share": ratio,
             }
@@ -101,7 +136,16 @@ def build_plan_bundle_candidates(model: dict) -> dict:
             task_allocations=list(tasks.values()),
             review_rules=list(reviews.values()),
             role_capacities=model["capacities"],
-            assumptions=model.get("assumptions", []),
+            assumptions=model.get("assumptions", [])
+            + (
+                [
+                    analysis["basis"],
+                    analysis["search"],
+                    "按整段平均工时初筛，复核包含转人工后的 AI 经手任务",
+                ]
+                if analysis
+                else []
+            ),
         ).model_dump(mode="json")
         plans.append(
             {
@@ -154,7 +198,7 @@ def as_tool():
 
     return tool(
         name="build_plan_bundle_candidates",
-        description="按业务模型设计人工、全量及部分预审方案",
+        description="按确认模型和容量筛选结果设计人工参照及两套分流方案",
         input_params={
             "type": "object",
             "properties": {"model": {"type": "object"}},

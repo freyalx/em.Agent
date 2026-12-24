@@ -55,6 +55,7 @@ class ExperimentListQuery(MyExperimentListQuery):
 
 class ExecutionInfo(Schema):
     engine: Literal["mock", "agentsociety2"]
+    reused_from_run_id: Id | None = None
     version: str | None = Field(
         default=None, pattern=r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,47}$"
     )

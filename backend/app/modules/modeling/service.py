@@ -1,7 +1,11 @@
+import json
 import re
+from pathlib import Path
 
+from app.algorithms.policy import check_policy, extract_policy
 from app.core.dependencies import reserve_write, revise
 from app.integrations.llm.client import ModelUnavailable, complete
+from app.integrations.llm.meter import measured, task_budget
 from app.modules.projects.models import Document
 from app.modules.zpj_contracts import (
     ConfirmedModel,
@@ -13,11 +17,12 @@ from pydantic import ValidationError as Invalid
 from sqlalchemy import delete, select
 
 from .models import EvidenceRef, ModelVersion
+from .profile import policy_terms
 from .schemas import Evidence, ModelContent, ModelView
 
 
 def issues(body):
-    errors = list(body.unresolved)
+    errors = list(body.unresolved) + check_policy(body.model_dump(), policy_terms())
     roles = {r.id for r in body.roles}
     if not roles or len(roles) != len(body.roles):
         errors.append("请填写岗位并使用不同的岗位编号")
@@ -31,7 +36,6 @@ def issues(body):
     if not body.rules or len({r.id for r in body.rules}) != len(body.rules):
         errors.append("请填写任务规则并使用不同的规则编号")
     sources = {ref.rule_id for ref in body.evidence}
-    policies = {}
     for rule in body.rules:
         if rule.role_id not in roles or not body.capacities.get(rule.role_id):
             errors.append(f"{rule.task_type} 对应岗位不存在或容量为零")
@@ -43,10 +47,6 @@ def issues(body):
             errors.append(f"{rule.task_type} 的 AI 复核岗位或权限无效")
         if not rule.manual_basis.strip() and rule.id not in sources:
             errors.append(f"{rule.task_type} 缺少原文或人工确认依据")
-        if (rule.human_only and rule.ai_allowed) or policies.setdefault(
-            rule.task_type, rule.ai_allowed
-        ) != rule.ai_allowed:
-            errors.append(f"{rule.task_type} 的人工与 AI 权限冲突")
     return errors
 
 
@@ -143,7 +143,8 @@ def check_sources(db, project_id, body, allowed=None):
             )
 
 
-def extract(settings, draft, db, project_id, document_ids):
+def extract(settings, draft, db, project_id, document_ids, budget=None):
+    budget = budget or task_budget()
     prompt = """依据课题和资料提取现行流程，输出符合 schema 的 JSON 对象。summary 简要概括流程。
 只按实际来单类型各生成一条规则，task_type 与业务量表中的任务名称逐字一致。处理、复核、返工是环节，不另算来单。
 如果规定某类任务经 AI 处理后必须复核，ai_reviewer_id 填复核岗位 id，否则为 null。主责 role_id 填接手该任务的人工岗位。
@@ -153,6 +154,18 @@ def extract(settings, draft, db, project_id, document_ids):
 workflow.steps 按资料中的业务分流、各岗位处理、异常转交和结果汇合绘制，节点用简短中文，禁止把不同任务画成串行。没有依据的环节不要添加。workflow.steps 是环节名称数组，连线端点必须用相同名称。每个任务规则用唯一 id，
 evidence 按 rule_id 逐条关联，原文连续逐字引用，保留 document_id 和 locator。
 不得填写 manual_basis。只将阻碍确认模型的关键缺口列入 unresolved，假设列入 assumptions。"""
+
+    if settings.orchestrator == "openjiuwen" and settings.provider != "offline":
+        from openjiuwen.harness.skills.mount import split_skill_front_matter
+
+        path = (
+            Path(__file__).resolve().parents[4]
+            / "ecosystem_assets"
+            / "policy-reader"
+            / "SKILL.md"
+        )
+        _, instructions = split_skill_front_matter(path.read_text(encoding="utf8"))
+        prompt += "\n" + instructions
 
     def prepare(data):
         from app.modules.projects.service import selected_fragments
@@ -170,7 +183,21 @@ evidence 按 rule_id 逐条关联，原文连续逐字引用，保留 document_i
         }
 
     def generate(data):
-        return {"text": "".join(complete(settings, prompt, data))}
+        try:
+            with measured(budget, settings, "业务建模专家", "extract"):
+                return {"text": "".join(complete(settings, prompt, data))}
+        except ModelUnavailable:
+            if settings.provider != "offline":
+                raise
+            try:
+                return {
+                    "text": json.dumps(
+                        extract_policy(data["sources"], policy_terms()),
+                        ensure_ascii=False,
+                    )
+                }
+            except ValueError as exc:
+                raise ModelUnavailable(str(exc)) from exc
 
     def verify(data):
         body = ModelContent.model_validate_json(data["text"])
@@ -189,7 +216,12 @@ evidence 按 rule_id 逐条关联，原文连续逐字引用，保留 document_i
                 "business_model_flow",
                 [
                     ("prepare", "资料预处理与片段检索", prepare, "tool"),
-                    ("extract", "提取岗位与业务流程", generate, "llm"),
+                    (
+                        "extract",
+                        "提取岗位与业务流程",
+                        generate,
+                        "tool" if settings.provider == "offline" else "llm",
+                    ),
                     ("verify", "原文证据锚定与规则冲突校验", verify, "verifier"),
                 ],
                 payload=payload,

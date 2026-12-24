@@ -55,6 +55,22 @@ def test_cli_and_contract(case):
         )
 
 
+@pytest.mark.parametrize("rate", [0.65, None])
+def test_never_reward_unfinished_work(rate):
+    data = load("examples/warehouse_comparison.json")
+    for run in data["runs"][1:]:
+        next(m for m in run["metrics"] if m["metric_key"] == "resolution_rate")["value"] = rate
+    matrix = analyze_experiment_insights(**data)["decision_matrix"]
+    assert matrix and all(x["run_id"] == "A" for x in matrix)
+    assert all("解决率" in note for x in matrix for note in x["alternatives"])
+
+
+def test_ranking_does_not_approve_more_spending(result):
+    picks = [x for x in result["decision_matrix"] if x["run_id"] != "A"]
+    assert picks and all("确认增量预算" in x["pilot"] for x in picks)
+    assert all("E1" in x["evidence_ids"] for x in picks)
+
+
 def test_findings_and_single_change(result):
     findings = {f["kind"]: f for f in result["key_findings"]}
     assert set(findings) == {"time", "wait", "ops", "tradeoff"}

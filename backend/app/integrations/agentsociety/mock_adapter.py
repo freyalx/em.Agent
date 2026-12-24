@@ -27,6 +27,8 @@ from .schemas import (
 class _Simulation:
     def __init__(self, config: CompiledSimulationConfig):
         self.config = config
+        if config.extra_conditions.get("role_calendars") or config.extra_conditions.get("intake_delay_minutes"):
+            raise ValidationError(message="分时排班需要 AgentSociety，测试引擎不支持")
         # Optional end-to-end SLA, distinct from the arrival horizon.
         timeout = config.extra_conditions.get("task_timeout_minutes")
         if timeout is not None and (

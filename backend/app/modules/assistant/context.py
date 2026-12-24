@@ -1,5 +1,7 @@
+from app.algorithms.allocation import read_table, screen
 from app.modules.experiments.insights import advisor_inputs
 from app.modules.experiments.service import ExperimentService
+from app.modules.modeling.profile import skill_terms
 from app.modules.modeling.service import Reader, view
 from app.modules.plans.service import PlanService
 from app.modules.projects.models import Document
@@ -68,10 +70,14 @@ def recent_reports(db, project_id, experiment_id):
     }
 
 
-def collect(auth, conversation, q):
+def collect(auth, conversation, q, orchestrator):
     db = auth.db
     pid = conversation.project_id
     project = auth.project(pid)
+    from .team import CONFIRM, PREVIEW, prepare_review
+
+    if q.text.strip() in (PREVIEW, CONFIRM):
+        return prepare_review(ExperimentService(auth, Reader(auth)), db, project, q)
     reader = Reader(auth)
     plans = PlanService(auth, reader)
     experiments = ExperimentService(auth, reader)
@@ -182,6 +188,25 @@ def collect(auth, conversation, q):
             for r in exp.runs
         }
         facts["conditions"] = exp.snapshot.conditions.model_dump(mode="json")
+        if not q.proposal:
+            from app.modules.experiments.review import review_before_advice
+
+            checked = review_before_advice(db, experiments, exp)
+            if checked and checked["status"] == "returned":
+                facts["return_reason"] = checked["feedback"][0]["reason"] + checked.get(
+                    "recheck", {}
+                ).get("reason", "")
+            elif checked and checked.get("calibration_note"):
+                facts["calibration_note"] = checked["calibration_note"]
+            elif (
+                checked
+                and exp.single_change
+                and all(
+                    x in ("ALL", None)
+                    for x in (q.comparison.business_category, q.comparison.time_bucket)
+                )
+            ):
+                facts["retest_result"] = checked.get("retest_result")
         facts["plans"] = {
             run.plan_version_id: plans.get_plan(
                 db, run.plan_version_id
@@ -236,6 +261,49 @@ def collect(auth, conversation, q):
         if q.step != 3 or facts.get("model", {}).get("status") != "confirmed":
             raise ValidationError(message="请在方案共创页选择已确认的业务模型")
         facts["bundle_requested"] = True
+    if q.workload and not (facts.get("bundle_requested") or facts.get("candidates")):
+        raise ValidationError(message="请在设计方案或准备对比时补充业务量")
+    if facts.get("bundle_requested") or facts.get("candidates"):
+        content = facts["model"]["content"]
+        try:
+            scenario = (
+                q.workload.model_dump(mode="json")
+                if q.workload
+                else read_table(
+                    [
+                        {"name": d.name, "version": d.version, "fragments": d.fragments}
+                        for d in docs
+                    ],
+                    content["rules"],
+                    project.draft.get("goals", [])
+                    + project.draft.get("evaluation", [])
+                    + [project.draft.get("question", "")],
+                    columns=skill_terms("workload-quality"),
+                    objectives=skill_terms("paired-trial"),
+                )
+            )
+            if scenario:
+                if facts.get("bundle_requested"):
+                    if q.proposal or orchestrator != "openjiuwen":
+                        facts["allocation"] = screen(content, scenario)
+                else:
+                    assigned = {
+                        a["task_type"]
+                        for plan in facts["candidates"].values()
+                        for a in plan["task_allocations"]
+                        if a["ai_share"] or a["handler_type"] == "ai"
+                    }
+                    for task in scenario["tasks"]:
+                        if task["task_type"] not in assigned:
+                            task.update(ai_minutes=None, handoff_percent=None)
+                facts["scenario"] = scenario
+                context["workload_basis"] = scenario["basis"]
+                if not q.workload:
+                    context["workload_documents"] = {
+                        d.id: [d.name, d.version] for d in docs
+                    }
+        except ValueError as exc:
+            raise ValidationError(message=str(exc)) from exc
     recent = db.scalars(
         select(Message)
         .filter_by(conversation_id=conversation.id, status="done")

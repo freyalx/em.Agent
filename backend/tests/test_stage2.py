@@ -7,8 +7,10 @@ from dataclasses import replace
 
 import httpx
 import pytest
-from app.integrations.bottleneck_advisor import analyze_experiment_insights
-from app.modules.assistant.bundles import build_plan_bundle_candidates, config_fingerprint
+from app.modules.assistant.bundles import (
+    build_plan_bundle_candidates,
+    config_fingerprint,
+)
 from app.modules.assistant.verification import verify_explanation
 from app.modules.experiments.schemas import RetestCreateRequest
 from app.modules.plans.service import PlanService
@@ -26,6 +28,8 @@ from test_workspace import (
     proposal,
     upload,
 )
+
+from ecosystem_assets import analyze_experiment_insights
 
 
 def test_warehouse_evidence():

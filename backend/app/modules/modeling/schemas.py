@@ -79,3 +79,4 @@ class ModelView(Schema):
     created_at: AwareDatetime
     saved_at: AwareDatetime
     issues: list[str] = Field(default_factory=list)
+    budget: dict | None = None

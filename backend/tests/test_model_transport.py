@@ -317,7 +317,11 @@ def test_retest_context_over_http(http_trial):
         assert calls[-1][1]["single_change"] == change
 
 
-def test_report_context_is_scoped_and_bounded(http_trial):
+def test_report_context_is_scoped_and_bounded(http_trial, monkeypatch):
+    from app.modules.reports import service as reports
+
+    frozen = reports.utcnow()
+    monkeypatch.setattr(reports, "utcnow", lambda: frozen)
     c, q, path, ids, _, calls = http_trial
     experiment = ok(c.get(path))
     eid = experiment["id"]

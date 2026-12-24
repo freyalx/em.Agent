@@ -1,0 +1,22 @@
+skills:
+  - {name: policy-reader, source: local, required: false, purpose: 核对制度原文与岗位权限}
+  - {name: workload-quality, source: local, required: false, purpose: 校对数值来源与单位}
+  - {name: paired-trial, source: local, required: false, purpose: 核对对照条件和计算预算}
+  - {name: sandbox-bottleneck-advisor, source: local, required: false, purpose: 定位排队与复验对象}
+  - {name: pilot-brief, source: local, required: false, purpose: 在质量和费用约束下形成试点判断}
+tools:
+  - name: prepare_retest
+    required: false
+    purpose: 只生成单因素复验草稿，由用户确认是否启动
+  - name: list_experiments
+    required: false
+    purpose: 使用只读连接器读取本项目记录，缺失时要求用户提供对应脱敏材料
+  - name: get_business_model
+    required: false
+    purpose: 使用只读连接器读取本项目记录，缺失时要求用户提供对应脱敏材料
+  - name: get_comparison
+    required: false
+    purpose: 使用只读连接器读取本项目记录，缺失时要求用户提供对应脱敏材料
+  - name: get_evidence
+    required: false
+    purpose: 使用只读连接器读取本项目记录，缺失时要求用户提供对应脱敏材料

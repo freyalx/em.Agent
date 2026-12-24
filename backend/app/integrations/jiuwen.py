@@ -5,7 +5,9 @@ import inspect
 from importlib.metadata import version
 from time import monotonic
 
+from app.algorithms.allocation import screen
 from app.modules.assistant import bundles
+from openjiuwen.core.foundation.tool import tool
 from openjiuwen.core.session import WORKFLOW_EXECUTE_TIMEOUT
 from openjiuwen.core.workflow import (
     End,
@@ -17,7 +19,24 @@ from openjiuwen.core.workflow import (
     create_workflow_session,
 )
 
-from . import bottleneck_advisor, plan_guard
+from ecosystem_assets import bottleneck_advisor, plan_guard
+
+
+@tool(
+    name="screen",
+    description="依据已确认业务量、复核责任及排班计算可行分流比例",
+    input_params={
+        "type": "object",
+        "properties": {"model": {"type": "object"}, "scenario": {"type": "object"}},
+        "required": ["model", "scenario"],
+    },
+    auto_extract=False,
+)
+def capacity_tool(model, scenario):
+    try:
+        return {"allocation": screen(model, scenario)}
+    except ValueError as exc:
+        return {"error": str(exc)}
 
 
 def ensure_runtime():
@@ -191,20 +210,7 @@ def evidence_summary(facts):
     return summary
 
 
-def assist(db, reply, facts, answer, validate, *, online=True):
-    from app.modules.assistant.actions import validate as parse_value
-    from app.modules.assistant.schemas import Proposal
-    from app.modules.plans.schemas import PlanConfig
-    from app.modules.zpj_contracts import ValidationError
-    from pydantic import ValidationError as Invalid
-
-    page = facts["page"]
-    name = {
-        2: "business_model_flow",
-        3: "plan_cocreate_flow",
-        4: "decision_review_flow",
-        5: "decision_review_flow",
-    }.get(page, "topic_flow")
+def workflow_progress(name, db, reply):
     trace = {
         "provider": "openJiuwen",
         "version": version("openjiuwen"),
@@ -212,7 +218,6 @@ def assist(db, reply, facts, answer, validate, *, online=True):
         "steps": [],
         "plan": [],
     }
-    result = None
     transitions = []
 
     def progress(label, kind, status, ms, summary):
@@ -239,6 +244,26 @@ def assist(db, reply, facts, answer, validate, *, online=True):
             },
         }
         db.commit()
+
+    return progress
+
+
+def assist(db, reply, facts, answer, validate, *, online=True):
+    from app.modules.assistant.actions import validate as parse_value
+    from app.modules.assistant.schemas import Proposal
+    from app.modules.plans.schemas import PlanConfig
+    from app.modules.zpj_contracts import ValidationError
+    from pydantic import ValidationError as Invalid
+
+    page = facts["page"]
+    name = {
+        2: "business_model_flow",
+        3: "plan_cocreate_flow",
+        4: "decision_review_flow",
+        5: "decision_review_flow",
+    }.get(page, "topic_flow")
+    progress = workflow_progress(name, db, reply)
+    result = None
 
     def prepare(data):
         f = data["facts"]
@@ -274,8 +299,21 @@ def assist(db, reply, facts, answer, validate, *, online=True):
 
     async def bundle(data):
         f = data["facts"]
+        if f.get("scenario") and "allocation" not in f:
+            result = await capacity_tool.invoke(
+                {"model": f["model"]["content"], "scenario": f["scenario"]}
+            )
+            if result.get("error"):
+                from app.integrations.llm.client import ModelUnavailable
+
+                raise ModelUnavailable(result["error"])
+            f["allocation"] = result["allocation"]
+            reply.context = reply.context | {"capacity_range": f["allocation"]["range"]}
         f["bundle_template"] = await bundles.as_tool().invoke(
-            {"model": f["model"]["content"]}
+            {
+                "model": f["model"]["content"]
+                | ({"allocation": f["allocation"]} if "allocation" in f else {})
+            }
         )
         return {
             "facts": f,

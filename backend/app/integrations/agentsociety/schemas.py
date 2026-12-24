@@ -8,6 +8,10 @@ from pydantic import AwareDatetime, Field, JsonValue, model_validator
 
 NonNegative = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+RetryRates = Annotated[
+    list[Annotated[float, Field(ge=0, le=1, strict=True)]],
+    Field(max_length=2, strict=True),
+]
 
 
 class UnitCosts(Schema):
@@ -24,6 +28,29 @@ class TaskWorkloadItem(Schema):
     base_ai_minutes: Positive
     review_minutes: NonNegative = 5.0
     ai_error_rate: float = Field(default=0.1, ge=0, le=1)
+    retry_error_rates: RetryRates = Field(default_factory=list)
+
+
+Minute = Annotated[int, Field(ge=0, le=525600, strict=True)]
+
+
+class RoleCalendar(Schema):
+    """Service windows in minutes since the snapshot's start, including future shifts."""
+
+    windows: list[tuple[Minute, Minute]] = Field(min_length=1, max_length=366)
+    staffing: list[Annotated[int, Field(strict=True, ge=1)]] | None = None
+    opening_load_minutes: NonNegative = 0
+
+    @model_validator(mode="after")
+    def chronological(self) -> Self:
+        if self.staffing is not None and len(self.staffing) != len(self.windows):
+            raise ValueError("各时段人数须与排班时段逐一对应")
+        last = 0
+        for start, end in self.windows:
+            if start < last or end <= start:
+                raise ValueError("岗位工作时段须按时间排列，不能重叠或为空")
+            last = end
+        return self
 
 
 class InputSnapshotData(Schema):
@@ -34,6 +61,40 @@ class InputSnapshotData(Schema):
     unit_costs: UnitCosts = Field(default_factory=UnitCosts)
     extra_conditions: dict[str, JsonValue] = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def check_profile(self) -> Self:
+        extra = self.extra_conditions
+        if "intake_delay_minutes" in extra:
+            lag = extra["intake_delay_minutes"]
+            if (
+                type(lag) not in (int, float)
+                or not 0 <= lag <= 525600
+                or "calibration" not in extra
+            ):
+                raise ValueError("共同等待仅限人工历史回测，须为一年内的非负分钟数")
+        if "role_calendars" in extra:
+            calendars = extra["role_calendars"]
+            if not isinstance(calendars, dict):
+                raise ValueError("排班请按岗位编号提供")
+            for calendar in calendars.values():
+                RoleCalendar.model_validate(calendar)
+        if "ai_parallelism" in extra:
+            n = extra["ai_parallelism"]
+            if type(n) is not int or not 1 <= n <= 1024:
+                raise ValueError("AI 并发数须为 1 至 1024 的整数")
+        if "arrival_weights" in extra:
+            weights = extra["arrival_weights"]
+            if (
+                not isinstance(weights, list)
+                or not 1 <= len(weights) <= 288
+                or any(
+                    type(v) not in (int, float) or not 0 <= v <= 1e9 for v in weights
+                )
+                or not sum(weights) > 0
+            ):
+                raise ValueError("到达权重须为 1 至 288 段非负数且总和大于零")
+        return self
+
 
 class SimulationRunRequest(Schema):
     project_id: Id
@@ -43,6 +104,7 @@ class SimulationRunRequest(Schema):
     plan: PlanDetail
     snapshot: InputSnapshotData
     is_baseline: bool = False
+    reuse_baseline: tuple[Id, Id] | None = None
 
 
 class CompiledSimulationConfig(InputSnapshotData):
@@ -58,7 +120,9 @@ class CompiledSimulationConfig(InputSnapshotData):
 
 
 EngineRunStatus = Literal["queued", "running", "completed", "failed"]
-ExperimentAggregateStatus = Literal["queued", "running", "completed", "failed", "partial_failed"]
+ExperimentAggregateStatus = Literal[
+    "queued", "running", "completed", "failed", "partial_failed"
+]
 
 
 class EngineSubmission(Schema):
@@ -111,7 +175,9 @@ class BusinessEvent(Schema):
     human_ops: int = Field(default=0, ge=0)
     ai_cost: NonNegative | None = None
     human_cost: NonNegative | None = None
-    outcome: Literal["resolved", "rework", "escalated", "failed", "pending"] | None = None
+    outcome: Literal["resolved", "rework", "escalated", "failed", "pending"] | None = (
+        None
+    )
     metadata: dict[str, JsonValue] = Field(default_factory=dict)
 
 

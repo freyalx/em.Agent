@@ -1,12 +1,13 @@
 """Join authorized comparison rows to their frozen allocations and canonical replay."""
 
-from app.integrations.bottleneck_advisor import (
-    aggregate_events,
-    analyze_experiment_insights,
-)
 from app.modules.zpj_contracts import Schema, ValidationError
 from pydantic import JsonValue
 from sqlalchemy import select
+
+from ecosystem_assets import (
+    aggregate_events,
+    analyze_experiment_insights,
+)
 
 from ..plans.models import PlanVersion
 from .models import Run

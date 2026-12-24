@@ -13,12 +13,12 @@ import math
 import random
 import sys
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 from itertools import count
 from pathlib import Path
 
-START = datetime(2000, 1, 1, tzinfo=timezone.utc)
+START = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 def write(path, payload):
@@ -27,6 +27,52 @@ def write(path, payload):
         json.dumps(payload, ensure_ascii=False, allow_nan=False), encoding="utf8"
     )
     temp.replace(path)
+
+
+def first_slot(calendar, earliest, minutes):
+    """One non-interruptible job must fit in a single staffed interval."""
+    if not calendar:
+        return earliest
+    for start, end in calendar["windows"]:
+        begin = max(earliest, start)
+        if begin + minutes <= end + 1e-9:
+            return begin
+    raise ValueError("后续排班不足以完成任务，请补充可连续办理的工作时段")
+
+
+def available_after_backlog(calendar, people):
+    if not calendar:
+        return 0.0
+    remaining = calendar.get("opening_load_minutes", 0)
+    for i, (start, end) in enumerate(calendar["windows"]):
+        n = calendar["staffing"][i] if calendar.get("staffing") else people
+        if remaining <= n * (end - start):
+            return start + remaining / n
+        remaining -= n * (end - start)
+    raise ValueError("排班时间不足以处理期初积压")
+
+
+def reserve(state, calendar, ready, minutes):
+    """Each non-interruptible job reserves one place in one staffed interval."""
+    workers = state["workers"]
+    if not calendar or not calendar.get("staffing"):
+        begin = first_slot(calendar, max(workers[0], ready), minutes)
+        heapq.heapreplace(workers, begin + minutes)
+        return begin
+    # A separate heap per window avoids carrying extra workers into the next shift.
+    for index, (start, stop) in enumerate(calendar["windows"]):
+        if stop < ready + minutes - 1e-9:
+            continue
+        bookings = state.setdefault("bookings", {}).setdefault(str(index), [])
+        full = len(bookings) >= calendar["staffing"][index]
+        begin = max(ready, workers[0], start, bookings[0] if full else 0)
+        if begin + minutes <= stop + 1e-9:
+            if full:
+                heapq.heapreplace(bookings, begin + minutes)
+            else:
+                heapq.heappush(bookings, begin + minutes)
+            return begin
+    raise ValueError("分时排班不足，请补充后续在岗时段")
 
 
 class Department:
@@ -41,7 +87,7 @@ class Department:
                 "id": profile["id"],
                 "name": profile["name"],
                 "ai": config["ai"],
-                "workers": [0.0] * config["capacity"],
+                "workers": [config["available"]] * config["capacity"],
                 "handled": 0,
             },
         )
@@ -66,8 +112,11 @@ class Department:
             item = job["item"]
             if state["ai"]:
                 minutes = item["base_ai_minutes"]
-                end = at + minutes
-                cost = job["allocation"]["ai_unit_cost"]
+                begin = max(env.ai_slots[0], at) if env.ai_slots else at
+                end = begin + minutes
+                if env.ai_slots:
+                    heapq.heapreplace(env.ai_slots, end)
+                cost = item["ai_cost"]
                 if cost is None:
                     cost = env.units["default_ai_unit_cost"]
                 env.emit(
@@ -76,27 +125,31 @@ class Department:
                     "ai_processed",
                     actor_type="ai",
                     ai_cost=cost,
+                    wait_minutes=begin - at,
                     work_minutes=minutes,
                     outcome="rework" if job["redo"] else "pending",
                 )
                 if job["redo"]:
                     env.emit(job, end, "rework_triggered", outcome="rework")
+                    if job["retries"]:
+                        job["redo"] = job["retries"].pop(0)
+                        env.schedule(job, end, None, -1)
+                        continue
                     env.emit(
                         job,
                         end,
                         "handoff_to_human",
                         outcome="escalated",
-                        actor_role_id=job["allocation"]["role_id"],
+                        actor_role_id=item["owner"],
                     )
-                    env.schedule(job, end, job["allocation"]["role_id"], -1)
+                    env.schedule(job, end, item["owner"], -1)
                     continue
             else:
                 reviewer = review_index >= 0
                 minutes = item["review_minutes" if reviewer else "base_human_minutes"]
-                slots = state["workers"]
-                begin = max(slots[0], at)
+                ready = at if reviewer else at + env.intake_delay
+                begin = reserve(state, env.calendars.get(state["name"]), ready, minutes)
                 end = begin + minutes
-                heapq.heapreplace(slots, end)
                 wage = env.units["human_hourly_cost"]
                 env.emit(
                     job,
@@ -129,7 +182,12 @@ class BusinessEnvironment:
         self.active = defaultdict(list)
         self.agents = {}
         self.current = START
-        self.timeout = cfg["extra_conditions"].get("task_timeout_minutes")
+        extra = cfg["extra_conditions"]
+        self.ai_slots = [0.0] * extra.get("ai_parallelism", 0)
+        self.arrivals = extra.get("arrival_weights")
+        self.calendars = extra.get("role_calendars", {})
+        self.intake_delay = extra.get("intake_delay_minutes", 0)
+        self.timeout = extra.get("task_timeout_minutes")
         if self.timeout is not None and (
             type(self.timeout) not in (int, float)
             or not math.isfinite(self.timeout)
@@ -141,52 +199,73 @@ class BusinessEnvironment:
             raise ValueError("empty workloads")
         for role, capacity in cfg["roles"].items():
             if capacity > 0:
-                self.add_agent(role, min(capacity, total))
+                self.add_agent(
+                    role,
+                    min(capacity, total),
+                    available_after_backlog(self.calendars.get(role), capacity),
+                )
         self.add_agent(None, 0)
 
-    def add_agent(self, role, capacity):
+    def add_agent(self, role, capacity, available=0.0):
         aid = len(self.specs) + 1
         self.agents[role] = aid
         self.specs.append(
             {
                 "id": aid,
                 "profile": {"id": aid, "name": role or "AI"},
-                "config": {"ai": role is None, "capacity": capacity},
+                "config": {
+                    "ai": role is None,
+                    "capacity": capacity,
+                    "available": available,
+                },
             }
         )
 
+    def arrival(self, quantile):
+        # Keep one random draw per arrival, shared by all arms of a comparison.
+        horizon = self.cfg["horizon_minutes"]
+        if not self.arrivals:
+            return quantile * horizon
+        remaining = quantile * sum(self.arrivals)
+        for index, weight in enumerate(self.arrivals):
+            if remaining < weight:
+                return horizon * (index + remaining / weight) / len(self.arrivals)
+            remaining -= weight
+        return horizon
+
     async def init(self, start_datetime):
         rng = random.Random(self.cfg["seed"])
-        alloc = {a["task_type"]: a for a in self.cfg["allocations"]}
         n = 0
         for item in self.cfg["workloads"]:
             for _ in range(item["count"]):
                 n += 1
-                at = rng.random() * self.cfg["horizon_minutes"]
-                a = alloc[item["task_type"]]
+                at = self.arrival(rng.random())
                 draw, risk = rng.random(), rng.random()
-                ai = a["handler_type"] == "ai" or (
-                    a["handler_type"] == "hybrid" and draw < a["ai_share"]
+                ai = draw < item["share"]
+                # Never consume the common arrival/routing stream for an optional retry.
+                retries = (
+                    [
+                        random.Random(f"{self.cfg['seed']}/{n}/{i}").random()
+                        < probability
+                        for i, probability in enumerate(
+                            item.get("retry_error_rates", [])
+                        )
+                    ]
+                    if ai
+                    else []
                 )
-                triggers = {"all", item["task_type"], item["business_category"]}
-                if ai:
-                    triggers.update(("ai_handled", "ai_task:" + item["task_type"]))
-                job = dict(
-                    id=f"task-{n}",
-                    item=item,
-                    at=at,
-                    allocation=a,
-                    redo=ai and risk < item["ai_error_rate"],
-                    reviews=[
-                        r
-                        for r in self.cfg["review_rules"]
-                        if r["required"] and r["trigger"] in triggers
-                    ],
-                )
+                job = {
+                    "id": f"task-{n}",
+                    "retries": retries,
+                    "item": item,
+                    "at": at,
+                    "redo": ai and risk < item["ai_error_rate"],
+                    "reviews": item["ai_reviews"] if ai else item["human_reviews"],
+                }
                 self.emit(job, at, "task_created", outcome="pending")
-                if not ai and not a["role_id"]:
+                if not ai and not item["owner"]:
                     raise ValueError("missing human assignment")
-                self.schedule(job, at, None if ai else a["role_id"], -1)
+                self.schedule(job, at, None if ai else item["owner"], -1)
         return True
 
     def emit(self, job, when, event, **details):
@@ -206,7 +285,7 @@ class BusinessEnvironment:
         )
 
     def schedule(self, job, when, role, review_index):
-        if role not in self.agents or role is None and job["redo"] and when > job["at"]:
+        if role not in self.agents:
             self.emit(
                 job,
                 when,
@@ -311,12 +390,13 @@ def sdk():
     # The public release wraps these two async operations in Ray tasks. An
     # isolated worker already owns the run, so it can call the same operations
     # in one process with the local business environment as its service handle.
+    from types import SimpleNamespace
+
     from agentsociety2.agent.runner import (
         _create_agents_batch_async,
         _step_agent_batch_async,
     )
     from agentsociety2.registry import get_registry
-    from types import SimpleNamespace
 
     class BatchSociety(AgentSociety):
         async def init(self):
@@ -403,16 +483,16 @@ async def run(directory):
             f.write(json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n")
     write(
         directory / "execution.json",
-        dict(
-            engine="agentsociety2",
-            version=version("agentsociety2"),
-            scheduler=mode,
-            run_id=cfg["run_id"],
-            steps=steps,
-            actors=len(env.specs),
-            events=len(env.events),
-            elapsed_seconds=(env.current - START).total_seconds(),
-        ),
+        {
+            "engine": "agentsociety2",
+            "version": version("agentsociety2"),
+            "scheduler": mode,
+            "run_id": cfg["run_id"],
+            "steps": steps,
+            "actors": len(env.specs),
+            "events": len(env.events),
+            "elapsed_seconds": (env.current - START).total_seconds(),
+        },
     )
 
 

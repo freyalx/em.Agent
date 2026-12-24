@@ -294,6 +294,18 @@
             ],
             "title": "Events"
           },
+          "reused_from_run_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reused From Run Id"
+          },
           "steps": {
             "anyOf": [
               {
@@ -2449,6 +2461,16 @@
             "minimum": 0.0,
             "title": "Count",
             "type": "integer"
+          },
+          "retry_error_rates": {
+            "items": {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "title": "Retry Error Rates",
+            "type": "array"
           },
           "review_minutes": {
             "default": 5.0,

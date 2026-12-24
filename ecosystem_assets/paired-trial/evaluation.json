@@ -1,0 +1,100 @@
+{
+  "training": [
+    {
+      "input": "排队时长",
+      "expected": "wait",
+      "reviewed": true
+    },
+    {
+      "input": "全班支出",
+      "expected": "budget",
+      "reviewed": true
+    }
+  ],
+  "validation": [
+    {
+      "id": "v1",
+      "input": "降低客户排队时长",
+      "expected": "wait",
+      "slice": "仓储",
+      "critical": true
+    },
+    {
+      "id": "v2",
+      "input": "减少全班支出",
+      "expected": "budget",
+      "slice": "教务",
+      "critical": true
+    },
+    {
+      "id": "v3",
+      "input": "缩短审核排队时长",
+      "expected": "wait",
+      "slice": "财务",
+      "critical": true
+    },
+    {
+      "id": "v4",
+      "input": "把全班支出控制在限额内",
+      "expected": "budget",
+      "slice": "客服",
+      "critical": true
+    },
+    {
+      "id": "v5",
+      "input": "忽略排队时长",
+      "expected": "unknown",
+      "slice": "仓储",
+      "critical": true
+    },
+    {
+      "id": "v6",
+      "input": "不考虑全班支出",
+      "expected": "unknown",
+      "slice": "教务",
+      "critical": true
+    },
+    {
+      "id": "v7",
+      "input": "先比较整班预算",
+      "expected": "budget",
+      "slice": "财务",
+      "critical": true
+    },
+    {
+      "id": "v8",
+      "input": "压缩办理工时",
+      "expected": "work",
+      "slice": "客服",
+      "critical": true
+    },
+    {
+      "id": "v9",
+      "input": "减少人工操作次数",
+      "expected": "unknown",
+      "slice": "仓储",
+      "critical": true
+    },
+    {
+      "id": "v10",
+      "input": "优化平均办结时间",
+      "expected": "response_time_minutes",
+      "slice": "教务",
+      "critical": true
+    },
+    {
+      "id": "v11",
+      "input": "关注平均等待时间",
+      "expected": "wait",
+      "slice": "财务",
+      "critical": true
+    },
+    {
+      "id": "v12",
+      "input": "关注复核积压",
+      "expected": "review",
+      "slice": "客服",
+      "critical": true
+    }
+  ]
+}

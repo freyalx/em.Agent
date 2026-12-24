@@ -6,12 +6,12 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[i]) for i in (1, 2)]
 from app.modules.experiments.router import router as experiments
 from app.modules.plans.router import router as plans
 from app.modules.reports.router import router as reports
 
-sys.path.pop(0)
+del sys.path[:2]
 
 SNAPSHOT = Path(__file__).resolve().parents[2] / "docs/openapi_zpj.json"
 EXPECTED = {
@@ -54,7 +54,9 @@ def test_snapshot_matches_live_routers():
 
 def test_all_operations():
     paths = generate_openapi()["paths"]
-    operations = {(method.upper(), path) for path, methods in paths.items() for method in methods}
+    operations = {
+        (method.upper(), path) for path, methods in paths.items() for method in methods
+    }
     assert all(path.startswith("/api/v1/") for path in paths)
     assert len(operations) == 19
     assert operations == EXPECTED
@@ -73,13 +75,20 @@ def test_response_components():
     for path, status, component in [
         ("/api/v1/plans/{plan_id}", "200", "PlanDetail"),
         ("/api/v1/experiments/{experiment_id}", "200", "ExperimentDetail"),
-        ("/api/v1/experiments/{experiment_id}/comparison", "200", "ExperimentComparisonResponse"),
+        (
+            "/api/v1/experiments/{experiment_id}/comparison",
+            "200",
+            "ExperimentComparisonResponse",
+        ),
         ("/api/v1/me/reports", "200", "ReportPage"),
         ("/api/v1/reports/{report_id}", "200", "ReportDetail"),
         ("/api/v1/reports/{report_id}", "404", "ErrorBody"),
     ]:
         content = spec["paths"][path]["get"]["responses"][status]["content"]
-        assert content["application/json"]["schema"]["$ref"] == f"#/components/schemas/{component}"
+        assert (
+            content["application/json"]["schema"]["$ref"]
+            == f"#/components/schemas/{component}"
+        )
 
 
 if __name__ == "__main__":

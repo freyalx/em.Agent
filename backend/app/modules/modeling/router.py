@@ -1,14 +1,17 @@
 from typing import Annotated
 
 from app.core.dependencies import DB, Auth, paginate
+from app.integrations.llm.meter import task_budget
 from app.integrations.llm.runtime import resolve_settings
-from app.integrations.plan_guard import check_plan
 from app.modules.plans.models import PlanVersion
 from app.modules.zpj_contracts import ConflictError, Page, PageParams, ValidationError
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import func, select
 
+from ecosystem_assets import check_plan
+
 from .models import ModelVersion
+from .profile import confirmed_denials
 from .schemas import Expected, ModelContent, ModelCreate, ModelUpdate, ModelView
 from .service import Reader, extract, issues, view
 
@@ -51,12 +54,14 @@ def create_model(
         if body.content:
             raise ValidationError(message="生成和提交内容请选择一种")
         revision = project.revision
+        budget = task_budget()
         content = extract(
             resolve_settings(request.app.state, auth.current_user.user_id),
             project.draft,
             db,
             project_id,
             body.document_ids,
+            budget,
         )
         if auth.project(project_id, lock=True).revision != revision:
             raise ConflictError(
@@ -83,10 +88,14 @@ def create_model(
     db.flush()
     reader.save(row, content)
     db.commit()
-    return view(row)
+    result = view(row)
+    if body.extract:
+        result.budget = budget.summary()
+    return result
 
 
 class ModelWithPlans(ModelView):
+    policy_feedback: list[str]
     plan_checks: dict[str, dict]
 
 
@@ -100,6 +109,7 @@ def get_model(model_id: str, auth: Auth) -> ModelWithPlans:
     )
     return ModelWithPlans(
         **model.model_dump(),
+        policy_feedback=confirmed_denials(model),
         plan_checks={
             p.id: {
                 "config": p.config,
