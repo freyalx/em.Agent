@@ -1,6 +1,7 @@
 """One opt-in review. Models choose from verified facts, never supply measurements."""
 
 import json
+import re
 from time import monotonic
 
 from app.algorithms.decision import GOALS, pilot_brief
@@ -168,6 +169,9 @@ def run_team(data, settings, budget, db, reply):
                 )
             )
             try:
+                fence = re.fullmatch(r"```(?:json)?(.*)```", raw.strip(), re.I | re.S)
+                if fence:
+                    raw = fence[1]
                 answer = json.loads(raw)
                 selection = str(answer["choice"])
                 if selection not in choices or set(answer) != {"choice"}:

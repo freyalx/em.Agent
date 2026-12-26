@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InfoTip from '../components/InfoTip.vue';
+import ReusedBaselineBadge from './ReusedBaselineBadge.vue';
 import { computed, ref, watch } from 'vue';
 import { useApp, useWorkspace } from '../store';
 import { Maximize2, Layers } from '@lucide/vue';
@@ -224,6 +225,7 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
         </div>
         <div class="pills-line">
           <span :class="p.run.status">{{ status(p.run) }}</span>
+          <ReusedBaselineBadge :run-id="p.run.id" />
           <span v-if="p.label.badge">{{ p.label.badge }}</span>
           <small v-if="p.label.subtitle">{{ p.label.subtitle }}</small>
           <small v-if="p.frame">{{ p.n + 1 }} / {{ p.timeline?.frames.length }}</small>

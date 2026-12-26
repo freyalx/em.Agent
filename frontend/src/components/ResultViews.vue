@@ -6,6 +6,7 @@ import DecisionBriefing from './DecisionBriefing.vue';
 import AgentPipeline from './AgentPipeline.vue';
 import SimulationReplay from './SimulationReplay.vue';
 import ExecutionAudit from './ExecutionAudit.vue';
+import TrustedReviewBar from './TrustedReviewBar.vue';
 const props = defineProps<{ category?: string; step: number; detailed?: boolean }>();
 const ws = useWorkspace();
 const runs = computed(() => ws.trial?.runs ?? []);
@@ -43,6 +44,7 @@ const discuss = inject<(text: string) => Promise<void>>('discuss')!;
       </div>
     </div>
     <div class="row wrap meta"><slot name="context" /><ExecutionAudit :trial="ws.trial" /></div>
+    <TrustedReviewBar v-if="ws.trial.status === 'completed'" :experiment-id="ws.trial.id" />
     <AgentPipeline :step="step" />
     <SimulationReplay v-if="replay" :runs="runs" />
     <DecisionBriefing v-else-if="ws.trial.status === 'completed'" :category="category" />

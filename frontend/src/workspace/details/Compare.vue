@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ResultViews from '../../components/ResultViews.vue';
-import { computed, ref, toRefs, watch, onUnmounted } from 'vue';
+import { computed, ref, toRef, toRefs, watch, onUnmounted } from 'vue';
 import {
   ChartColumnIncreasing,
   Layers,
@@ -63,7 +63,7 @@ const c = computed(() => ws.comparison),
   rows = computed(() => c.value?.summary || []),
   baseline = computed(() => rows.value.find((s) => s.is_baseline)),
   current = computed(() => rows.value.find((s) => s.run_id === ws.runId) || rows.value[0]);
-const category = ref('');
+const category = toRef(ws, 'comparisonCategory');
 const tables = computed(() => ws.csvFiles);
 const focus = computed(() =>
   setup.value ? ws.project?.draft : ws.trial?.snapshot?.conditions.extra_conditions?.topic,
@@ -141,11 +141,11 @@ const activeRows = computed(() =>
   ),
 );
 watch(
-  [setup, category],
-  () => {
-    ws.comparisonCategory = setup.value ? '' : category.value;
+  setup,
+  (preparing) => {
+    if (preparing) category.value = '';
   },
-  { immediate: true, flush: 'sync' },
+  { immediate: true },
 );
 onUnmounted(() => {
   ws.comparisonCategory = '';

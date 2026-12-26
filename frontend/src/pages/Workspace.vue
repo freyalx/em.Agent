@@ -96,6 +96,10 @@ const flush = async () => {
 };
 provide('flush', flush);
 provide('prepareChat', async () => (await stage.value?.prepare?.()) ?? true);
+provide('openReview', () => {
+  closed.value = false;
+  assistant.value?.openReview();
+});
 provide('generateBundle', async (id: string) => {
   closed.value = false;
   await nextTick();

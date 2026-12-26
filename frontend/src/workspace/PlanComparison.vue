@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InfoTip from '../components/InfoTip.vue';
+import CapacityBadge from '../components/CapacityBadge.vue';
 import AgentPipeline from '../components/AgentPipeline.vue';
 import { computed, inject, ref, watch } from 'vue';
 import { Sparkles } from '@lucide/vue';
@@ -97,6 +98,7 @@ async function freeze(id: string) {
           >采纳后只创建草稿，可修改名称和分工。表内展示已保存配置，浅色行标出差异。</InfoTip
         >
       </h3>
+      <CapacityBadge :plans="Object.values(checks)" />
       <button class="primary ml" :disabled="ws.busy || ws.answering" @click="generate(model.id)">
         <Sparkles />AI 智能生成多套候选方案
       </button>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InfoTip from '../components/InfoTip.vue';
+import ReusedBaselineBadge from './ReusedBaselineBadge.vue';
 import EvidenceBadges from './EvidenceBadges.vue';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -241,8 +242,7 @@ async function start() {
             >
               <small>{{ item.title }}</small>
               <div class="value">
-                <strong>{{ decimal(item.value) }}</strong
-                ><span v-if="item.best">最低</span>
+                <strong>{{ decimal(item.value) }}</strong><span v-if="item.best">最低</span>
               </div>
               <div v-if="item.value != null" class="track">
                 <div :style="{ width: item.width + '%' }"></div>
@@ -259,7 +259,9 @@ async function start() {
           </h3>
           <div class="cost-grid">
             <article v-for="c in data.cost_perspectives" :key="c.run_id">
-              <b>{{ name(c) }}</b>
+              <div class="row wrap">
+                <b>{{ name(c) }}</b><ReusedBaselineBadge :run-id="c.run_id" />
+              </div>
               <div class="value" title="模拟工时运营成本">
                 <strong>{{ decimal(c.operating_cost) }}</strong> {{ c.currency }}
                 <InfoTip :label="name(c) + '成本构成'"

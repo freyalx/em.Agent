@@ -344,6 +344,33 @@ def test_team_stops_on_invalid_selection(monkeypatch):
     assert budget.calls[0]["status"] == "failed"
 
 
+def test_team_fenced_selection_still_validates_without_retry(monkeypatch):
+    from app.integrations import jiuwen
+
+    monkeypatch.setattr(jiuwen, "workflow_progress", lambda *args: lambda *args: None)
+    cfg = Settings(
+        llm_provider="http",
+        llm_url="http://127.0.0.1:1",
+        llm_model="test",
+        orchestrator="openjiuwen",
+    )
+    inputs = {
+        "baseline": "a",
+        "results": {"a": {"resolution_rate": 1}},
+        "goal": "核对处理情况",
+        "constraints": ["保留人工复核"],
+    }
+    for invalid in ('{"choice":"1","extra":true}', '{"choice":"2"}'):
+        answers = iter(['```json\n{"choice":"1"}\n```', "```\n" + invalid + "\n```"])
+        monkeypatch.setattr(
+            "app.modules.assistant.team.complete", lambda *a, **kw: iter([next(answers)])
+        )
+        budget = task_budget(team=True)
+        with pytest.raises(ModelUnavailable, match="业务建模专家未返回有效选项"):
+            run_team(inputs, cfg, budget, None, SimpleNamespace(id="test"))
+        assert [call["status"] for call in budget.calls] == ["done", "failed"]
+
+
 def test_team_never_falls_back_to_codex():
     cfg = Settings(llm_provider="codex_cli", orchestrator="openjiuwen")
     budget = task_budget(team=True)

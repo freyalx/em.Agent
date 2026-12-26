@@ -245,7 +245,11 @@ test('示例项目、方案采纳、对比、复盘、报告和重登', async ({
   await expect(page.getByLabel('对比历史').locator('option:checked')).not.toContainText('容量复验');
   await button('提出问题');
   await expect(page.getByLabel('问题描述')).toHaveValue(/保障人工复核/);
-  await expect(page.locator('.proposal')).toContainText('已采纳');
+  // The offline assistant also offers CSV-based inputs while setting up the comparison.
+  await expect(page.locator('.proposal').filter({ hasText: '修改方案标题' })).toContainText(
+    '已采纳',
+  );
+  await expect(page.locator('.proposal').filter({ hasText: '运行条件' })).toContainText('保存条件');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByLabel('收起 AI 助手').click();
   await page.getByRole('button', { name: '导航', exact: true }).click();
@@ -349,9 +353,11 @@ test('仓储项目按当前问题整理并复核，采纳后可以重开和继�
   await click('详细设置');
   for (const name of ['业务目标', '评估重点', '业务场景', '业务约束'])
     await expect(field(name)).toHaveValue('');
-  await field('问题描述').fill('缩短出库时间。减少仓库人工工作量。');
+  // The offline extractor reads the final sentence as the decision question.
+  await field('问题描述').fill('缩短出库时间，同时减少仓库人工工作量。');
   await click('根据问题整理');
   await expect(page.locator('.proposal')).toContainText('缩短出库时间');
+  await expect(page.locator('.proposal')).toContainText('减少仓库人工工作量');
   await expect(field('业务目标')).toHaveValue('');
   await page.locator('.proposal .btn').last().click();
   await page.locator('dialog textarea').first().fill('缩短出库时间\n降低拣货工作量');

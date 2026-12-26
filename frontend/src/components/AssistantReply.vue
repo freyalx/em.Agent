@@ -6,6 +6,7 @@ import { stageName } from '../domain/metrics';
 import { type Insights } from '../domain/insights';
 import { useWorkspace, useApp } from '../store';
 import AssistantText from './AssistantText.vue';
+import SwarmReviewCard from './SwarmReviewCard.vue';
 import AgentPipeline from './AgentPipeline.vue';
 import Modal from './Modal.vue';
 import ReportView from './ReportView.vue';
@@ -13,6 +14,12 @@ import DocPreview from './DocPreview.vue';
 const props = defineProps<{ message: ChatMessage; bank?: Insights['evidence_bank'] }>();
 const ws = useWorkspace(),
   app = useApp();
+const reviewScope = computed(() => {
+  const id = props.message.context?.experiment_id;
+  if (id && id !== ws.trial?.id)
+    return '历史评审 · ' + (ws.trials.find((t) => t.id === id)?.title || '此前实验');
+  if (ws.comparisonCategory) return '整轮评审 · 包含全部任务';
+});
 const expanded = ref(false),
   preview = ref<Record<string, string>>(),
   record = ref<Record<string, string>>(),
@@ -90,8 +97,22 @@ async function copy() {
 </script>
 <template>
   <div class="bubble">
-    <AgentPipeline :message="message" />
-    <AssistantText :text="message.text" :bank="bank" />
+    <template v-if="message.context?.team?.handoffs?.length">
+      <SwarmReviewCard
+        :team="message.context.team"
+        :budget="message.context.budget"
+        :scope="reviewScope"
+      />
+      <details class="full-review">
+        <summary>完整评审结论与执行记录</summary>
+        <AssistantText :text="message.text" :bank="bank" />
+        <AgentPipeline :message="message" />
+      </details>
+    </template>
+    <template v-else>
+      <AgentPipeline :message="message" />
+      <AssistantText :text="message.text" :bank="bank" />
+    </template>
     <span v-if="message.status === 'generating'" class="thinking">{{
       message.text ? '…' : '正在整理回答…'
     }}</span>
@@ -135,6 +156,10 @@ async function copy() {
   </div>
 </template>
 <style scoped>
+.full-review summary {
+  color: var(--blue);
+  font-size: 0.85rem;
+}
 .tools,
 .sources {
   display: flex;

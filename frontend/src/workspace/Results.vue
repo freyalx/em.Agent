@@ -2,7 +2,7 @@
 import InfoTip from '../components/InfoTip.vue';
 import { retestQuestion, retestSummary } from '../domain/planLabel';
 import ResultViews from '../components/ResultViews.vue';
-import { ref, computed, inject, watch, onUnmounted } from 'vue';
+import { ref, computed, inject, watch, onUnmounted, toRef } from 'vue';
 import { api, all, post, date, statuses, type Comparison, type Report } from '../api';
 import { useApp, useWorkspace } from '../store';
 import { measures, mins, metricTitle } from '../domain/insights';
@@ -30,7 +30,7 @@ const base = computed({
       ws.compareSetup.baselineId = id;
     },
   }),
-  category = ref(ws.comparisonCategory),
+  category = toRef(ws, 'comparisonCategory'),
   detail = ref(''),
   note = ref(''),
   reconnect = ref(false);
@@ -43,12 +43,13 @@ const runs = computed(() => trial.value?.runs.filter((r) => r.status === 'comple
 const active = computed(() => runs.value.find((r) => r.id === ws.runId));
 const finished = computed(() => trial.value?.status === 'completed');
 watch(
-  [setup, category],
-  () => {
-    ws.comparisonCategory = setup.value ? '' : category.value;
+  setup,
+  (preparing) => {
+    if (preparing) category.value = '';
   },
-  { immediate: true, flush: 'sync' },
+  { immediate: true },
 );
+watch(category, () => (detail.value = ''));
 const versionName = ws.runTitle;
 const analysis = computed(() =>
   trial.value && c.value
@@ -167,8 +168,7 @@ watch(
   { immediate: true },
 );
 let live = true,
-  timer: number,
-  requested = '';
+  timer: number;
 watch(
   () => [trial.value?.id, trial.value?.status, trial.value?.completed_runs, setup.value],
   () => {
@@ -214,37 +214,6 @@ async function interpret() {
         : '请结合本轮方案、任务记录和环节统计，解释最影响业务目标的差异，区分事实与待验证原因，建议如何验证。',
   );
 }
-watch(
-  [
-    finished,
-    () => ws.conversation.length,
-    () => ws.answering,
-    () => ws.runId,
-    () => events.value.length,
-    category,
-    setup,
-  ],
-  () => {
-    if (
-      !live ||
-      setup.value ||
-      app.provider === 'offline' ||
-      !finished.value ||
-      !active.value ||
-      disabled.value ||
-      insight.value ||
-      !ws.conversation.length ||
-      (props.step === 4 && category.value) ||
-      (props.step === 5 && !events.value.length)
-    )
-      return;
-    const key = trial.value!.id + ws.runId;
-    if (requested === key) return;
-    requested = key;
-    void interpret().catch(app.fail);
-  },
-  { immediate: true, flush: 'post' },
-);
 async function next() {
   if (!runs.value.length) {
     app.tell('请先完成一次对比');
@@ -445,7 +414,6 @@ defineExpose({ next, saveReport });
                 class="auto"
                 aria-label="按业务类型查看"
                 v-model="category"
-                @change="detail = ''"
                 :disabled="ws.answering"
               >
                 <option value="">全部任务</option>

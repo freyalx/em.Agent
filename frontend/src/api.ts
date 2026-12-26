@@ -72,6 +72,7 @@ export type Run = {
   id: string;
   execution?: {
     engine: 'mock' | 'agentsociety2';
+    reused_from_run_id?: string | null;
     version?: string;
     steps?: number;
     events?: number;
@@ -122,6 +123,25 @@ export type Trial = {
   };
   single_change?: { path: string; old_value: unknown; new_value: unknown; reason: string };
   project_id: string;
+};
+export type ExperimentReview = {
+  experiment_id: string;
+  status: 'verified' | 'returned';
+  basis: string;
+  roles: { role: string; summary: string; elapsed_ms: number | null }[];
+  checkpoints: Record<string, { reused: boolean; dependencies: Record<string, string> }>;
+  remediation: { recheck: string[]; reusable: string[] };
+  feedback: { stage: string; owner: string; reason: string }[];
+  history?: {
+    values: {
+      metric: string;
+      unit: string;
+      actual: number;
+      estimate: number;
+      relative_error: number | null;
+    }[];
+  };
+  calibration_note?: string;
 };
 export type Metric = {
   metric_key: string;
@@ -223,8 +243,22 @@ export type WorkflowTrace = {
   plan: string[];
   steps: WorkflowStep[];
 };
+export type ReviewTeam = {
+  engine: string;
+  skill: string;
+  accepted: boolean;
+  trial_decision?: string;
+  handoffs: { role: string; result: string }[];
+};
+export type ModelBudget = {
+  requests: number;
+  tokens: number | null;
+  elapsed_ms: number;
+};
 export type ChatMessage = {
   context?: {
+    team?: ReviewTeam;
+    budget?: ModelBudget;
     workflow?: WorkflowTrace;
     latest_report_id?: string;
     comparison_plan_ids?: string[];
@@ -272,8 +306,13 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export async function api<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
-  const opts: RequestInit = { method, credentials: 'same-origin' };
+export async function api<T>(
+  path: string,
+  method = 'GET',
+  data?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const opts: RequestInit = { method, credentials: 'same-origin', signal };
   if (data instanceof FormData) opts.body = data;
   else if (data !== undefined) {
     opts.body = JSON.stringify(data);

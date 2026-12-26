@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import ModelBrandIcon from '../components/ModelBrandIcon.vue';
 import AssistantReply from '../components/AssistantReply.vue';
+import SwarmReviewDialog from '../components/SwarmReviewDialog.vue';
+import CapacityBadge from '../components/CapacityBadge.vue';
 import { loadInsights, type Insights } from '../domain/insights';
 import { computed, inject, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import {
@@ -43,6 +45,8 @@ const entry = ref<HTMLTextAreaElement>();
 function focus() {
   entry.value?.focus();
 }
+const previewText = '五角色评审';
+const confirmText = '确认五角色评审';
 const baseQuick = [
   ['帮我完善业务目标', '补充评估指标建议', '提供常见资料清单', '检查业务范围'],
   ['检查流程合理性', '优化业务规则', '补充缺失的信息', '完善流程说明'],
@@ -159,6 +163,18 @@ const names: Record<string, string> = {
   retest: '单因素复验',
 };
 const targetRun = computed(() => ws.trial?.runs.find((r) => r.id === ws.runId));
+const canReview = computed(
+  () =>
+    (props.step === 5 || (props.step === 4 && !ws.compareSetup.setupMode)) &&
+    ws.trial?.status === 'completed',
+);
+const filtered = computed(() =>
+  [ws.comparisonCategory, ws.evidenceFilter.business_category, ws.evidenceFilter.time_bucket].some(
+    (v) => v && v !== 'ALL',
+  ),
+);
+const reviewDialog = ref(false);
+watch([() => props.step, () => ws.trial?.id, canReview], () => (reviewDialog.value = false));
 const followup = computed(() => {
   const d = draft.value;
   if (props.step === 1) {
@@ -213,6 +229,7 @@ const quick = computed(() => {
     options[2] = '哪里等待最久？';
   }
   if (props.step === 5 && ws.evidenceFilter.task_id) options[0] = '解释这张单';
+  if (canReview.value) options.splice(1, 0, previewText);
   return options;
 });
 const selection = computed(() => {
@@ -333,11 +350,30 @@ function connect(id: string) {
   });
   s.addEventListener('citations', (e) => (item.citations = JSON.parse(e.data)));
   s.addEventListener('actions', (e) => (item.actions = JSON.parse(e.data)));
-  function done(status: string) {
+  async function done(status: string) {
     s.close();
     item!.status = status;
+    // SSE carries the trace, but the handoffs and ledger live in saved message context.
+    const expertReview = status === 'done' && item!.context?.workflow?.name === 'expert_review';
+    if (expertReview) {
+      try {
+        const page = list.value.indexOf(item!) + 1;
+        const { items } = await api<{ items: ChatMessage[] }>(
+          chat.value + '?page_size=1&page=' + page,
+        );
+        const saved =
+          items[0]?.id === id
+            ? items[0]
+            : (await all<ChatMessage>(chat.value)).find((m) => m.id === id);
+        if (!saved) throw Error();
+        item!.context = saved.context;
+      } catch {
+        error.value = '未能读取评审交接记录，请重新加载对话';
+      }
+      if (!alive || source !== s) return;
+    }
     pending.value = false;
-    bottom();
+    bottom(expertReview);
     const another = list.value.find((m) => m.status === 'generating');
     if (another) connect(another.id);
   }
@@ -433,11 +469,48 @@ function generateBundle(modelId: string) {
     modelId,
   );
 }
-defineExpose({ organize, send, focus, generateBundle });
+let previewRequested = false;
+function openReview(preview = false) {
+  if (!canReview.value) {
+    app.tell('请先在模拟对比或追因复盘中选择已完成的实验');
+    return;
+  }
+  previewRequested = preview;
+  reviewDialog.value = true;
+  if (preview && !filtered.value) void sendReview(false);
+}
+function clearReviewFilters() {
+  ws.comparisonCategory = '';
+  delete ws.evidenceFilter.business_category;
+  delete ws.evidenceFilter.time_bucket;
+  if (previewRequested) void sendReview(false);
+}
+async function sendReview(confirm: boolean) {
+  if (
+    !canReview.value ||
+    !reviewDialog.value ||
+    filtered.value ||
+    pending.value ||
+    !chat.value ||
+    ws.busy
+  )
+    return;
+  if (confirm && (app.provider !== 'http' || app.orchestrator !== 'openjiuwen')) return;
+  if (confirm) reviewDialog.value = false;
+  // Whole experiment only. Never include the active run, plans, evidence filters or attachments.
+  pending.value = true;
+  error.value = '';
+  await postMessage(confirm ? confirmText : previewText, { experiment_id: ws.trial!.id });
+}
+defineExpose({ organize, send, focus, generateBundle, openReview });
 async function send(text = input.value, documents = selected.value, bundleModel = '') {
   if (!chat.value || pending.value || !text.trim()) {
     if (!chat.value || pending.value) app.tell('请等待助手就绪');
     return false;
+  }
+  if ([previewText, confirmText].includes(text.trim())) {
+    openReview(text.trim() === previewText);
+    return;
   }
   error.value = '';
   if (!bundleModel && props.step === 3 && /(生成|设计|创建|拟定).*(多套|三套|3\s*套)/.test(text))
@@ -477,14 +550,31 @@ async function send(text = input.value, documents = selected.value, bundleModel 
                   ...(step === 5 ? { events: { ...ws.evidenceFilter, page_size: 8 } } : {}),
                 }
               : {};
+    return await postMessage(text, context, documents);
+  } catch (e) {
+    pending.value = false;
+    error.value = (e as Error).message;
+  }
+}
+async function postMessage(
+  text: string,
+  context: NonNullable<ChatMessage['context']>,
+  documents?: string[],
+) {
+  const step = props.step;
+  try {
     const body = {
       text: text.trim(),
       client_id: crypto.randomUUID(),
       step,
       ...context,
-      document_ids: documents,
-      auto_attach_documents: documents.length > 0,
-      ui_state: uiState(step),
+      ...(documents
+        ? {
+            document_ids: documents,
+            auto_attach_documents: documents.length > 0,
+            ui_state: uiState(step),
+          }
+        : { auto_attach_documents: false }),
     };
     const res = await post<{ reply_id: string }>(chat.value, body);
     if (text === input.value) input.value = '';
@@ -789,6 +879,7 @@ async function apply(c: Card, skip = false) {
                 <div class="pre">{{ describe(c.old_value) }}</div>
               </details>
               <div v-if="c.kind === 'create_plan_bundle'">
+                <CapacityBadge :plans="candidates(c)" />
                 <section v-for="(p, i) in candidates(c)" :key="i" class="guide-note">
                   <b>{{ p.title }}</b> · {{ p.guard_check?.valid ? '合规通过' : '需核对' }}
                   <small
@@ -831,7 +922,12 @@ async function apply(c: Card, skip = false) {
     </div>
     <div class="suggestions">
       <div v-if="quickOpen" class="quick" @wheel="slide">
-        <button v-for="s in quick" :key="s" :disabled="pending || !chat" @click="send(s)">
+        <button
+          v-for="s in quick"
+          :key="s"
+          :disabled="pending || !chat || (s === previewText && ws.busy)"
+          @click="send(s)"
+        >
           {{ s }}
         </button>
       </div>
@@ -892,6 +988,14 @@ async function apply(c: Card, skip = false) {
         </button>
       </div>
     </div>
+    <SwarmReviewDialog
+      v-if="reviewDialog"
+      :filtered="filtered"
+      :pending="pending || !chat || ws.busy"
+      @clear="clearReviewFilters"
+      @confirm="sendReview(true)"
+      @close="reviewDialog = false"
+    />
     <Modal v-if="edit" title="编辑建议" @close="edit = undefined">
       <textarea v-if="typeof edit.proposed === 'string'" v-model="value" rows="4" />
       <template v-else-if="edit.kind === 'edit_topic'">

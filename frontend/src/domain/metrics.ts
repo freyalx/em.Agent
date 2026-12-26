@@ -38,7 +38,7 @@ export const palette = ['#8eb1f8', '#416fca', '#ed9f50', '#3ba18a', '#8c70cd', '
 export function metric(row: { metrics: Metric[] } | undefined, key: string) {
   return row?.metrics.find((m) => m.metric_key === key);
 }
-export function fmt(m?: Metric) {
+export function fmt(m?: Pick<Metric, 'value' | 'unit'>) {
   return m?.value == null
     ? '—'
     : Number((m.value * (m.unit === 'ratio' ? 100 : 1)).toFixed(2)).toLocaleString('zh-CN') +
