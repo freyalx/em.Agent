@@ -28,21 +28,40 @@
 
 ## 快速启动
 
-在 Linux 或 WSL 中准备 Python 3.12 和 venv（或 uv）、Linux 版 Node.js 22.12 以上及 npm。首次运行会安装依赖、构建前端并迁移数据库，需要联网或已有依赖缓存。
+在包含本页和 `docker-compose.yml` 的仓库根目录操作，任选一种方式启动。首次构建需要联网或已有依赖缓存。进入工作台后注册账号，点击「体验仓储案例（推荐）」→「确认条件并启动仿真」，即可离线对比三套方案。多位评委可分别注册，使用各自的项目和会话。
+
+### Docker 一键部署（推荐评委体验）
+
+准备 Docker 和 Compose v2。默认使用离线助手，直接运行
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone --branch zpj --single-branch https://github.com/freyalx/em.Agent.git
-cd em.Agent
+docker compose up -d --build --wait
+```
+
+打开[评审工作台](http://127.0.0.1:8080/)或查看[健康检查](http://127.0.0.1:8080/health)。正常启动后 `orchestrator` 为 `openjiuwen`，`engine` 为 `agentsociety`。Nginx 统一提供页面、API 和流式回复，PostgreSQL 与后端只在容器网络内通信。
+
+- **配置**　需要改端口或共用模型时，把 [`.env.example`](.env.example) 复制为 `.env` 后编辑，再运行启动命令。默认向宿主机所有网卡发布 8080，仅本机使用可设 `EM_WEB_PORT=127.0.0.1:8080`。多人共享时，请在首次启动前修改示例数据库密码，使用可信网络和 HTTPS 入口。
+- **查看与停止**　`docker compose ps` 查看状态，`docker compose logs -f backend` 查看启动日志。`docker compose down` 停止并保留数据库和上传文件两个数据卷。仅在确认删除全部演示数据时加 `-v`。
+
+### Linux 一键脚本启动（`bash scripts/linux.sh`）
+
+在 Linux 或 WSL 中准备 Python 3.12 和 venv（或 uv）、Linux 版 Node.js 22.12 以上及 npm。脚本自动查找 PATH、已有运行环境与常见的 Conda/Mamba 环境，最后尝试 uv。可以通过 `EM_PYTHON312=/path/to/python3.12` 指定解释器。
+
+```bash
 bash scripts/linux.sh --provider offline
 ```
 
-打开[本机工作台](http://127.0.0.1:15207/)，注册或登录后点击「创建客服示例」体验已有方案。离线模式能读取示例格式的制度和业务量表、生成候选方案并运行沙盘。自由问答需连接模型。
+打开[本机工作台](http://127.0.0.1:15207/)。脚本自动安装两套隔离依赖、检查仿真引擎、构建前端并迁移数据库。按 Ctrl+C 停止服务。
+
+### 可选模型配置
+
+离线模式可读取示例格式的制度和业务量表、生成候选方案并运行沙盘。自由问答需连接模型，正式五角色评审需 HTTP 模型。
 
 | 模型入口 | 使用方式 |
 | --- | --- |
 | 工作台内选择 | 点击左下角「AI 模型」或右栏模型名称，选择 Qwen、DeepSeek、GPT、Gemini、Claude 或自定义 API。核对接口地址和模型 ID，填写密钥，点击「测试连接」和「启用此模型」。 |
-| Codex CLI | 在启动服务的 Linux 环境执行 `codex login status` 确认已登录，再运行 `bash scripts/linux.sh --provider codex_cli`。 |
-| 服务默认 HTTP API | 在进程环境设置 `EM_LLM_URL`（完整的 chat/completions 地址）、`EM_LLM_MODEL`、`EM_LLM_KEY`，再运行 `bash scripts/linux.sh --provider http`。 |
+| Codex CLI（仅 Linux 脚本） | 在启动服务的 Linux 环境执行 `codex login status` 确认已登录，再运行 `bash scripts/linux.sh --provider codex_cli`。 |
+| 服务默认 HTTP API | 设置 `EM_LLM_URL`（完整的 chat/completions 地址）、`EM_LLM_MODEL`、`EM_LLM_KEY`。Docker 在 `.env` 另设 `EM_LLM_PROVIDER=http`，Linux 在进程环境设置后运行 `bash scripts/linux.sh --provider http`。 |
 
 工作台内填写的 API Key 按用户隔离，保存在服务进程内存中，退出登录后清除。在线模型会收到问题、相关对话和选中的资料片段。请只使用可信接口和获准发送的资料。
 
@@ -52,7 +71,7 @@ bash scripts/linux.sh --provider offline
 - [健康检查](http://127.0.0.1:15207/health)可查看当前服务配置。按 Ctrl+C 停止服务。切换启动方式前请先停止旧进程。
 - 默认端口被占用时，可运行 `bash scripts/linux.sh --provider offline --port 15217 --api-port 18142`，访问 [15217 工作台](http://127.0.0.1:15217/)。同时运行多个实例时，另设独立的 `EM_STATE_DIR`。
 - 默认 SQLite 数据库和上传文件位于 `~/.local/share/em-agent`，依赖缓存在 `~/.cache/emagent-dev`。PostgreSQL 设置见[联调说明](docs/真实环境联调.md)。
-- 上面的克隆命令跳过视频。安装 Git LFS 后，在仓库根目录运行 `git lfs pull --include="docs/demo/em-agent.mp4"` 即可下载。视频为 1080p、30 fps、约 30 MB，已含中文字幕。
+- 若克隆时跳过视频，安装 Git LFS 后在仓库根目录运行 `git lfs pull --include="docs/demo/em-agent.mp4"` 即可下载。视频为 1080p、30 fps、约 30 MB，已含中文字幕。
 
 </details>
 
@@ -96,11 +115,12 @@ bash scripts/linux.sh --provider offline
 
 上传制度和业务量表后，系统按岗位负荷、人工工时或费用筛选分工。复核会从逐单记录重算关键指标，分别展示排队等待、实际处理和办结时间。上方视频采用手动设定的 50% 对照，当前按岗位负荷初筛的出库样例选出 45%，两次运行需分别看待。
 
-- **五角色评审**　在模拟对比或追因复盘选中已完成的实验，清除筛选，在右侧输入「五角色评审」。输入「确认五角色评审」才运行。需 openJiuwen 和 HTTP 模型，最多调用五次，不会启动新模拟。
+- **全流程可信复核**　第④、⑤步完成对比后自动核验。展开「核验与 C0–C6」查看五个程序核验角色、七个检查点的复用与重查范围，以及退回原因。无需连接模型。
+- **openJiuwen SwarmFlow 五角色评审**　在复核条或助手中点击「五角色评审」，清除筛选，核对整轮方案和 HTTP 模型。点击「确认发起五角色评审」后最多调用模型五次，不启动新仿真。助手显示交接结论与用量。
 - **历史回测**　退回后保留原始记录和误差上限，分开核对排队和实际处理用时，再换日期复查。公开日志最近十个工作日，滚动法只有两天达标，平均误差仍高于直接使用历史均值的结果。
 - **单因素复验**　确认后只改一个条件。若参照方案的输入、版本和原始记录核对一致，系统只运行改动的方案，保存原始运行编号。可用 `PYTHONPATH=backend python backend/checks/decision_journey.py` 从注册登录一直验证到重新打开报告，需指定 `EM_SOCIETY_PYTHON`。
 - **试点复核**　可通过 [API](docs/决策复核与生态开发.md#试点复核) 对照原方案和试点的匿名台账。逐项检查业务量、解决率与预算，返回实测值和模拟值的差距。未接入前端。
-- **生态复用**　5 个独立技能、5 个插件（共 14 个工具）、1 个团队技能、1 个只读 MCP 连接器。制度、表头和目标三类候选词表均默认关闭，所有资产待组员复核。
+- **生态复用**　12 项可独立导出的生态资产包括 5 个技能、5 个插件（共 14 个工具）、1 个团队技能和 1 个只读 MCP 连接器。使用已安装竞赛依赖的 Python 3.12，在仓库根目录运行 `python scripts/build_review.py ../em-agent-review`。目标须为新目录。按[复核清单](ecosystem_assets/复核清单.md)安装依赖后，在导出目录运行 `python verify_skills.py` 和 `python -m pytest -q`。
 
 **组员复核顺序**　先看[最新验收结果](docs/核心创新验收记录.md#review-current)，了解哪些结论有实测支持。再看[决策流程与复跑方法](docs/决策复核与生态开发.md)，最后按[复核清单](ecosystem_assets/复核清单.md)检查独立资产。三项创新的动机与设计见[原方案](docs/核心创新、生态使用与生态贡献.md)。
 
