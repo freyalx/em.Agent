@@ -4,12 +4,23 @@
 
 ## 独立运行
 
-Python 3.11+，已验证 3.12。将本目录完整复制到空目录，在其中运行。基础 CLI 只需 Pydantic v2，无需应用、数据库或模型账号。
+Python 3.11+，建议 3.12。在本目录运行 CLI 只需要标准库，零第三方依赖，无需数据库、模型账号或网络。仅安装 CLI 可用 `python -m pip install .`。
 
 ```sh
-python -m pip install .
 python -m plan_guard < examples/customer.json
-python -m pip install ".[openjiuwen,test]"
+python -m plan_guard < examples/approval.json
+```
+
+正常返回 `valid=true` 且退出 0。违规或输入错误返回 `valid=false` 和 `issues`，退出 1。安装 Pydantic v2 后可使用 `CheckRequest` 模型校验接口。两种环境共用同一分工检查逻辑。
+
+## DeepAgent 与单元测试
+
+在导出的插件目录安装完整依赖后运行以下命令。`verify.py` 通过 `manifest.json` 加载和卸载工具。先检查调用是否成功（`ok`），再看 `result.valid`。违规方案可以成功返回检查结果。
+
+```sh
+python -m pip install -r requirements.txt
+python verify.py
+python -m pip install ".[test]"
 python -m pytest -q
 ```
 

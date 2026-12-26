@@ -39,7 +39,7 @@ roles:
 
 ## Workflow
 
-读取 dependencies.yaml、bind.md 和 workflow.md。先确认可用资料与授权。缺少连接器时只使用用户提供的脱敏副本。由负责人发起，每一环均由独立复核专家检查后交接。
+读取 dependencies.yaml、bind.md 和 workflow.md。先确认可用资料与授权。缺少连接器时只使用用户提供的脱敏副本。由负责人发起，宿主按交接条件核对每份结果，最后由独立复核专家检查各环节证据。
 
 ## Roles
 
@@ -53,5 +53,5 @@ roles:
 
 - workflow.md 给出交接顺序、退回规则和验收条件。
 - bind.md 限定预算、权限和失败处理。
-- dependencies.yaml 声明可选的只读工具。
+- dependencies.yaml 声明五个可选技能、五个可选工具及角色绑定。
 - roles/ 内每份岗位说明都含输入、输出与禁止行为。

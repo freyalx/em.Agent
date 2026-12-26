@@ -2,14 +2,19 @@
 
 import asyncio
 import json
+import sys
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
 import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 from connector import server
 
 
-def test_connector(monkeypatch):
+@pytest.fixture
+def local_server(monkeypatch):
     calls = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -20,11 +25,14 @@ def test_connector(monkeypatch):
             calls.append(self.path)
             assert self.headers["Cookie"] == "em_session=synthetic"
             data = {
-                "projects/demo/experiments": {"total": 1},
+                "projects/demo/experiments": {
+                    "items": [{"id": "one", "project_id": "demo", "model_version_id": "m", "status": "completed"}],
+                    "total": 1, "page": 1, "page_size": 20,
+                },
                 "models/m": {
                     "project_id": "demo",
                     "content": {"capacities": {"staff": 2}},
-                    "plan_checks": {"p": {"config": {"role_capacities": {}}}},
+                    "plan_checks": {"p": {"config": {"role_capacities": {}}, "valid": True, "issues": []}},
                 },
                 "experiments/one": {
                     "project_id": "demo",
@@ -33,8 +41,12 @@ def test_connector(monkeypatch):
                     "runs": [{"plan_version_id": "p"}],
                 },
                 "experiments/other": {"project_id": "private"},
-                "experiments/one/comparison": {"summary": []},
-                "experiments/one/review": {"status": "verified"},
+                "experiments/one/comparison": {
+                    "experiment_id": "one", "project_id": "demo", "summary": [], "stage_distribution": [],
+                },
+                "experiments/one/review": {
+                    "experiment_id": "one", "status": "verified", "feedback": [], "rule_sources": [],
+                },
             }
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -49,6 +61,17 @@ def test_connector(monkeypatch):
     monkeypatch.setenv("EM_SESSION", "synthetic")
     monkeypatch.setenv("EM_PROJECT_ID", "demo")
     monkeypatch.setenv("EM_LOCAL_PORT", str(http.server_port))
+
+    try:
+        yield calls, http.server_port
+    finally:
+        http.shutdown()
+        thread.join()
+        http.server_close()
+
+
+def test_connector(local_server):
+    calls, _ = local_server
 
     async def run():
         assert len(await server.list_tools()) == 5
@@ -69,11 +92,37 @@ def test_connector(monkeypatch):
         with pytest.raises(Exception, match="无效编号"):
             await server.call_tool("get_comparison", {"experiment_id": "../private"})
 
-    try:
-        asyncio.run(run())
-        assert calls[-1] == "/api/v1/experiments/other"
-        assert not any("private" in url for url in calls)
-    finally:
-        http.shutdown()
-        thread.join()
-        http.server_close()
+    asyncio.run(run())
+    assert calls[-1] == "/api/v1/experiments/other"
+    assert not any("private" in url for url in calls)
+
+
+def test_published_calls_over_stdio(local_server):
+    calls, port = local_server
+    root = Path(__file__).resolve().parent
+    examples = json.loads((root / "examples/sample_calls.json").read_text(encoding="utf8"))
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-B", str(root / "connector.py")],
+        env={"EM_SESSION": "synthetic", "EM_PROJECT_ID": "demo", "EM_LOCAL_PORT": str(port)},
+    )
+
+    async def replay():
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            tools = (await client.list_tools()).tools
+            assert len(examples) == 6 and len(tools) == 5
+            assert {t.name for t in tools} == {
+                row["request"]["name"] for row in examples if "response" in row
+            }
+            for row in examples:
+                result = await client.call_tool(**row["request"])
+                if "error" in row:
+                    assert result.isError and row["error"] in result.content[0].text
+                else:
+                    assert not result.isError
+                    assert json.loads(result.content[0].text) == row["response"]
+
+    asyncio.run(replay())
+    assert calls[-1] == "/api/v1/experiments/other"
+    assert "/api/v1/experiments/other/review" not in calls

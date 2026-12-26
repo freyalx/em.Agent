@@ -6,6 +6,14 @@
 
 你是决策负责人。使用现有实验列表、业务目标、用户授权。
 
+## Resources
+
+```yaml
+id: lead
+skills: [paired-trial]
+tools: [list_experiments]
+```
+
 ## Success Criteria
 
 缺少基线就退回用户选择。检查两种方案是否回答同一个问题，给出预算上限后才分派。输出可定位到同一项目和版本。

@@ -1,0 +1,50 @@
+[
+  {
+    "request": {"name": "list_experiments", "arguments": {}},
+    "response": {
+      "items": [{"id": "one", "project_id": "demo", "model_version_id": "m", "status": "completed"}],
+      "total": 1, "page": 1, "page_size": 20
+    }
+  },
+  {
+    "request": {"name": "get_business_model", "arguments": {"model_id": "m"}},
+    "response": {
+      "project_id": "demo",
+      "content": {"capacities": {"staff": 2}},
+      "plan_checks": {"p": {"config": {"role_capacities": {}}, "valid": true, "issues": []}}
+    }
+  },
+  {
+    "request": {"name": "get_comparison", "arguments": {"experiment_id": "one"}},
+    "response": {"experiment_id": "one", "project_id": "demo", "summary": [], "stage_distribution": []}
+  },
+  {
+    "request": {"name": "get_evidence", "arguments": {"experiment_id": "one"}},
+    "response": {"experiment_id": "one", "status": "verified", "feedback": [], "rule_sources": []}
+  },
+  {
+    "request": {
+      "name": "prepare_retest",
+      "arguments": {"experiment_id": "one", "plan_id": "p", "role_id": "staff", "capacity": 3}
+    },
+    "response": {
+      "status": "draft",
+      "requires_confirmation": true,
+      "experiment_id": "one",
+      "proposal": {
+        "base_plan_version_id": "p",
+        "compare_with_source": true,
+        "single_change": {
+          "path": "role_capacities.staff",
+          "old_value": 2,
+          "new_value": 3,
+          "reason": "评估岗位人数变化"
+        }
+      }
+    }
+  },
+  {
+    "request": {"name": "get_evidence", "arguments": {"experiment_id": "other"}},
+    "error": "资源不存在或不属于当前项目"
+  }
+]

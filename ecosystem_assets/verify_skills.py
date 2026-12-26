@@ -32,9 +32,8 @@ def exercise(directory):
             )
         )
         invalid = json.loads(
-            (directory / "examples/support_comparison.json").read_text(encoding="utf8")
+            (directory / "examples/invalid_mismatch.json").read_text(encoding="utf8")
         )
-        invalid["runs"][0]["events"]["arrivals"]["门店设备诊断"] += 1
     else:
         data, invalid = [
             json.loads((directory / f"examples/{k}.json").read_text(encoding="utf8"))
@@ -53,8 +52,8 @@ def exercise(directory):
             check=False,
         )
         if reject:
-            if result.returncode == 0:
-                raise ValueError("意外接受了不一致的来单")
+            if result.returncode != 1 or "来单" not in json.loads(result.stderr)["error"]:
+                raise ValueError("没有按预期拒绝来单不一致的样例")
             return None
         result.check_returncode()
         return json.loads(result.stdout)
@@ -121,6 +120,7 @@ async def verify_install(workspace):
         result = await manager.handle_skills_import_local({"path": str(source)})
         if not result["success"]:
             raise RuntimeError(result.get("detail", source.name))
+    print(json.dumps({"imported": [source.name for source in sources]}))
     # Reconstruct the host so neither in-memory state nor paths to the original
     # package can satisfy the check.
     manager = SkillManager(workspace_dir=str(workspace))
@@ -133,6 +133,7 @@ async def verify_install(workspace):
         assert (directory / "SKILL.md").is_file()
         installed[source.name] = directory
     assert meta["kind"] == "swarm-skill"
+    print(json.dumps({"reloaded": sorted(installed), "kind": meta["kind"]}))
     team_root = installed[team.name]
     roles = {role["id"]: role for role in meta["roles"]}
     assert list(roles) == ["lead", "modeler", "planner", "writer", "auditor"]
@@ -150,6 +151,7 @@ async def verify_install(workspace):
         def __init__(self, stop=None):
             super().__init__()
             self.stop = stop
+            self.calls = []
             self.completed = []
             self.executed = set()
 
@@ -157,6 +159,7 @@ async def verify_install(workspace):
             expected = steps[len(self.completed)]
             assert prompt == expected["instruction"]
             key = expected["id"]
+            self.calls.append(key)
             if key == self.stop:
                 return AgentResult(text="")
             for skill in roles[key]["skills"]:
@@ -175,6 +178,7 @@ async def verify_install(workspace):
         )
         expected = list(roles)[:2] if stop else list(roles)
         assert list(result) == backend.completed == expected
+        assert backend.calls == (list(roles)[:3] if stop else list(roles))
         if not stop:
             assert backend.executed == set(installed) - {team.name}
         print(
@@ -185,6 +189,7 @@ async def verify_install(workspace):
                     "installed": sorted(installed),
                     "engine": "SwarmFlow",
                     "fixture_roles": expected,
+                    "calls": backend.calls,
                     "stop_at": stop,
                     "model_calls": 0,
                 }
@@ -193,6 +198,8 @@ async def verify_install(workspace):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("请使用未开启 -O 的 Python 运行自测")
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--swarm",

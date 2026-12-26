@@ -7,15 +7,14 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from sandbox_bottleneck_advisor import analyze_experiment_insights, as_tool
+from sandbox_bottleneck_advisor.contract import Comparison
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def load(path):
     return json.loads((ROOT / path).read_text(encoding="utf8"))
-
-
-from sandbox_bottleneck_advisor import analyze_experiment_insights, as_tool
-from sandbox_bottleneck_advisor.contract import Comparison
 
 
 @pytest.fixture
@@ -112,8 +111,14 @@ def test_costs(result):
 def test_reject_mixed_batch():
     payload = load("examples/support_comparison.json")
     payload["runs"][0]["events"]["arrivals"]["门店设备诊断"] += 1
-    with pytest.raises(ValueError):
-        Comparison.model_validate(payload)
+    assert payload == load("examples/invalid_mismatch.json")
+    with pytest.raises(ValueError, match="同批次"):
+        Comparison.model_validate(payload, strict=True)
+    cli = subprocess.run(
+        [sys.executable, "-m", "sandbox_bottleneck_advisor"],
+        cwd=ROOT, input=json.dumps(payload), text=True, capture_output=True, check=False,
+    )
+    assert cli.returncode == 1 and not cli.stdout and "来单" in json.loads(cli.stderr)["error"]
 
 
 def test_tool():
@@ -121,6 +126,7 @@ def test_tool():
 
     fn = as_tool()
     assert isinstance(fn, LocalFunction)
-    for file in (ROOT / "examples").glob("*.json"):
-        payload = load(file)
+    for case in ("warehouse", "support"):
+        payload = load(f"examples/{case}_comparison.json")
+        Comparison.model_validate(payload, strict=True)
         assert asyncio.run(fn.invoke(payload)) == analyze_experiment_insights(**payload)

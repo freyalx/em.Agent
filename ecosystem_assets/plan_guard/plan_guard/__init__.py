@@ -1,57 +1,58 @@
 """Check staff capacity, mandatory review and allocation rules. Pure and offline."""
 
 from typing import Annotated, Literal
-from pydantic import BaseModel, Field, StrictBool, StrictInt, StringConstraints
 
-TaskName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-Capacity = Annotated[StrictInt, Field(ge=0)]
+try:
+    from pydantic import BaseModel, Field, StrictBool, StrictInt, StringConstraints
+except ImportError:
+    # The standalone CLI works without the optional Pydantic v2 / SDK stack.
+    from ._stdlib import validate as _validate
+else:
+    TaskName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    Capacity = Annotated[StrictInt, Field(ge=0)]
 
+    class Role(BaseModel):
+        id: str = Field(min_length=1)
 
-class Role(BaseModel):
-    id: str = Field(min_length=1)
+    class Policy(BaseModel):
+        task_type: TaskName
+        ai_allowed: StrictBool = True
+        human_only: StrictBool = False
+        ai_reviewer_id: str | None = None
 
+    class Model(BaseModel):
+        roles: list[Role]
+        capacities: dict[str, Capacity]
+        rules: list[Policy]
 
-class Policy(BaseModel):
-    task_type: TaskName
-    ai_allowed: StrictBool = True
-    human_only: StrictBool = False
-    ai_reviewer_id: str | None = None
+    class Allocation(BaseModel):
+        task_type: TaskName
+        role_id: str | None = None
+        handler_type: Literal["human", "hybrid", "ai"]
+        ai_share: float = Field(default=0, ge=0, le=1)
 
+    class Review(BaseModel):
+        reviewer_role_id: str
+        required: StrictBool = True
+        trigger: str
 
-class Model(BaseModel):
-    roles: list[Role]
-    capacities: dict[str, Capacity]
-    rules: list[Policy]
+    class Plan(BaseModel):
+        role_capacities: dict[str, Capacity] = Field(default_factory=dict)
+        task_allocations: list[Allocation]
+        review_rules: list[Review] = Field(default_factory=list)
 
+    class CheckRequest(BaseModel):
+        model: Model
+        plan: Plan
 
-class Allocation(BaseModel):
-    task_type: TaskName
-    role_id: str | None = None
-    handler_type: Literal["human", "hybrid", "ai"]
-    ai_share: float = Field(default=0, ge=0, le=1)
-
-
-class Review(BaseModel):
-    reviewer_role_id: str
-    required: StrictBool = True
-    trigger: str
-
-
-class Plan(BaseModel):
-    role_capacities: dict[str, Capacity] = Field(default_factory=dict)
-    task_allocations: list[Allocation]
-    review_rules: list[Review] = Field(default_factory=list)
-
-
-class CheckRequest(BaseModel):
-    model: Model
-    plan: Plan
+    def _validate(model, plan):
+        data = CheckRequest.model_validate({"model": model, "plan": plan})
+        return data.model, data.plan
 
 
 def check_plan(model: dict, plan: dict) -> dict:
     """Validate a staffing plan against its current business model without changing it."""
-    data = CheckRequest.model_validate({"model": model, "plan": plan})
-    model, config = data.model, data.plan
+    model, config = _validate(model, plan)
     issues = []
     roles = {role.id for role in model.roles}
     capacities = model.capacities | config.role_capacities

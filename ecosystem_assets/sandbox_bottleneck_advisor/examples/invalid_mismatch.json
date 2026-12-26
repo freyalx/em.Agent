@@ -1,0 +1,324 @@
+{
+  "model": {
+    "roles": [
+      {
+        "id": "engineer"
+      },
+      {
+        "id": "lead"
+      }
+    ],
+    "capacities": {
+      "engineer": 2,
+      "lead": 1
+    },
+    "rules": [
+      {
+        "task_type": "门店设备诊断",
+        "role_id": "engineer",
+        "ai_allowed": true,
+        "ai_reviewer_id": "lead"
+      },
+      {
+        "task_type": "门店权限变更",
+        "role_id": "lead",
+        "ai_allowed": false,
+        "human_only": true
+      }
+    ]
+  },
+  "runs": [
+    {
+      "run_id": "A",
+      "plan_version_id": "plan-A",
+      "plan_title": "A · 现状人工审核（0%）",
+      "status": "completed",
+      "is_baseline": true,
+      "config": {
+        "task_allocations": [
+          {
+            "task_type": "门店设备诊断",
+            "handler_type": "human",
+            "role_id": "engineer",
+            "ai_share": 0.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          },
+          {
+            "task_type": "门店权限变更",
+            "handler_type": "human",
+            "role_id": "lead",
+            "ai_share": 0.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          }
+        ],
+        "review_rules": [],
+        "role_capacities": {
+          "engineer": 2,
+          "lead": 1
+        },
+        "assumptions": [],
+        "notes": {}
+      },
+      "events": {
+        "arrivals": {
+          "门店设备诊断": 81,
+          "门店权限变更": 15
+        },
+        "routed": {},
+        "manual": 95,
+        "handoff": 0,
+        "review": 0,
+        "other": 0,
+        "human_minutes": 730.0,
+        "human_cost": 608.3333333333334,
+        "ai_charge": 0.0,
+        "task_id": "task-63"
+      },
+      "metrics": [
+        {
+          "metric_key": "response_time_minutes",
+          "value": 9.150249698328276,
+          "unit": "minutes"
+        },
+        {
+          "metric_key": "resolution_rate",
+          "value": 1.0,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "human_operations",
+          "value": 95.0,
+          "unit": "ops"
+        },
+        {
+          "metric_key": "relative_human_load",
+          "value": 1.0,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "operating_cost",
+          "value": 608.3333333333334,
+          "unit": "CNY"
+        }
+      ],
+      "stages": [],
+      "staffing": {
+        "people": 3,
+        "scheduled_minutes": 1440,
+        "human_minutes": 730.0,
+        "after_hours_minutes": 10.211542,
+        "shift_payroll": 1200.0,
+        "ai_charge": 0.0,
+        "shift_budget": 1200.0,
+        "currency": "CNY"
+      }
+    },
+    {
+      "run_id": "B",
+      "plan_version_id": "plan-B",
+      "plan_title": "B · AI 全量预审（100%）",
+      "status": "completed",
+      "is_baseline": false,
+      "config": {
+        "task_allocations": [
+          {
+            "task_type": "门店设备诊断",
+            "handler_type": "ai",
+            "role_id": "engineer",
+            "ai_share": 1.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          },
+          {
+            "task_type": "门店权限变更",
+            "handler_type": "human",
+            "role_id": "lead",
+            "ai_share": 0.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          }
+        ],
+        "review_rules": [
+          {
+            "name": "门店设备诊断逐单复核",
+            "trigger": "ai_task:门店设备诊断",
+            "reviewer_role_id": "lead",
+            "required": true
+          }
+        ],
+        "role_capacities": {
+          "engineer": 2,
+          "lead": 1
+        },
+        "assumptions": [],
+        "notes": {}
+      },
+      "events": {
+        "arrivals": {
+          "门店设备诊断": 80,
+          "门店权限变更": 15
+        },
+        "routed": {
+          "门店设备诊断": 80
+        },
+        "manual": 15,
+        "handoff": 7,
+        "review": 80,
+        "other": 0,
+        "human_minutes": 306.0,
+        "human_cost": 255.0,
+        "ai_charge": 16.0,
+        "task_id": "task-3"
+      },
+      "metrics": [
+        {
+          "metric_key": "response_time_minutes",
+          "value": 5.492917629697948,
+          "unit": "minutes"
+        },
+        {
+          "metric_key": "resolution_rate",
+          "value": 1.0,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "human_operations",
+          "value": 102.0,
+          "unit": "ops"
+        },
+        {
+          "metric_key": "relative_human_load",
+          "value": 0.4191780821917808,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "operating_cost",
+          "value": 271.0,
+          "unit": "CNY"
+        }
+      ],
+      "stages": [
+        {
+          "stage": "review",
+          "total_wait_minutes": 119.82820969112196,
+          "longest_wait_task_id": "task-77"
+        }
+      ],
+      "staffing": {
+        "people": 3,
+        "scheduled_minutes": 1440,
+        "human_minutes": 306.0,
+        "after_hours_minutes": 5.896021,
+        "shift_payroll": 1200.0,
+        "ai_charge": 16.0,
+        "shift_budget": 1216.0,
+        "currency": "CNY"
+      }
+    },
+    {
+      "run_id": "C",
+      "plan_version_id": "plan-C",
+      "plan_title": "C · AI 部分预审（50%）",
+      "status": "completed",
+      "is_baseline": false,
+      "config": {
+        "task_allocations": [
+          {
+            "task_type": "门店设备诊断",
+            "handler_type": "hybrid",
+            "role_id": "engineer",
+            "ai_share": 0.5,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          },
+          {
+            "task_type": "门店权限变更",
+            "handler_type": "human",
+            "role_id": "lead",
+            "ai_share": 0.0,
+            "ai_model_version": null,
+            "ai_unit_cost": null
+          }
+        ],
+        "review_rules": [
+          {
+            "name": "门店设备诊断逐单复核",
+            "trigger": "ai_task:门店设备诊断",
+            "reviewer_role_id": "lead",
+            "required": true
+          }
+        ],
+        "role_capacities": {
+          "engineer": 2,
+          "lead": 1
+        },
+        "assumptions": [],
+        "notes": {}
+      },
+      "events": {
+        "arrivals": {
+          "门店设备诊断": 80,
+          "门店权限变更": 15
+        },
+        "routed": {
+          "门店设备诊断": 37
+        },
+        "manual": 58,
+        "handoff": 3,
+        "review": 37,
+        "other": 0,
+        "human_minutes": 532.0,
+        "human_cost": 443.33333333333337,
+        "ai_charge": 7.4,
+        "task_id": "task-3"
+      },
+      "metrics": [
+        {
+          "metric_key": "response_time_minutes",
+          "value": 6.434248351692549,
+          "unit": "minutes"
+        },
+        {
+          "metric_key": "resolution_rate",
+          "value": 1.0,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "human_operations",
+          "value": 98.0,
+          "unit": "ops"
+        },
+        {
+          "metric_key": "relative_human_load",
+          "value": 0.7287671232876712,
+          "unit": "ratio"
+        },
+        {
+          "metric_key": "operating_cost",
+          "value": 450.73333333333335,
+          "unit": "CNY"
+        }
+      ],
+      "stages": [
+        {
+          "stage": "review",
+          "total_wait_minutes": 27.52353982245718,
+          "longest_wait_task_id": "task-41"
+        }
+      ],
+      "staffing": {
+        "people": 3,
+        "scheduled_minutes": 1440,
+        "human_minutes": 532.0,
+        "after_hours_minutes": 3.44811,
+        "shift_payroll": 1200.0,
+        "ai_charge": 7.4,
+        "shift_budget": 1207.4,
+        "currency": "CNY"
+      }
+    }
+  ],
+  "seed": 17
+}
