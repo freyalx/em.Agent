@@ -11,11 +11,12 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2.10,<3"]
+# Standalone CLI uses only Python. Install requirements.txt for DeepAgent.
+dependencies = []
 
 [project.optional-dependencies]
-openjiuwen = ["openjiuwen==0.1.22"]
-test = ["pytest>=8", "jsonschema>=4.20"]
+openjiuwen = ["openjiuwen==0.1.22", "opentelemetry-exporter-otlp==1.46.1"]
+test = ["pytest>=8", "jsonschema>=4.20", "pydantic>=2.10,<3"]
 
 [project.scripts]
 plan-guard = "plan_guard.__main__:main"

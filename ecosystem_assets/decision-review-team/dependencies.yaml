@@ -7,7 +7,7 @@ skills:
 tools:
   - name: prepare_retest
     required: false
-    purpose: 只生成单因素复验草稿，由用户确认是否启动
+    purpose: 只生成待确认的单因素复验方案，由用户确认是否启动
   - name: list_experiments
     required: false
     purpose: 使用只读连接器读取本项目记录，缺失时要求用户提供对应脱敏材料
@@ -20,3 +20,9 @@ tools:
   - name: get_evidence
     required: false
     purpose: 使用只读连接器读取本项目记录，缺失时要求用户提供对应脱敏材料
+roles:
+  - {id: lead, skills: [paired-trial], tools: [list_experiments]}
+  - {id: modeler, skills: [policy-reader, workload-quality], tools: [get_business_model]}
+  - {id: planner, skills: [paired-trial, sandbox-bottleneck-advisor], tools: [get_comparison, prepare_retest]}
+  - {id: writer, skills: [pilot-brief], tools: [get_evidence]}
+  - {id: auditor, skills: [paired-trial, workload-quality], tools: [get_business_model, get_comparison, get_evidence]}

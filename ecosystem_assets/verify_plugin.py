@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from jsonschema import Draft202012Validator
 from openjiuwen.core.runner import Runner
 from openjiuwen.core.session.agent import create_agent_session
 from openjiuwen.core.single_agent.schema.agent_card import AgentCard
@@ -22,6 +23,9 @@ from openjiuwen.harness.workspace.workspace import Workspace
 
 async def verify(agent, root):
     cases = json.loads((root / "cases.json").read_text(encoding="utf8"))
+    envelope = json.loads((root / "schemas/output_envelope.json").read_text(encoding="utf8"))
+    Draft202012Validator.check_schema(envelope)
+    output_validator = Draft202012Validator(envelope)
     package = await agent.load_plugin(str(root))
     session = create_agent_session(
         session_id=uuid4().hex, card=agent.card, close_stream_on_post_run=False
@@ -37,12 +41,16 @@ async def verify(agent, root):
             if name in seen:
                 raise RuntimeError(f"重复工具 {name}")
             seen.add(name)
+            Draft202012Validator.check_schema(instance.card.input_params)
+            input_validator = Draft202012Validator(instance.card.input_params)
             for idx, example in enumerate(cases[name]["cases"]):
+                input_validator.validate(example["input"])
                 output = await instance.invoke(example["input"], session=session)
+                output_validator.validate(output)
                 result = output
                 for part in example["path"]:
                     result = result[part]
-                if result != example["expected"]:
+                if result != example["expected"] or type(result) is not type(example["expected"]):
                     raise RuntimeError(f"{name} case {idx} unexpected result {result}")
                 print(
                     json.dumps(

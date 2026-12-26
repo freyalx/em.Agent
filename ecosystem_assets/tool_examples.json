@@ -180,7 +180,7 @@
     ]
   },
   "check_plan": {
-    "guide": "返回 valid 和 issues。缺少人工复核时须退回。",
+    "guide": "valid 为假时按问题清单退回，尤其要核对强制复核岗位。",
     "cases": [
       {
         "input": {

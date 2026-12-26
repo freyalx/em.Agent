@@ -11,9 +11,15 @@ Python 3.11+，已验证 3.12。将本目录完整复制到空目录，在其中
 ```sh
 python -m pip install .
 python -m sandbox_bottleneck_advisor < examples/warehouse_comparison.json
+python -m sandbox_bottleneck_advisor < examples/support_comparison.json
+python -m sandbox_bottleneck_advisor < examples/invalid_mismatch.json
 python -m pip install ".[openjiuwen,test]"
 python -m pytest -q
 ```
+
+仓储和门店正常示例均退出 0，输出 `key_findings` 和 `evidence_bank`。仓储示例给出复核岗位从 1 人增至 2 人的复验建议。异常示例只将门店首组设备诊断来单从 80 改为 81，造成同批来单不一致，预期退出 1，标准错误输出含 `error` 的 JSON，不给出推荐。
+
+在本目录安装上述可选依赖后，单独运行 `pytest -q`。测试覆盖输入输出 Schema、CLI、异常拒绝、成本核对、单因素复验和 LocalFunction 调用。
 
 ## openJiuwen LocalFunction
 

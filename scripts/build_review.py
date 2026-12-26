@@ -160,6 +160,10 @@ def copytree(src, dst):
             "build",
             "dist",
             ".ruff_cache",
+            "logs",
+            "*.log",
+            "*.db",
+            ".env*",
         ),
     )
 
@@ -174,6 +178,200 @@ SKILLS = {
     "paired-trial": ("decision", "design_trial"),
     "pilot-brief": ("decision", "pilot_brief"),
 }
+
+
+# The run-time code is copied from the platform. Only packaging, examples
+# and the public input/output conventions live here.
+SKILL_GUIDES = {
+    "policy-reader": (
+        "企业制度解析",
+        "在审批或工单分派前，将明确的岗位制度转换为带原文位置的规则。",
+        "`sources[]` 每项包含资料编号 `document_id`、位置 `locator`、原文 `quote`。岗位、人数和任务需在同一行。",
+        "`rules[]` 含 `task_type`、`role_id`、`ai_allowed`、`human_only` 和 `ai_reviewer_id`。`evidence[]` 保留出处，`unresolved[]` 列出待确认项。条款不明时禁止据此授权。",
+        "首条规则 `ai_allowed=true`，无待确认项",
+        "首条规则 `ai_allowed=false`，`unresolved` 提示确认权限",
+        "P2 capacity-screen 内嵌同源的 policy-reader，另有读表与容量计算。单独解析制度只需本目录。",
+    ),
+    "workload-quality": (
+        "业务量表质量检查",
+        "合并客服、仓储等业务的同一批任务表，核查单位、来源和任务权限。",
+        "`documents[]` 含 `name`、`version`、`fragments[]`，片段用 `text` 和 `locator` 标识原文。`rules[]` 按 `task_type` 指定岗位与 AI 权限。九列表头和单位见正常样例，转人工百分比 5 表示 5%。",
+        "`duration_minutes` 为分钟数，`tasks[]` 给出任务量、人工与 AI 耗时及复核负担，`basis` 保留出处。未识别到表头时返回 `null`。数据冲突会输出错误对象。",
+        "`duration_minutes=60`，首项任务量 20",
+        "无法识别表头，输出 `null`",
+        "P2 capacity-screen 的 read_table 复用此逻辑。此技能只做输入核对，不搜索分流比例。",
+    ),
+    "paired-trial": (
+        "对照实验设计",
+        "为排班、自动分流等方案在运行前检查对照条件和计算预算。",
+        "`arms[]` 每项指定 `plan`、`model`、`input`、`seed`、`scope`。`baseline` 必须在方案中，`objective` 指定指标，`max_runs` 限制次数。",
+        "`valid` 判定条件是否一致，`issues[]` 返回原因，`runs` 给出建议运行次数。无效时为 0。`baseline`、`objective` 与 `arms` 保留原设置。",
+        "`valid=true`，`runs=2`",
+        "种子不同，`valid=false`，`runs=0`",
+        "P2 capacity-screen 的 design_trial 复用此逻辑。技能不执行实验，实际输入和结果仍需复核。",
+    ),
+    "pilot-brief": (
+        "试点建议与代价",
+        "在流程替换或自动化试点前，用已核对的指标判断是否进入人工评估。",
+        "`baseline`、`candidate` 是不同运行编号，`objective` 指定主指标，`scope` 指定范围。`evidence` 按 `运行编号/指标名` 索引，记录 `subject`、`metric`、`unit`、`value` 和 `scope`。",
+        "`decision` 为 `hold`、`budget_review` 或 `pilot_candidate`。`reason` 和 `stop_rule` 说明原因与停止条件，`primary`、`quality`、`budget` 含成对值和 `evidence_ids`。缺失的证据组为 `null`。",
+        "主指标改善且质量与预算达标，返回 `pilot_candidate`",
+        "解决率下降，返回 `hold`",
+        "P3 decision-evidence 的 pilot_brief 复用此逻辑。原始事件审计由 P3 负责，试点需人工确认。",
+    ),
+}
+
+# Extra invariants supplement the per-tool assertions in tool_examples.json.
+SKILL_CHECKS = {
+    "policy-reader": ((["unresolved"], []), (["rules", 0, "ai_allowed"], False)),
+    "workload-quality": ((["tasks", 0, "count"], 20),),
+    "paired-trial": ((["runs"], 2), (["runs"], 0)),
+    "pilot-brief": ((["quality", "after"], 0.96), (["quality", "after"], 0.81)),
+}
+
+TOOL_RESULTS = {
+    "check_plan": "对象，`valid` 与 `issues[]`",
+    "design_trial": "对象，`valid`、`issues[]` 与 `runs`",
+    "extract_policy": "对象，`roles[]`、`rules[]`、`evidence[]` 与 `unresolved[]`",
+    "read_table": "含 `tasks[]`、`duration_minutes` 和 `basis` 的对象，表头未知时为 `null`",
+    "screen": "对象，`range`、`selected` 与 `search`",
+    "pilot_brief": "对象，`decision`、`reason` 与 `stop_rule`",
+    "audit_run": "含 `issues`、`examples` 与复算指标的对象",
+    "verify_claim": "不匹配的字段名数组",
+    "attribute": "归因类别字符串",
+    "plan_replay": "对象，`recheck` 与 `reusable`",
+    "compare_versions": "对象，`eligible_for_review`、`blocked` 与 `slices`",
+    "assess_budget": "对象，`admit` 与用量汇总",
+    "difference": "变更数组，含 `path`、`op` 和前后值",
+    "decide": "对象，`write` 及对应的 `value`、`receipt` 或 `status`",
+}
+
+PLUGIN_GUIDES = {
+    "plan-guard": (
+        "可接入审批流、客服分派和仓储作业，在保存配置前核对强制复核与岗位权限。",
+        "调用方提供完整制度和任务清单，缺省 ai_allowed 为真。CLI 仅用标准库，判断业务结果看 valid。插件先看 ok，再看 result.valid。认证、审批和执行均由宿主负责。详见 [CLI 说明](README-cli.md)。",
+    ),
+    "capacity-screen": (
+        "适合排班与工单路由工具，用岗位工时筛选分流区间并检查对照实验。",
+        "内嵌 skills/policy-reader 与独立版由同一提交、同一生成器构建，升级时一起重新导出。搜索只覆盖枚举过的组合，超过六类采用有限搜索。等待时间需另做排队试验。",
+    ),
+    "decision-evidence": (
+        "通用数据报告可单独使用 verify_claim。例如核对城北和城南的客流数据，识别数值相同却引用了其他地区的结论。",
+        "audit_run 需要逐单事件与冻结配置。verify_claim 只核对结构化字段。原始数据真实性、范围选择与试点批准由宿主和审核人负责。",
+    ),
+    "skill-regression": (
+        "用于通用工作流回归。例如翻译流程修改译文后，仅重查译文和依赖它的目录，再按场景对照新旧结果。",
+        "只给出受影响节点和送审判据。宿主维护无环依赖、样例版本与关键错误标记，负责实际重放、审批和回滚。",
+    ),
+    "agent-guardrails": (
+        "对任意 Agent 做预算准入与重复确认检查。例如校对助手可在扣费前核实用量上界，在写回标题前核实版本和回执。",
+        "宿主提供可信的请求历史、用量上界及回执，在同一事务内完成权限检查、版本校验、事务锁与写入，负责实际扣费。工具本身不调用模型或写数据库。",
+    ),
+}
+
+
+def write_skill_files(dest, name, fn, cases):
+    title, intro, inputs, outputs, valid, invalid, boundary = SKILL_GUIDES[name]
+    (dest / "README.md").write_text(
+        f"""# {title}
+
+{intro} 可独立于沙盘按 JSON 协议使用，也可由 T1 decision-review-team 的角色调用。
+
+## 独立运行
+
+仅需 Python 3.12 标准库，零第三方依赖。进入本目录执行以下命令。
+
+```sh
+python scripts/run.py < examples/valid.json
+python scripts/run.py < examples/invalid.json
+python scripts/verify.py
+```
+
+| 输入 | 预期结果 |
+|---|---|
+| [正常样例](examples/valid.json) | {valid} |
+| [异常样例](examples/invalid.json) | {invalid} |
+
+自测用两个独立进程核对 [预期字段](examples/expected.json)。通过时输出 `valid=true` 和 `negative_checked=true` 的 JSON 摘要并退出 0。详见[输入输出说明](schemas/io_contract.md)。
+
+## 适用边界
+
+{boundary}
+
+采用 [MIT 许可证](LICENSE)。
+""",
+        encoding="utf8",
+    )
+    (dest / "requirements.txt").write_text("# Python 3.12 standard library only.\n")
+    (dest / "schemas").mkdir()
+    (dest / "schemas/io_contract.md").write_text(
+        f"""# {title} · `{fn}`
+
+## 输入
+
+从标准输入读取一个 UTF-8 JSON 对象。{inputs}
+
+## 输出
+
+{outputs}
+
+正常返回和业务拒绝均退出 0。输入结构错误或无法计算时返回 `{{"error":"原因"}}` 并退出 2。调用方应先检查退出码，再解释返回值。
+""",
+        encoding="utf8",
+    )
+    expected = {"skill": name}
+    for index, (key, case) in enumerate(zip(("valid", "invalid"), cases, strict=True)):
+        save(dest / "examples" / f"{key}.json", case["input"])
+        # The plugin wraps the identical function result in an extra "result" field.
+        if case["path"][0] != "result":
+            raise ValueError(f"Unexpected tool path for {fn}")
+        expected[key] = [{"path": case["path"][1:], "expected": case["expected"]}]
+        if index < len(SKILL_CHECKS[name]):
+            path, value = SKILL_CHECKS[name][index]
+            expected[key].append({"path": path, "expected": value})
+    save(dest / "examples/expected.json", expected)
+    shutil.copy(ASSETS / "verify_light_skill.py", dest / "scripts/verify.py")
+
+
+def write_plugin_files(dest, info, rows, cases):
+    use, boundary = PLUGIN_GUIDES[info["id"]]
+    table = "\n".join(rows)
+    total = sum(len(entry["cases"]) for entry in cases.values())
+    (dest / "README.md").write_text(
+        f"""# {info['name']}
+
+{info['description']}{use}
+
+## 安装与自测
+
+在本目录使用 Python 3.12。使用独立虚拟环境安装 [requirements.txt](requirements.txt) 中的 openjiuwen 及 OTLP 导出器。
+
+```sh
+python -m pip install -r requirements.txt
+python verify.py
+```
+
+DeepAgent 按 [manifest.json](manifest.json) 加载，逐一调用并卸载 {len(rows)} 个工具。脚本检查输入与输出 Schema 及关键业务字段。预期输出 {total} 条带 `runtime="DeepAgent"` 的 JSON 样例结果和框架日志，退出码为 0。每个工具的 `case` 0、1 分别对应 [cases.json](cases.json) 中的输入与预期字段，`checked` 显示实际核对值。全程使用本地数据。
+
+## 工具接口
+
+| 工具名 | 类 | 输入字段 | 成功时的 result 与判据 |
+|---|---|---|---|
+{table}
+
+调用成功返回 `{{"ok": true, "result": ...}}`，输入错误等调用失败返回 `{{"ok": false, "reason": "原因"}}`。`ok=true` 只表示工具完成计算，业务仍可能被拒绝。请继续检查表中的业务判据，详见[返回结构](schemas/output_envelope.json)。
+
+## 边界与宿主责任
+
+{boundary}
+
+采用 [MIT 许可证](LICENSE)。
+""",
+        encoding="utf8",
+    )
+    (dest / "schemas").mkdir(exist_ok=True)
+    shutil.copy(ASSETS / "output_envelope.json", dest / "schemas")
+    shutil.copy(ASSETS / "plan_guard/requirements.txt", dest / "requirements.txt")
 
 
 def build_skill(dest, name, examples):
@@ -193,14 +391,13 @@ if __name__ == "__main__":
     try:
         answer = {fn}(**json.load(sys.stdin))
         print(json.dumps(answer, ensure_ascii=False, allow_nan=False))
-    except (ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, ArithmeticError) as error:
         print(json.dumps({{"error": str(error)}}, ensure_ascii=False))
         sys.exit(2)
 ''',
         encoding="utf8",
     )
-    for item, case in zip(("valid", "invalid"), examples[fn]["cases"], strict=True):
-        save(dest / "examples" / f"{item}.json", case["input"])
+    write_skill_files(dest, name, fn, examples[fn]["cases"])
 
 
 def build_plugin(target, key, entry, examples):
@@ -237,11 +434,7 @@ def build_plugin(target, key, entry, examples):
     source_dir = dest / "tools"
     source_dir.mkdir(exist_ok=True)
     generated = {}
-    readme = [
-        f"# {title}",
-        desc + "。本地候选版，待组员复核。",
-        "在 Python 3.12 环境安装 openjiuwen==0.1.22，按目录加载 manifest.json。执行 python verify.py 验证正常和异常输入。每个工具都返回 ok，成功时读取 result，失败时读取 reason。业务未通过与调用失败分开判断。",
-    ]
+    rows = []
     for module, fn, zh, english, required in tools:
         if module not in generated:
             source = (
@@ -297,9 +490,10 @@ def build_plugin(target, key, entry, examples):
                 ),
             }
         )
-        readme.append(
-            f"## {fn}\n\n{zh}。输入字段为 {', '.join(args)}。{examples[fn]['guide']}"
-        )
+        fields = ", ".join(args)
+        if fn == "decide":
+            fields += "（可选 receipt、edits）"
+        rows.append(f"| `{fn}` | `{cls}` | {fields} | {TOOL_RESULTS[fn]}。{examples[fn]['guide']} |")
     for module, body in generated.items():
         (source_dir / f"{module}.py").write_text(body, encoding="utf8")
     if key == "plan-guard":
@@ -311,8 +505,9 @@ def build_plugin(target, key, entry, examples):
         build_skill(dest / "skills/policy-reader", "policy-reader", examples)
         info["skills"] = [{"dir": "skills/policy-reader", "mode": "all"}]
     save(dest / "manifest.json", info)
-    save(dest / "cases.json", {fn: examples[fn] for _, fn, *_ in tools})
-    (dest / "README.md").write_text("\n\n".join(readme) + "\n", encoding="utf8")
+    cases = {fn: examples[fn] for _, fn, *_ in tools}
+    save(dest / "cases.json", cases)
+    write_plugin_files(dest, info, rows, cases)
     shutil.copy(ASSETS / "verify_plugin.py", dest / "verify.py")
     shutil.copy(ROOT / "LICENSE", dest / "LICENSE")
 
@@ -353,6 +548,12 @@ def main():
         directory.mkdir(parents=True, exist_ok=True)
         shutil.copy(MODULES / f"{key}.py", directory)
     shutil.copy(ROOT / "LICENSE", target)
+    (dest / "pytest.ini").write_text(
+        "[pytest]\n"
+        "testpaths = 插件 技能 连接器\n"
+        "pythonpath = 插件/plan-guard 技能/sandbox-bottleneck-advisor\n",
+        encoding="utf8",
+    )
     shutil.copy(ASSETS / "复核清单.md", dest)
     shutil.copy(ASSETS / "verify_skills.py", dest)
 
