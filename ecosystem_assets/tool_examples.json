@@ -803,7 +803,7 @@
       },
       {
         "input":{"dependencies":{"a":["b"],"b":["a"]},"changed":["a"]},
-        "path":["ok"],"expected":false
+        "path":["success"],"expected":false
       }
     ]
   },

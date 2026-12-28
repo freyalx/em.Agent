@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import dataclass, field
+from json import dumps
 from math import isfinite
 from time import monotonic
 
@@ -128,7 +129,8 @@ def difference(old, new, path=""):
                     }
                 )
         return result
-    if type(old) == type(new) and old == new:
+    # JSON booleans inside arrays must not compare equal to 0 or 1.
+    if dumps(old, sort_keys=True, allow_nan=False) == dumps(new, sort_keys=True, allow_nan=False):
         return []
     return [{"path": path, "op": "replace", "old": old, "new": new}]
 
@@ -138,7 +140,16 @@ def decide(*, proposal, revision, current, decision, receipt=None, edits=None):
         return {"write": False, "receipt": receipt}
     if decision == "reject":
         return {"write": False, "status": "rejected"}
-    if decision != "accept" or revision != current:
+    valid_revision = (
+        (type(revision) is int and revision >= 0)
+        or (isinstance(revision, str) and bool(revision.strip()))
+    )
+    if (
+        decision != "accept"
+        or not valid_revision
+        or type(current) is not type(revision)
+        or revision != current
+    ):
         raise ValueError("请重新核对当前版本")
     result = deepcopy(proposal)
     if edits is not None:

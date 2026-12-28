@@ -92,3 +92,24 @@ def test_cli_rejects_invalid_capacity_without_optional_packages(invalid):
         cwd=ROOT, input=json.dumps(payload), text=True, capture_output=True, check=False,
     )
     assert process.returncode == 1 and json.loads(process.stdout)["valid"] is False
+
+
+@pytest.mark.parametrize("case", ["renamed", "omitted", "permission"])
+def test_task_coverage_and_permission_in_both_validators(case):
+    data = load("examples/customer.json")
+    rows = data["plan"]["task_allocations"]
+    if case == "renamed":
+        rows[0]["task_type"] = "未声明"
+        data["plan"]["review_rules"] = []
+    elif case == "omitted":
+        rows.pop()
+    else:
+        policy = data["model"]["rules"][0]
+        policy["allow_ai"] = policy.pop("ai_allowed")
+    expected = check_plan(**data)
+    assert not expected["valid"]
+    proc = subprocess.run(
+        [sys.executable, "-E", "-S", "-B", "-m", "plan_guard"],
+        cwd=ROOT, input=json.dumps(data), text=True, capture_output=True, check=False,
+    )
+    assert proc.returncode == 1 and json.loads(proc.stdout) == expected

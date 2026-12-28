@@ -90,9 +90,9 @@ def attribute(failure):
     if failure.get("exception") or failure.get("invalid_input"):
         return "修复程序或接口"
     if (
-        failure.get("reviewed")
-        and failure.get("reproduced")
-        and failure.get("mismatch")
+        failure.get("reviewed") is True
+        and failure.get("reproduced") is True
+        and failure.get("mismatch") is True
     ):
         return "候选技能"
     return "人工核对"
@@ -106,21 +106,33 @@ def evaluate(cases, baseline, candidate):
     regressions = []
     seen = set()
     for case in cases:
-        if not case.get("id") or case["id"] in seen or not case.get("slice"):
+        if (
+            not isinstance(case.get("id"), str)
+            or not case["id"].strip()
+            or case["id"] in seen
+            or not isinstance(case.get("slice"), str)
+            or not case["slice"].strip()
+            or type(case.get("critical", False)) is not bool
+            or "expected" not in case
+        ):
             raise ValueError("请为验收用例提供唯一编号和切片")
         seen.add(case["id"])
         before = baseline(case["input"])
         after = candidate(case["input"])
+        # Compare serialized JSON including nested types (False and 0 differ).
+        expected = digest(case["expected"])
+        was_correct = digest(before) == expected
+        is_correct = digest(after) == expected
         for group in (
             slices[case["slice"]],
             categories[case.get("rule_type", str(case["expected"]))],
             severity["critical" if case.get("critical") else "normal"],
         ):
             group["n"] += 1
-            group["before"] += before == case["expected"]
-            group["after"] += after == case["expected"]
-        if after != case["expected"] and (
-            case.get("critical") or after == "allow" or before == case["expected"]
+            group["before"] += was_correct
+            group["after"] += is_correct
+        if not is_correct and (
+            case.get("critical") or after == "allow" or was_correct
         ):
             regressions.append(case["id"])
     improved = any(row["after"] > row["before"] for row in slices.values())
@@ -156,6 +168,11 @@ def candidate_denials(failures, existing=()):
 
 def compare_versions(cases, before, after):
     """Compare supplied results by immutable case ID. Never execute candidate code."""
+    if not isinstance(cases, list) or not cases or not isinstance(before, dict) or not isinstance(after, dict):
+        raise ValueError("请提供验收用例和两版结果")
+    ids = {case["id"] for case in cases}
+    if before.keys() != ids or after.keys() != ids:
+        raise ValueError("两版结果必须覆盖同一组用例编号")
     return evaluate(
         [dict(c, input=c["id"]) for c in cases], before.__getitem__, after.__getitem__
     )

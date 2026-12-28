@@ -115,7 +115,7 @@
           "type": "string"
         },
         "ai_allowed": {
-          "default": true,
+          "default": false,
           "title": "Ai Allowed",
           "type": "boolean"
         },

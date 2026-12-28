@@ -133,9 +133,11 @@ class {cls}(Tool):
 
     async def invoke(self,inputs,**kwargs):
         try:
-            return {{"ok":True,"result":{fn}(**inputs)}}
+            if not isinstance(inputs, dict) or inputs.keys() - self.card.input_params["properties"].keys():
+                raise ValueError("请按工具定义提供输入字段")
+            return {{"success":True,"result":{fn}(**inputs)}}
         except (ValueError,TypeError,KeyError,IndexError,AttributeError,OverflowError,ZeroDivisionError) as exc:
-            return {{"ok":False,"reason":str(exc) if type(exc) is ValueError else "缺少字段或输入不合法"}}
+            return {{"success":False,"reason":str(exc) if type(exc) is ValueError else "缺少字段或输入不合法"}}
 
     async def stream(self,inputs,**kwargs):
         yield await self.invoke(inputs,**kwargs)
@@ -249,7 +251,7 @@ TOOL_RESULTS = {
 PLUGIN_GUIDES = {
     "plan-guard": (
         "可接入审批流、客服分派和仓储作业，在保存配置前核对强制复核与岗位权限。",
-        "调用方提供完整制度和任务清单，缺省 ai_allowed 为真。CLI 仅用标准库，判断业务结果看 valid。插件先看 ok，再看 result.valid。认证、审批和执行均由宿主负责。详见 [CLI 说明](README-cli.md)。",
+        "调用方提供完整制度和任务清单，未明确授权则只允许人工，任务须逐一对应。CLI 仅用标准库，判断业务结果看 valid。插件先看 success，再看 result.valid。认证、审批和执行均由宿主负责。详见 [CLI 说明](README-cli.md)。",
     ),
     "capacity-screen": (
         "适合排班与工单路由工具，用岗位工时筛选分流区间并检查对照实验。",
@@ -359,7 +361,7 @@ DeepAgent 按 [manifest.json](manifest.json) 加载，逐一调用并卸载 {len
 |---|---|---|---|
 {table}
 
-调用成功返回 `{{"ok": true, "result": ...}}`，输入错误等调用失败返回 `{{"ok": false, "reason": "原因"}}`。`ok=true` 只表示工具完成计算，业务仍可能被拒绝。请继续检查表中的业务判据，详见[返回结构](schemas/output_envelope.json)。
+调用成功返回 `{{"success": true, "result": ...}}`，输入错误等调用失败返回 `{{"success": false, "reason": "原因"}}`。`success=true` 只表示工具完成计算，业务仍可能被拒绝。请继续检查表中的业务判据，详见[返回结构](schemas/output_envelope.json)。
 
 ## 边界与宿主责任
 
@@ -408,10 +410,14 @@ def build_plugin(target, key, entry, examples):
     else:
         dest.mkdir()
     prompts = [
-        i18n(f"请用合成样例演示{title}", f"Show an example of {en}"),
-        i18n("请指出本次输入还缺什么", "Find missing inputs"),
-        i18n("请解释检查结果和限制", "Explain the result and its limits"),
+        i18n(f"请用以下资料{zh}，指出依据和待确认项", f"{english} and explain the evidence and uncertainties")
+        for _, _, zh, english, _ in tools[:3]
     ]
+    if key == "plan-guard":
+        prompts.extend([
+            i18n("核对 AI 经手的工单是否安排了指定岗位复核", "Check the required reviewer for AI-handled tickets"),
+            i18n("列出岗位容量不足和漏分的任务", "Find unstaffed roles and missing assignments"),
+        ])
     info = {
         "id": key,
         "name": title,
@@ -468,11 +474,18 @@ def build_plugin(target, key, entry, examples):
             }
             for k in args
         }
-        for k in ("old", "new", "current", "revision", "proposal"):
+        for k, field in kinds.items():
+            if field["type"] == "array":
+                field["items"] = {"type": "string" if k == "changed" else "object"}
+        for k in ("old", "new", "proposal"):
             if k in kinds:
                 kinds[k] = {}
         if fn == "decide":
-            kinds.update(receipt={}, edits={"type": "object"})
+            revision = {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "string", "pattern": r"\S"}]}
+            kinds.update(
+                revision=revision, current=revision, decision={"enum": ["accept", "reject"]},
+                receipt={}, edits={"type": "object"}
+            )
         schema = {
             "type": "object",
             "properties": kinds,

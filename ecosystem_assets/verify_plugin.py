@@ -43,6 +43,10 @@ async def verify(agent, root):
             seen.add(name)
             Draft202012Validator.check_schema(instance.card.input_params)
             input_validator = Draft202012Validator(instance.card.input_params)
+            failure = await instance.invoke({}, session=session)
+            output_validator.validate(failure)
+            if failure["success"] is not False:
+                raise RuntimeError(f"{name} 缺少必填字段仍返回成功")
             for idx, example in enumerate(cases[name]["cases"]):
                 input_validator.validate(example["input"])
                 output = await instance.invoke(example["input"], session=session)
@@ -57,7 +61,7 @@ async def verify(agent, root):
                         {
                             "tool": name,
                             "case": idx,
-                            "ok": output["ok"],
+                            "success": output["success"],
                             "checked": result,
                             "runtime": "DeepAgent",
                         },
