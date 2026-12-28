@@ -25,7 +25,7 @@ python scripts/verify_team.py
 | [writer](roles/writer.md) 写出有依据的结论与限制 | S5 `技能/pilot-brief` | `get_evidence` |
 | [auditor](roles/auditor.md) 独立核对并决定退回位置 | S3 `技能/paired-trial`、S2 `技能/workload-quality` | `get_business_model`、`get_comparison`、`get_evidence` |
 
-连接器位于 `连接器/decision_connector`。缺少技能或连接器时，宿主可提供经授权、同口径的脱敏资料。缺少关键依据时停止交接。流程、退回规则和验收要求见 [workflow.md](workflow.md)，权限、预算、超时和失败处理见 [bind.md](bind.md)。
+连接器位于 `连接器/decision-connector`。缺少技能或连接器时，宿主可提供经授权、同口径的脱敏资料。缺少关键依据时停止交接。流程、退回规则和验收要求见 [workflow.md](workflow.md)，权限、预算、超时和失败处理见 [bind.md](bind.md)。
 
 ## 接入宿主
 

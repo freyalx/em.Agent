@@ -1,27 +1,19 @@
-# 沙盘复核 MCP 连接器
+# 沙盘复核连接器
 
-允许 MCP 客户端在一个已授权的 em.Agent 项目中读取实验、模型、对照与复核证据，或准备一份待确认的单因素复验方案。使用 stdio，连接器只向本机回环地址发出 GET 请求，关闭环境代理与重定向。
+Agentic Hub 市场包 `decision-connector`（0.1.0）在本机通过 stdio 提供 5 个 MCP 工具。它只向回环地址发出 GET 请求，关闭环境代理与重定向。每个进程仅供一个登录用户的一个已授权项目使用。
 
-## 环境与接入
+## 安装与授权
 
-使用 Python 3.12，在本目录运行 `python -m pip install -r requirements.txt`。由宿主启动已授权的本机 API，再由 MCP 客户端启动连接器。以下是 `mcpServers` 配置模板，示例假定客户端工作目录为本目录，命令指向已安装依赖的 Python。
+1. 将 `decision-connector-0.1.0.zip` 解压到独立目录。在该目录使用 Python 3.12 的虚拟环境，执行 `python -m pip install -r requirements.txt`。
+2. 启动已授权的本机 em.Agent API。宿主按 [manifest.json](manifest.json) 读取 [token-schema.json](token-schema.json)，从私密存储取得会话，按下表向子进程注入变量。实际值只在运行时提供，保留 [mcp.json](mcp.json) 中的占位符。不要把会话写入配置、日志、命令行或对话。
+3. 在 MCP 客户端加载 `mcp.json` 中的 `em-decision-review` 服务。以解压目录作为工作目录，确保 `python` 指向已装依赖的环境。相对启动命令为 `python -B -u connector.py`。标准输出仅用于 JSON-RPC。
+4. 初始化后用 `tools/list` 核对下列工具，再用 `tools/call` 读取数据。若提示会话失效，重新授权并重启服务。用户退出或切换项目时关闭旧进程。
 
-```json
-{
-  "mcpServers": {
-    "em-decision-review": {
-      "command": "python",
-      "args": ["connector.py"],
-      "env": {
-        "EM_LOCAL_PORT": "8000",
-        "EM_PROJECT_ID": "demo"
-      }
-    }
-  }
-}
-```
-
-若客户端工作目录不同，将 `args` 改为实际脚本路径。`EM_LOCAL_PORT` 为本机 API 端口，默认 8000，有效范围 1 到 65535。`EM_PROJECT_ID` 为必填的已授权项目编号。必填的 `EM_SESSION` 由宿主从私密存储注入子进程环境，不写入 JSON 配置、日志或对话。请核对客户端是否转发该变量。每个进程仅供当前登录人和当前项目使用，退出或切换项目后关闭进程。
+| 宿主注入占位符 | 是否必填 | 取值与缺失处理 |
+|---|---|---|
+| `${EM_SESSION}` | 是，敏感 | 当前登录用户的会话。缺失、空白或未替换时拒绝调用 |
+| `${EM_PROJECT_ID}` | 是 | 已授权的项目编号。缺失、空白或未替换时拒绝调用 |
+| `${EM_LOCAL_PORT}` | 否 | 本机 API 端口，1 至 65535。未传、留空或未替换时使用 8000 |
 
 ## 工具调用
 
@@ -66,9 +58,9 @@
 
 ```sh
 python -m pip install -r requirements.txt pytest
-pytest -q test_connector.py
+python -m pytest -q test_connector.py
 ```
 
-测试只使用合成会话与临时回环 HTTP 服务，不需要真实平台凭据。需要允许绑定本机临时端口。预期五个工具均返回样例中的数据，越权和非法路径被拒绝。
+在解压目录执行。测试使用临时回环 HTTP 服务和进程内生成的合成会话，需要允许绑定本机临时端口。自测检查清单、占位符与字段映射，并按实际配置拉起 stdio 子进程，核对五个工具的样例结果。缺少必填项时不发送请求，会话过期、跨项目和非法路径均被拒绝。
 
 采用 [MIT 许可证](LICENSE)。

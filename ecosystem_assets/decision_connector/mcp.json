@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "em-decision-review": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["-B", "-u", "connector.py"],
+      "env": {
+        "EM_SESSION": "${EM_SESSION}",
+        "EM_PROJECT_ID": "${EM_PROJECT_ID}",
+        "EM_LOCAL_PORT": "${EM_LOCAL_PORT}"
+      }
+    }
+  }
+}

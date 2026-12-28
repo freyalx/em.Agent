@@ -1,0 +1,10 @@
+{
+  "id": "decision-connector",
+  "name": "沙盘复核连接器",
+  "version": "0.1.0",
+  "description": "在已授权项目中查询实验、业务模型、对照与核验证据，并生成待确认的复验草稿。",
+  "package_type": "mcp",
+  "icon": "icon.png",
+  "integration": {"type": "stdio-mcp", "file": "mcp.json"},
+  "credentials": {"type": "token", "file": "token-schema.json"}
+}

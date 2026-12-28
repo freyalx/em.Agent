@@ -512,6 +512,27 @@ def build_plugin(target, key, entry, examples):
     shutil.copy(ROOT / "LICENSE", dest / "LICENSE")
 
 
+def build_connector(dest):
+    # Export only distributable files. A local host may keep private state
+    # alongside the connector, which must never be copied into a market ZIP.
+    source = ASSETS / "decision_connector"
+    target = dest / "decision-connector"
+    (target / "examples").mkdir(parents=True)
+    for filename in (
+        "manifest.json",
+        "mcp.json",
+        "token-schema.json",
+        "icon.png",
+        "connector.py",
+        "requirements.txt",
+        "README.md",
+        "examples/sample_calls.json",
+        "test_connector.py",
+    ):
+        shutil.copy(source / filename, target / filename)
+    shutil.copy(ROOT / "LICENSE", target / "LICENSE")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path, help="new output directory")
@@ -523,16 +544,12 @@ def main():
         build_skill(dest / "技能" / name, name, examples)
     for key, entry in CATALOG.items():
         build_plugin(dest / "插件", key, entry, examples)
+    build_connector(dest / "连接器")
     for src, folder in [
         ("decision-review-team", "团队技能"),
         ("sandbox_bottleneck_advisor", "技能"),
-        ("decision_connector", "连接器"),
     ]:
-        target = (
-            dest / folder / src.replace("_", "-")
-            if folder == "技能"
-            else dest / folder / src
-        )
+        target = dest / folder / src.replace("_", "-")
         copytree(ASSETS / src, target)
         shutil.copy(ROOT / "LICENSE", target / "LICENSE")
     target = dest / "演进验收"
