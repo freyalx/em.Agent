@@ -14,12 +14,14 @@ import {
   Layers,
   ChevronRight,
   LogOut,
+  Trash2,
 } from '@lucide/vue';
 import {
   api,
   all,
   post,
   patch,
+  del,
   steps,
   date,
   retryDatabaseRead,
@@ -38,6 +40,7 @@ const app = useApp(),
   profile = computed(() => route.path === '/me');
 const filter = ref(''),
   modal = ref(''),
+  pendingDelete = ref<Project | null>(null),
   reports = ref<Report[]>(),
   listStatus = ref(''),
   detailStatus = ref(''),
@@ -50,6 +53,7 @@ const filter = ref(''),
   busy = ref(false),
   error = ref('');
 const projects = computed(() => app.projects.filter((p) => p.name.includes(filter.value.trim())));
+let reportRequest = 0;
 watch(
   profile,
   async (visible, _, onCleanup) => {
@@ -69,15 +73,7 @@ watch(
         },
         () => active,
       );
-      if (!active || !visible) return;
-      const items = await retryDatabaseRead(
-        () => all<Report>('me/reports'),
-        (message) => {
-          listStatus.value = message;
-        },
-        () => active,
-      );
-      if (active) reports.value = items;
+      if (active && visible) await loadReports(() => active);
     } catch (e) {
       if (active) {
         listStatus.value = '报告加载失败，请重新进入我的报告。';
@@ -87,20 +83,57 @@ watch(
   },
   { immediate: true },
 );
+async function loadReports(active = () => profile.value) {
+  const request = ++reportRequest;
+  const current = () => active() && request === reportRequest;
+  const items = await retryDatabaseRead(
+    () => all<Report>('me/reports'),
+    (message) => {
+      listStatus.value = message;
+    },
+    current,
+  );
+  if (current()) reports.value = items;
+}
 function show(title: string) {
   error.value = '';
   modal.value = title;
 }
+function closeModal() {
+  if (busy.value && pendingDelete.value) return;
+  modal.value = '';
+  pendingDelete.value = null;
+}
+function askDelete(project: Project) {
+  selected.value = '';
+  pendingDelete.value = project;
+  show('删除项目');
+}
+async function confirmDelete() {
+  const project = pendingDelete.value;
+  if (!project) return;
+  const deleted = await run(() => del('projects/' + project.id));
+  if (!deleted) return;
+  pendingDelete.value = null;
+
+  // The delete has committed even if a subsequent refresh fails.
+  app.projects = app.projects.filter((p) => p.id !== project.id);
+  reports.value = reports.value?.filter((r) => r.project_id !== project.id);
+  app.tell('已删除项目');
+  await Promise.all([app.load(), profile.value && loadReports()]);
+}
 async function run(fn: () => Promise<void>) {
-  if (busy.value) return;
+  if (busy.value) return false;
   busy.value = true;
   error.value = '';
   try {
     await fn();
     modal.value = '';
+    return true;
   } catch (e) {
     error.value = (e as Error).message;
     if (!modal.value) app.fail(e);
+    return false;
   } finally {
     busy.value = false;
   }
@@ -180,7 +213,7 @@ async function logout() {
           </button>
           <button class="btn" :disabled="busy" @click="create('service')">创建客服示例</button>
         </div>
-        <small v-if="busy" role="status">正在准备…</small>
+        <small v-if="busy && !pendingDelete" role="status">正在准备…</small>
       </section>
     </div>
     <template v-else>
@@ -215,22 +248,32 @@ async function logout() {
       /></label>
     </div>
     <div v-if="projects.length" class="grid projects">
-      <RouterLink
-        v-for="p in projects"
-        :key="p.id"
-        :to="'/projects/' + p.id + '/' + p.step"
-        class="panel"
-        ><div class="row">
-          <span class="folder"><BriefcaseBusiness /></span
-          ><span class="chip ml">{{ steps[p.step - 1] }}</span>
+      <article v-for="p in projects" :key="p.id" class="panel project-card">
+        <div class="row">
+          <span class="folder"><BriefcaseBusiness /></span>
+          <span class="chip ml">{{ steps[p.step - 1] }}</span>
+          <button
+            type="button"
+            class="icon project-delete"
+            title="删除项目"
+            :aria-label="'删除项目 ' + p.name"
+            :disabled="busy"
+            @click="askDelete(p)"
+          >
+            <Trash2 />
+          </button>
         </div>
-        <h3>{{ p.name }}</h3>
+        <h3>
+          <RouterLink class="card-link" :to="'/projects/' + p.id + '/' + p.step">
+            {{ p.name }}
+          </RouterLink>
+        </h3>
         <p>{{ p.draft.question || '尚未填写业务问题' }}</p>
         <div class="bars">
           <i v-for="i in 5" :key="i" :class="{ on: i <= p.step }"></i>
         </div>
-        <div class="row muted"><Clock3 />{{ date(p.saved_at) }}<ArrowRight class="ml" /></div
-      ></RouterLink>
+        <div class="row muted"><Clock3 />{{ date(p.saved_at) }}<ArrowRight class="ml" /></div>
+      </article>
     </div>
     <div v-else class="panel empty">
       <FolderOpen />
@@ -238,7 +281,7 @@ async function logout() {
       <p v-if="!filter" class="muted">点击右上角的「新建项目」开始。</p>
     </div>
   </main>
-  <Modal :document-view="modal === '查看报告'" v-if="modal" :title="modal" @close="modal = ''">
+  <Modal :document-view="modal === '查看报告'" v-if="modal" :title="modal" @close="closeModal">
     <form v-if="modal === '新建项目'" @submit.prevent="create()">
       <label
         >项目名称<input
@@ -249,6 +292,21 @@ async function logout() {
           autofocus /></label
       ><button class="primary" :disabled="busy || !name">创建并进入 <ArrowRight /></button>
     </form>
+    <template v-else-if="modal === '删除项目' && pendingDelete">
+      <strong class="delete-prompt">确认删除项目「{{ pendingDelete.name }}」？</strong>
+      <p class="muted">
+        删除后将一并清除该项目的企业资料、业务模型、方案版本、模拟对比记录、AI
+        对话与已保存报告，且无法恢复。
+      </p>
+      <div class="row modal-actions">
+        <button type="button" class="btn" autofocus :disabled="busy" @click="closeModal">
+          取消
+        </button>
+        <button type="button" class="btn danger" :disabled="busy" @click="confirmDelete">
+          {{ busy ? '正在删除…' : '确认删除' }}
+        </button>
+      </div>
+    </template>
     <ReportView v-else-if="modal === '查看报告' && report" :body="report.body" :report="report" />
     <form v-else @submit.prevent="saveProfile">
       <template v-if="modal === '修改密码'"
@@ -268,6 +326,6 @@ async function logout() {
       ><label v-else>昵称<input v-model="newName" required maxlength="64" /></label
       ><button class="primary" :disabled="busy">保存</button>
     </form>
-    <p class="error" v-if="error">{{ error }}</p>
+    <p class="error" role="alert" v-if="error">{{ error }}</p>
   </Modal>
 </template>

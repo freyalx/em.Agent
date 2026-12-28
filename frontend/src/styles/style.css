@@ -67,7 +67,8 @@ fieldset:disabled button {
   cursor: default;
   opacity: 0.52;
 }
-:focus-visible {
+:focus-visible,
+.project-card:has(.card-link:focus-visible) {
   outline: 3px solid #638fce75;
   outline-offset: 2px;
 }
@@ -289,6 +290,14 @@ select.auto {
 .textbutton > svg {
   color: var(--blue);
 }
+.btn.danger {
+  color: #fff;
+  background: #b42318;
+  border-color: #a51d14;
+}
+.btn.danger:hover:not(:disabled) {
+  background: #912018;
+}
 .primary {
   background: linear-gradient(170deg, #607b9e, #374f73);
   border-color: #4c6688;
@@ -438,6 +447,12 @@ dialog::backdrop {
 }
 .dialog-inner a.btn {
   align-self: flex-start;
+}
+.delete-prompt {
+  overflow-wrap: anywhere;
+}
+.modal-actions {
+  justify-content: flex-end;
 }
 .preview-img {
   max-width: 100%;
@@ -801,12 +816,35 @@ form.access {
   grid-template-columns: repeat(3, 1fr);
   gap: 1.35rem;
 }
-.projects .panel {
+.project-card {
+  position: relative;
   display: grid;
   gap: 0.9rem;
   transition: box-shadow 0.2s;
   padding: 1.45rem;
   overflow-wrap: anywhere;
+}
+.card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+.card-link:focus-visible {
+  outline: none;
+}
+.project-delete {
+  position: relative;
+  z-index: 2;
+  color: #818997;
+  border: 1px solid transparent;
+}
+.project-delete:hover,
+.project-delete:focus-visible {
+  color: #b42318;
+  background: #fef3f2;
+  border-color: #fecdca;
 }
 .projects .panel:hover {
   box-shadow: 0 10px 25px #26365010;

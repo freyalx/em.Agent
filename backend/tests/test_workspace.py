@@ -17,8 +17,15 @@ from app.core.config import Settings
 from app.core.dependencies import get_db
 from app.integrations.llm import codex_cli
 from app.main import create_app
+from app.modules.assistant.models import Action, Conversation, Message
+from app.modules.experiments.models import Experiment, InputSnapshot, Run, RunMetric
+from app.modules.modeling.models import EvidenceRef, ModelVersion
+from app.modules.plans.models import PlanVersion
+from app.modules.projects.models import Document, Project
+from app.modules.projects.service import clear_project_files
+from app.modules.reports.models import Finding, Report
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -343,9 +350,7 @@ def finished(c, uri):
     pytest.fail("任务未在 15 秒内完成")
 
 
-def test_full_workflow(client):
-    c = client
-    p = project(c)
+def complete_workflow(c, p):
     q = chat(c, p)
     m = ok(c.post(p + "/models", json={"content": model(upload(c, p))}))["id"]
     ok(c.post("models/" + m + "/confirm", json={"expected_revision": 1}))
@@ -439,21 +444,189 @@ def test_full_workflow(client):
         c.post(path + "/reports", json={"title": "费用审核报告", "run_ids": [run]})
     )
     assert "排班试算 · " in report["body"] and "未计班后工资" in report["body"]
+    return report, (
+        card,
+        path,
+        "reports/" + report["id"],
+        "plans/" + plans[0],
+        "runs/" + run + "/events",
+    )
+
+
+def test_full_workflow(client):
+    c = client
+    p = project(c)
+    report, paths = complete_workflow(c, p)
+    q = chat(c, p)
     c.post("auth/logout")
     ok(c.post("auth/login", json=credentials))
     assert "排班试算 · " in ok(c.get("reports/" + report["id"]))["body"]
     assert ok(c.get("me/reports"))["items"][0]["id"] == report["id"]
     assert ok(c.get(q))["items"][-1]["actions"][0]["status"] == "applied"
     ok(c.post("auth/register", json={**credentials, "email": "other@example.org"}))
-    for uri in (
-        card,
-        path,
-        "reports/" + report["id"],
-        "plans/" + plans[0],
-        "runs/" + run + "/events",
-    ):
+    for uri in paths:
         assert c.get(uri).status_code == 404
     assert ok(c.get("me/reports"))["total"] == 0
+
+
+def project_rows(c):
+    tables = (
+        Project,
+        Conversation,
+        Message,
+        Action,
+        Finding,
+        Report,
+        RunMetric,
+        Run,
+        Experiment,
+        InputSnapshot,
+        PlanVersion,
+        EvidenceRef,
+        ModelVersion,
+        Document,
+    )
+    with c.app.state.sessions() as db:
+        return {table: set(db.scalars(select(table.id))) for table in tables}
+
+
+def test_delete_project_cascade(client):
+    c = client
+    keep = project(c)
+    retained, _ = complete_workflow(c, keep)
+    original = project_rows(c)
+    pid = ok(c.post("projects", json={"name": "待删除项目"}))["id"]
+    p = "projects/" + pid
+    report, paths = complete_workflow(c, p)
+    mid = ok(c.get(p + "/models"))["items"][0]["id"]
+    copy = ok(c.post(p + "/models", json={"previous_version_id": mid}))
+    assert copy["previous_version_id"] == mid
+    run = report["run_ids"][0]
+    event = ok(c.get("runs/" + run + "/events"))["items"][0]
+    ok(
+        c.post(
+            "experiments/" + report["experiment_id"] + "/findings",
+            json={
+                "run_id": run,
+                "content": "核对首条事件",
+                "evidence_ref": {"event_id": event["event_id"]},
+            },
+        )
+    )
+    with c.app.state.sessions() as db:
+        child = db.scalar(
+            select(Experiment).filter_by(parent_experiment_id=report["experiment_id"])
+        )
+        assert child.single_change
+        assert db.scalar(
+            select(PlanVersion.previous_version_id).where(
+                PlanVersion.project_id == pid,
+                PlanVersion.previous_version_id.is_not(None),
+            )
+        )
+    for table, ids in project_rows(c).items():
+        assert ids > original[table], table
+    storage = c.app.state.settings.storage
+    for bucket in ("documents", "runs"):
+        assert any((storage / bucket / pid).iterdir())
+    assert {r["id"] for r in ok(c.get("me/reports"))["items"]} == {
+        report["id"],
+        retained["id"],
+    }
+
+    response = c.delete(p)
+    assert response.status_code == 204 and response.content == b""
+    assert project_rows(c) == original
+    for path in (p, *paths):
+        assert c.get(path).status_code == 404
+    assert [x["id"] for x in ok(c.get("projects"))["items"]] == [retained["project_id"]]
+    assert [x["id"] for x in ok(c.get("me/reports"))["items"]] == [retained["id"]]
+    assert ok(c.get("reports/" + retained["id"])) == retained
+    for bucket in ("documents", "runs"):
+        assert not (storage / bucket / pid).exists()
+        assert any((storage / bucket / retained["project_id"]).iterdir())
+
+
+def test_delete_project_access(client):
+    c = client
+    p = project(c)
+    upload(c, p)
+    c.cookies.clear()
+    assert c.delete(p).status_code == 401
+    ok(c.post("auth/register", json={**credentials, "email": "other@example.org"}))
+    assert c.delete(p).status_code == 404
+    ok(c.post("auth/login", json=credentials))
+    assert ok(c.get(p + "/documents"))["total"] == 1
+    assert c.delete("projects/missing").status_code == 404
+    assert c.delete(p).status_code == 204
+    assert c.delete(p).status_code == 404
+
+
+def test_delete_project_busy(client):
+    c = client
+    p = project(c)
+    report, _ = complete_workflow(c, p)
+    with c.app.state.sessions() as db:
+        message_id = db.scalar(select(Message.id).filter_by(role="assistant"))
+    original = project_rows(c)
+    for table, key, states in (
+        (Experiment, report["experiment_id"], ("queued", "running")),
+        (Run, report["run_ids"][0], ("queued", "running")),
+        (Message, message_id, ("generating",)),
+    ):
+        for status in states:
+            with c.app.state.sessions.begin() as db:
+                row = db.get(table, key)
+                previous = row.status
+                row.status = status
+            response = c.delete(p)
+            assert response.status_code == 409
+            assert response.json() == {
+                "code": "project_busy",
+                "message": "该项目有正在运行的模拟或 AI 生成任务，请等待完成后再删除",
+                "detail": None,
+            }
+            assert project_rows(c) == original
+            for bucket in ("documents", "runs"):
+                assert any(
+                    (
+                        c.app.state.settings.storage / bucket / report["project_id"]
+                    ).iterdir()
+                )
+            with c.app.state.sessions.begin() as db:
+                db.get(table, key).status = previous
+    assert c.delete(p).status_code == 204
+
+
+def test_delete_project_commit_failure(client, monkeypatch):
+    c = client
+    p = project(c)
+    doc = upload(c, p)
+
+    def fail_commit(db):
+        db.flush()
+        raise OperationalError("commit", {}, OSError())
+
+    monkeypatch.setattr(c.app.state.sessions.class_, "commit", fail_commit)
+    assert c.delete(p).status_code == 503
+    assert ok(c.get(p + "/documents"))["total"] == 1
+    assert "费用审核" in c.get("documents/" + doc["id"] + "/content").text
+
+
+def test_project_file_cleanup_rejects_unsafe_paths(tmp_path):
+    storage = tmp_path / "storage"
+    documents = storage / "documents"
+    other = documents / "other"
+    other.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    (outside / "project").mkdir(parents=True)
+    (storage / "runs").symlink_to(outside, target_is_directory=True)
+    (documents / "project").symlink_to(other, target_is_directory=True)
+    for key in ("", ".", "..", "../documents/other", "other/", "a\\b", "\0", "project"):
+        clear_project_files(storage, key)
+    assert (documents / "project").is_symlink()
+    assert other.is_dir()
+    assert (outside / "project").is_dir()
 
 
 def test_search_inside_long_paragraph(client):

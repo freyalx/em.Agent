@@ -366,6 +366,7 @@ export async function all<T>(path: string): Promise<T[]> {
 }
 export const post = <T>(p: string, d?: unknown) => api<T>(p, 'POST', d);
 export const patch = <T>(p: string, d: unknown) => api<T>(p, 'PATCH', d);
+export const del = <T = void>(p: string) => api<T>(p, 'DELETE');
 export function download(data: unknown, name: string) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),

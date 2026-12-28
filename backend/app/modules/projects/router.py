@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from .documents import FORMATS, MAX_BYTES, parse
 from .models import Document, Project
 from .schemas import DocumentView, NewProject, ProjectPatch, ProjectView
-from .service import edit_project, owned_document
+from .service import clear_project_files, delete_project, edit_project, owned_document
 
 router = APIRouter(prefix="/api/v1", tags=["工作台与课题"])
 Paging = Annotated[PageParams, Query()]
@@ -48,6 +48,13 @@ def save_project(
     row = edit_project(auth, project_id, body.expected_revision, body)
     db.commit()
     return row
+
+
+@router.delete("/projects/{project_id}", status_code=204)
+def remove_project(project_id: str, auth: Auth, db: DB, request: Request):
+    delete_project(auth, project_id)
+    db.commit()
+    clear_project_files(request.app.state.settings.storage, project_id)
 
 
 @router.get("/projects/{project_id}/documents")
