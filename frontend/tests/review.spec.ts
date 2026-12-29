@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -22,6 +22,62 @@ const sizes = [
   [1440, 900],
   [1920, 1080],
 ];
+const iconKinds = ['lead', 'modeling', 'simulation', 'analyst', 'reviewer'];
+async function checkIcons(list: Locator, size: number) {
+  const icons = list.locator('li .role-icon');
+  await expect(icons.locator('svg')).toHaveCount(5);
+  expect(
+    await icons.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-role'))),
+  ).toEqual(iconKinds);
+  for (const icon of await icons.all()) {
+    await expect(icon.locator('svg')).toBeVisible();
+    await expect(icon).toHaveAttribute('aria-hidden', 'true');
+    await expect(icon).toHaveText('');
+    const geometry = await icon.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const name = node.nextElementSibling!;
+      const label = name.getBoundingClientRect();
+      return {
+        tag: name.tagName,
+        size: [box.width, box.height],
+        gap: label.left - box.right,
+        offset: Math.abs(box.top + box.height / 2 - label.top - label.height / 2),
+      };
+    });
+    expect(geometry.tag).toBe('B');
+    expect(geometry.size).toEqual([size, size]);
+    expect(geometry.gap).toBeGreaterThanOrEqual(-1);
+    expect(geometry.offset).toBeLessThanOrEqual(4);
+  }
+}
+
+async function roleView(page: Page, list: Locator, name: string) {
+  const dir = process.env.EM_WORKBENCH_10_EVIDENCE;
+  if (!dir) return;
+  await list.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+  await expect(list.locator('.role-icon').first()).toBeInViewport({ ratio: 1 });
+  await expect(list.locator('.role-icon').last()).toBeInViewport({ ratio: 1 });
+  await capture(page, name, dir);
+}
+
+async function checkThemes(page: Page, list: Locator) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const lead = list.locator('[data-role=lead]');
+  await expect(lead).toHaveCSS('color', 'rgb(0, 85, 255)');
+  await roleView(page, list, '01_review_roles_tech');
+  for (const theme of ['深海夜航', '暖沙纸墨', '蓝白科技']) {
+    await page.locator('.top .account').click();
+    await page.locator('.drop-theme-trigger').click();
+    await page.getByRole('radio', { name: new RegExp(theme) }).click();
+    await page.locator('.veil').click({ position: { x: 4, y: 4 } });
+    await expect(lead).toHaveCSS(
+      'color',
+      theme === '深海夜航' ? 'rgb(96, 165, 250)' : 'rgb(0, 85, 255)',
+    );
+    if (theme === '深海夜航') await roleView(page, list, '02_review_roles_midnight');
+  }
+}
+
 async function checkWidths(page: Page) {
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
@@ -31,7 +87,7 @@ async function checkWidths(page: Page) {
       for (const hidden of [false, true]) {
         const overflow = await page
           .locator(
-            'html,body,.shell,.shell-body,.top,.rail,.workspace,.stage,main,.guide,.brief,.plan-comparison,.views,.trusted-review,.review-line,.review-roles,.checkpoints,.deck,.run-panel,.insights,.metric-grid,.cost-grid,.assistant,.conversation,.bubble,.swarm-card,.ledger,.swarm-card li,.proposal',
+            'html,body,.shell,.shell-body,.top,.rail,.workspace,.stage,main,.guide,.brief,.plan-comparison,.views,.trusted-review,.review-line,.review-roles,.review-roles li,.role-title,.role-head,.checkpoints,.deck,.run-panel,.insights,.metric-grid,.cost-grid,.assistant,.conversation,.bubble,.swarm-card,.ledger,.swarm-card li,.proposal',
           )
           .evaluateAll((nodes) =>
             nodes
@@ -49,8 +105,7 @@ async function checkWidths(page: Page) {
   }
 }
 
-async function capture(page: Page, name: string) {
-  const dir = process.env.EM_POLISH6_EVIDENCE;
+async function capture(page: Page, name: string, dir = process.env.EM_POLISH6_EVIDENCE) {
   if (!dir) return;
   await page.locator('.toast').waitFor({ state: 'hidden' });
   await page.evaluate(() => document.fonts.ready.then(() => true));
@@ -83,6 +138,7 @@ test('离线评审引导、退回节点和自适应容量筛选', async ({ page 
   await expect(bar.locator('.issue').first()).toContainText('缺少真实 SDK 执行回执');
   await expect(bar.locator('[data-status="需重查"]')).toHaveCount(3);
   await expect(bar.locator('.history')).toContainText('实测 1 分钟');
+  await checkIcons(bar.locator('.review-roles'), 22);
   await expect(bar.locator('.history .risk')).toContainText('相对偏差');
   await checkWidths(page);
   await bar.getByRole('button', { name: '五角色评审' }).click();
@@ -210,6 +266,8 @@ test.describe('真实 SDK 与回环 HTTP', () => {
       await expect(bar).toContainText('全流程可信复核通过');
       await button(page, '核验与 C0–C6').click();
       await expect(bar.locator('.review-roles b')).toHaveText(roles);
+      await checkIcons(bar.locator('.review-roles'), 22);
+      await checkThemes(page, bar.locator('.review-roles'));
       await expect(bar.locator('.checkpoints b')).toHaveText(
         ['输入', '制度', '模型', '方案', '运行', '指标', '报告'].map(
           (label, i) => 'C' + i + ' ' + label,
@@ -253,6 +311,9 @@ test.describe('真实 SDK 与回环 HTTP', () => {
       );
       await expect(card).toBeInViewport({ ratio: 1 });
       await capture(page, '03_swarm_review_handoff');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await checkIcons(card, 20);
+      await roleView(page, card, '03_swarm_card_roles');
       await checkWidths(page);
       const sourceRun = await page.getByLabel('分析方案').inputValue();
       await button(page, '详细设置').click();

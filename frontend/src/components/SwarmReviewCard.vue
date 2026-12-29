@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ModelBudget, ReviewTeam } from '../api';
+import AgentRoleIcon from './AgentRoleIcon.vue';
 
 const props = defineProps<{ team: ReviewTeam; budget?: ModelBudget; scope?: string }>();
 const verdict = computed(() => {
@@ -30,9 +31,13 @@ const verdict = computed(() => {
     </div>
     <ol>
       <li v-for="(step, i) in team.handoffs" :key="step.role">
-        <span>{{ i + 1 }}</span>
-        <div>
-          <b>{{ step.role }}</b>{{ step.result }}
+        <span class="step-index">{{ i + 1 }}</span>
+        <div class="step-body">
+          <div class="role-title">
+            <AgentRoleIcon :role="step.role" size="sm" />
+            <b>{{ step.role }}</b>
+          </div>
+          {{ step.result }}
         </div>
       </li>
     </ol>
@@ -106,7 +111,7 @@ li:not(:last-child)::before {
   left: 0.66rem;
   border-left: 1px solid var(--line);
 }
-li span {
+.step-index {
   flex: none;
   text-align: center;
   width: 1.35rem;
@@ -117,8 +122,16 @@ li span {
   background: var(--accent-soft);
   color: var(--blue);
 }
+.step-body {
+  min-width: 0;
+}
+.role-title {
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+}
 li b {
-  display: block;
+  display: inline;
   color: var(--ink);
 }
 </style>

@@ -4,6 +4,7 @@ import { ChevronDown, UsersRound } from '@lucide/vue';
 import { api, type ExperimentReview } from '../api';
 import { fmt, titles } from '../domain/metrics';
 import { useWorkspace } from '../store';
+import AgentRoleIcon from './AgentRoleIcon.vue';
 
 const props = defineProps<{ experimentId: string }>();
 const ws = useWorkspace();
@@ -108,10 +109,12 @@ function affected(stage: string) {
       <h4>五角色程序复核轨迹</h4>
       <ol class="review-roles">
         <li v-for="item in review.roles" :key="item.role">
-          <div class="row wrap">
-            <b>{{ item.role }}</b><small v-if="item.elapsed_ms != null"
-              >{{ item.elapsed_ms }} ms</small
-            >
+          <div class="row wrap role-head">
+            <span class="role-title">
+              <AgentRoleIcon :role="item.role" />
+              <b>{{ item.role }}</b>
+            </span>
+            <small v-if="item.elapsed_ms != null">{{ item.elapsed_ms }} ms</small>
           </div>
           {{ item.summary }}
         </li>
@@ -224,15 +227,32 @@ ol {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .review-roles li {
-  padding: 0.6rem 0.72rem;
+  padding: 0.6rem 0.5rem;
   background: var(--surface-soft);
   border-radius: 10px;
 }
-.review-roles .row {
-  color: var(--blue);
+.role-head {
   justify-content: space-between;
-  gap: 0.25rem;
-  margin-bottom: 0.3rem;
+  column-gap: 0.32rem;
+  row-gap: 0.16rem;
+  margin-bottom: 0.38rem;
+}
+.role-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  min-width: 0;
+  color: var(--blue);
+}
+.role-title b {
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.role-head small {
+  margin-left: auto;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  flex: none;
 }
 small {
   color: var(--sub);
