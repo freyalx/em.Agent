@@ -1,48 +1,67 @@
 .shell {
-  display: grid;
-  grid-template-columns: clamp(210px, 15vw, 256px) minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   height: 100dvh;
   overflow: hidden;
   background: var(--shell-bg);
 }
+.shell-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(210px, 15vw, 256px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
 @media (min-width: 701px) {
-  .shell.collapsed {
+  .shell.collapsed .shell-body {
     grid-template-columns: 56px minmax(0, 1fr);
   }
 }
-.body {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
 .shell .top {
-  padding: 0 1.6rem 0 2rem;
+  padding: 0 1.5rem;
   height: 3.6rem;
   flex: none;
-  gap: 0.85rem;
+  gap: 1.25rem;
+  z-index: 10;
+}
+.shell .top .tabs {
+  white-space: nowrap;
+}
+.shell .top .brand {
+  margin-right: 1.5rem;
 }
 .picker {
-  color: var(--sub);
+  min-width: 0;
   gap: 1rem;
+}
+.picker > span {
+  color: var(--sub);
+  font-size: 1.32rem;
+  font-weight: 300;
 }
 .picker label {
   position: relative;
-  max-width: 29vw;
+  min-width: 0;
+  max-width: min(26vw, 22rem);
   gap: 0;
-  color: var(--ink);
+  font-size: 0.92rem;
 }
 .picker select {
-  width: 100%;
-  padding: 0.35rem 3rem 0.35rem 2.7rem;
+  padding: 0.38rem 2.1rem 0.38rem 2.3rem;
   margin: 0;
   appearance: none;
-  background: var(--button-bg);
+  background: var(--surface-soft);
   border-color: var(--line);
   font-weight: 600;
 }
+.picker select:is(:hover, :focus) {
+  border-color: var(--selected-border);
+}
 .picker svg {
   position: absolute;
-  left: 0.95rem;
+  color: var(--sub);
+  left: 0.72rem;
   pointer-events: none;
 }
 .picker svg:last-child {
@@ -50,18 +69,18 @@
   left: auto;
   width: 1rem;
 }
-.menu {
+.top .menu {
   display: none;
 }
 .workspace {
   display: grid;
-  flex: 1;
+  min-width: 0;
   min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
   position: relative;
   grid-template-columns: minmax(0, 1fr) clamp(340px, 27.5vw, 510px);
   gap: 0.85rem;
   padding: 1rem 0.65rem 1rem 1.06rem;
-  max-height: calc(100dvh - 3.6rem);
 }
 .shell:not(.page-1) .workspace {
   grid-template-columns: minmax(0, 1fr) clamp(330px, 25vw, 460px);
@@ -677,32 +696,40 @@
     z-index: 6;
     box-shadow: 0 0 0 100vw var(--backdrop);
   }
-  .picker label {
-    max-width: 45vw;
+  .shell .top {
+    padding-inline: 0.85rem;
+    gap: 0.85rem;
+  }
+  .shell .top .brand {
+    margin-right: 0;
+  }
+  .shell .account b {
+    max-width: 5rem;
   }
 }
 @media (max-width: 700px) {
-  .shell {
-    display: block;
+  .shell-body {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .menu {
-    display: flex;
+  .drawer-backdrop {
     position: absolute;
-    top: 0.7rem;
-    left: 0.45rem;
-    z-index: 5;
+    inset: 0;
+    z-index: 8;
+    background: var(--backdrop);
+  }
+  .top .menu,
+  .shell .tools > .icon:first-child {
+    display: flex;
   }
   .shell .top {
-    padding: 0 0.6rem 0 3rem;
+    padding-inline: 0.45rem;
+    gap: 0.5rem;
   }
   .picker > span {
     display: none;
   }
   .picker label {
-    max-width: 55vw;
-  }
-  .body {
-    height: 100dvh;
+    max-width: 36vw;
   }
   .stepper {
     width: 100%;
@@ -744,12 +771,49 @@
   .assistant {
     width: calc(100vw - 1.3rem);
   }
-  .workspace {
-    max-height: none;
+}
+@media (max-width: 490px) {
+  .shell .top,
+  .shell .top .tabs,
+  .shell .top .tools {
+    padding-inline: 0;
+    gap: 0.28rem;
   }
-  .drawer .menu {
-    position: fixed;
-    z-index: 10;
+  .shell .top {
+    padding-inline: 0.28rem;
+  }
+  .shell .top .tabs a {
+    padding-inline: 0.18rem;
+  }
+  /* Keep every destination in the bar. The briefcase opens the native project list. */
+  .picker select {
+    width: 2.2rem;
+    padding-inline: 0;
+    color: transparent;
+    text-overflow: clip;
+  }
+  .picker svg:first-child {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .picker svg:last-child,
+  .shell .account > svg {
+    display: none;
+  }
+}
+@media (max-width: 375px) {
+  .shell .top .tabs {
+    font-size: 0.9rem;
+    gap: 0.1rem;
+  }
+  .shell .top .brand {
+    gap: 0.2rem;
+    font-size: 1rem;
+  }
+  .shell .top .icon,
+  .shell .top .avatar {
+    width: 1.9rem;
+    height: 1.9rem;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

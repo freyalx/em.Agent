@@ -186,7 +186,7 @@ test('登录后进入工作台，官网昵称、工作台链接与已登录示�
   await page.locator('.brand').click();
   await button(page, '体验示例沙盘').click();
   await expect(page).toHaveURL(/\/projects\/[^/]+\/4$/);
-  await page.getByRole('link', { name: '全部项目' }).click();
+  await page.locator('.top .tabs').getByRole('link', { name: '工作台' }).click();
   await expect(page).toHaveURL('/workbench');
   await expect(page.locator('.project-card')).toHaveCount(1);
   await page.goto('/');
@@ -393,17 +393,15 @@ test('实测图表入场与五步闭环的悬停、点击和键盘操作', async
   await expect(detail).toContainText('明确目标');
 });
 
-test('算境品牌贯穿官网、登录、工作台与项目侧栏', async ({ page }) => {
+test('算境品牌贯穿官网、登录、工作台与项目通栏', async ({ page }) => {
   const title = '算境 · AI 入企沙盘';
   const dir = process.env.EM_SUANJING_EVIDENCE;
-  async function brand(selector: string, subtitle = true) {
+  async function brand(selector: string) {
     const link = page.locator(selector);
     await expect(link).toBeVisible();
     await expect(link).toContainText('算境');
-    if (subtitle) {
-      await expect(link.locator('small')).toBeVisible();
-      await expect(link.locator('small')).toHaveText('AI 入企沙盘');
-    }
+    await expect(link.locator('small')).toBeVisible();
+    await expect(link.locator('small')).toHaveText('AI 入企沙盘');
     const mark = link.locator('img');
     // Vite can inline the same public SVG in Vue templates.
     await expect(mark).toHaveAttribute('src', /^(?:\/mark\.svg$|data:image\/svg\+xml,.*sj-ring)/);
@@ -486,14 +484,14 @@ test('算境品牌贯穿官网、登录、工作台与项目侧栏', async ({ pa
   await expect(page.locator('.top .brand-sub')).toBeHidden();
   await page.setViewportSize({ width: 1920, height: 1080 });
   await button(page, '创建客服示例').click();
-  await brand('.rail .brand', false);
-  const logo = page.locator('.rail .brand');
-  await expect(logo).toHaveAttribute('title', title);
-  await expect(logo).toHaveAccessibleName(title);
-  await expect(logo.locator('b')).toBeVisible();
-  await checkWidths('.shell,.rail,.rail-head', '04_sidebar_brand');
+  await expect(page.locator('.shell-body')).toBeVisible();
+  await brand('.top .brand');
+  await expect(page.locator('.top .brand')).toHaveAttribute('href', '/');
+  await expect(page.locator('.rail .brand,.rail .waves')).toHaveCount(0);
+  await checkWidths('.shell,.shell-body,.top,.rail,.rail-head', '04_project_brand');
   await page.getByTitle('收起项目栏').click();
-  await expect(logo.locator('b')).toBeHidden();
-  await expect(logo.locator('img')).toBeVisible();
-  await checkWidths('.shell,.rail,.rail-head');
+  await brand('.top .brand');
+  await checkWidths('.shell,.shell-body,.top,.rail,.rail-head');
+  await page.locator('.top .tabs').getByText('官网首页').click();
+  await expect(page).toHaveURL('/');
 });

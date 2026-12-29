@@ -487,6 +487,141 @@ test('方案共创保留审批边界并允许在建稿前改名', async ({ page 
   await expect(options.locator('input:checked')).toHaveCount(3);
 });
 
+test('项目通栏切换长名称项目，资产分组、图标轨与窄屏抽屉独立可用', async ({ page }) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const account = await page.request.post('/api/v1/auth/register', {
+    data: { email: randomUUID() + '@example.org', password: randomUUID(), nickname: '林主管' },
+  });
+  expect(account.ok()).toBeTruthy();
+  const name = '全国客户服务业务资料及多区域运营数据决策模型'.repeat(6);
+  const project = await page.request.post('/api/v1/projects', { data: { name } });
+  expect(project.ok()).toBeTruthy();
+  const { id } = await project.json();
+  await page.goto('/workbench');
+  await click('创建客服示例');
+  const top = page.locator('.shell > .top');
+  const picker = top.getByRole('combobox', { name: '切换工作区' });
+  const rail = page.locator('.shell-body > .rail');
+  await expect(top.locator('.brand')).toHaveText('算境AI 入企沙盘');
+  await expect(top.locator('.tabs a')).toHaveText(['官网首页', '工作台', '我的']);
+  await expect(top.locator('.tabs .active')).toHaveAttribute('href', '/workbench');
+  await expect(top.locator('.tabs + .picker > span')).toHaveText('/');
+  await expect(top).not.toContainText('当前业务工作区');
+  await expect(top.locator('.account')).toContainText('林主管');
+  for (const action of ['任务进度', '使用帮助']) {
+    await expect(top.getByRole('button', { name: action })).toBeVisible();
+  }
+  await expect(rail.locator('.rail-head h2')).toHaveText('项目资产');
+  await expect(rail.locator('.brand,nav,.waves,a[href="/workbench"]')).toHaveCount(0);
+  await expect(rail.locator('.group-head span')).toHaveText([
+    '企业资料',
+    '业务模型',
+    '定版方案',
+    '推演与复验',
+  ]);
+  await expect(rail.locator('.group-head small')).toHaveText(['2', '1', '2', '0']);
+  await expect(rail.locator('.staffing')).toContainText(/\d/);
+  const report = rail.locator('.assets > :last-child');
+  await expect(report).toHaveAttribute('href', '/me');
+  await expect(report.locator('span')).toHaveText('决策报告');
+  await expect(report.locator('small')).toHaveText('0');
+  for (const section of await rail.locator('section').all()) {
+    const head = section.locator('.group-head');
+    const items = section.locator('.group-items');
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+    await expect(items).toBeVisible();
+    await head.click();
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
+    await expect(items).toBeHidden();
+    await expect(rail.locator('.group-items:visible')).toHaveCount(3);
+    await head.press('Enter');
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+    await expect(items).toBeVisible();
+  }
+  const sample = await picker.inputValue();
+  await click('企业资料');
+  await click('收起项目栏');
+  await expect(rail.locator('.shortcut')).toHaveCount(4);
+  await expect(rail.locator('.shortcut > svg,.report-link > svg')).toHaveCount(5);
+  await expect(rail.locator('.assets small')).toHaveText(['2', '1', '2', '0', '0']);
+  await expect(rail.locator('.current-model .emblem')).toBeVisible();
+  await expect(rail.locator('.current-model .dot')).toBeVisible();
+  await click('企业资料');
+  await expect(rail.locator('#assets-docs')).toBeVisible();
+  await picker.selectOption(id);
+  await expect(page).toHaveURL('/projects/' + id + '/1');
+  await expect(picker).toHaveAttribute('title', name);
+  await expect(rail.locator('.group-head small')).toHaveText(['0', '0', '0', '0']);
+  await expect(page.locator('.workspace')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [
+    [1280, 800],
+    [1440, 900],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const compact of [false, true]) {
+      await expect(rail).toHaveCSS(
+        'width',
+        (compact ? 56 : Math.min(256, Math.max(210, width * 0.15))) + 'px',
+      );
+      const layout = await page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+        const bar = box('.top');
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const overflow = [
+          ...document.querySelectorAll(
+            'html,body,.shell,.top,.tabs,.picker,.picker select,.tools,.shell-body,.rail,.assets,.workspace,.stage,.stagebar,.model-card',
+          ),
+        ]
+          .filter(
+            (node) =>
+              node.scrollWidth > node.clientWidth ||
+              (!node.matches('.assets') && node.scrollHeight > node.clientHeight),
+          )
+          .map((node) => node.className || node.tagName);
+        return {
+          overflow,
+          width: bar.width,
+          heightError: Math.abs(bar.height - 3.6 * rem),
+          gaps: ['.shell-body', '.rail', '.workspace'].map((selector) => [
+            box(selector).top - bar.bottom,
+            innerHeight - box(selector).bottom,
+          ]),
+        };
+      });
+      expect(layout.overflow, width + ' compact=' + compact).toEqual([]);
+      expect(layout.width).toBe(width);
+      expect(layout.heightError).toBeLessThan(0.1);
+      expect(layout.gaps).toEqual([
+        [0, 0],
+        [0, 0],
+        [0, 0],
+      ]);
+      await expect(page.locator('.stagebar')).toBeInViewport({ ratio: 1 });
+      await expect(rail.locator('.model-card')).toBeInViewport({ ratio: 1 });
+      await click(compact ? '展开项目栏' : '收起项目栏');
+    }
+  }
+  await picker.selectOption(sample);
+  await expect(rail.locator('.model')).toContainText('已确认');
+  await click('收起项目栏');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = top.getByRole('button', { name: '导航' });
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await expect(rail.locator('.group-head')).toHaveCount(4);
+  await expect(rail.getByRole('button', { name: '关闭项目栏' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rail).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(rail).toHaveCSS('width', '56px');
+  await click('业务模型');
+  await expect(page).toHaveURL('/projects/' + sample + '/2');
+  await report.click();
+  await expect(page).toHaveURL('/me');
+});
+
 test('项目资产与五步进度、运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ page }) => {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await page.goto('/login');

@@ -12,13 +12,15 @@ import {
   LogOut,
   Globe,
   LayoutGrid,
+  PanelLeft,
 } from '@lucide/vue';
 import { all, post, type Trial } from '../api';
 import { ENGINE_NAME } from '../domain/metrics';
 import { useApp, useWorkspace } from '../store';
 import { workbenchThemes } from '../domain/theme';
 import Modal from './Modal.vue';
-defineProps<{ compact?: boolean }>();
+defineProps<{ compact?: boolean; drawer?: boolean }>();
+defineEmits<{ 'toggle-drawer': [] }>();
 const router = useRouter(),
   app = useApp(),
   ws = useWorkspace(),
@@ -67,10 +69,13 @@ async function logout() {
   app.projects = [];
   await router.replace('/login');
 }
-function switchTo(e: Event) {
-  const id = (e.target as HTMLSelectElement).value,
-    p = app.projects.find((v) => v.id === id);
-  void router.push(p ? '/projects/' + p.id + '/' + p.step : '/workbench');
+async function switchTo(e: Event) {
+  const select = e.target as HTMLSelectElement;
+  const p = app.projects.find((v) => v.id === select.value);
+  if (await router.push(p ? '/projects/' + p.id + '/' + p.step : '/workbench')) {
+    // The workspace can block navigation while a draft is being saved.
+    select.value = ws.project?.id ?? '';
+  }
 }
 async function tasks() {
   jobs.value = await all<Trial>('experiments?status=running');
@@ -79,14 +84,31 @@ onMounted(tasks);
 </script>
 <template>
   <header class="top">
-    <RouterLink v-if="!compact" class="brand" to="/"
+    <button
+      v-if="compact"
+      type="button"
+      class="menu icon"
+      aria-label="导航"
+      aria-controls="project-assets"
+      :aria-expanded="drawer"
+      @click="$emit('toggle-drawer')"
+    >
+      <PanelLeft />
+    </button>
+    <RouterLink class="brand" to="/"
       ><img src="/mark.svg" alt="" />算境<small class="brand-sub">AI 入企沙盘</small></RouterLink
     >
-    <div v-else class="picker row">
-      <span>当前业务工作区</span
-      ><label class="row"
+    <nav class="tabs" aria-label="全局导航">
+      <RouterLink to="/">官网首页</RouterLink>
+      <RouterLink to="/workbench" :class="{ active: compact }">工作台</RouterLink>
+      <RouterLink to="/me">我的</RouterLink>
+    </nav>
+    <div v-if="compact" class="picker row">
+      <span aria-hidden="true">/</span>
+      <label class="row"
         ><BriefcaseBusiness /><select
           aria-label="切换工作区"
+          :title="ws.project?.name"
           :value="ws.project?.id"
           @change="switchTo"
         >
@@ -94,10 +116,6 @@ onMounted(tasks);
           <option value="">返回工作台</option></select
         ><ChevronDown
       /></label>
-    </div>
-    <div v-if="!compact" class="tabs">
-      <RouterLink to="/">官网首页</RouterLink><RouterLink to="/workbench">工作台</RouterLink
-      ><RouterLink to="/me">我的</RouterLink>
     </div>
     <div class="row ml tools">
       <button
@@ -116,6 +134,7 @@ onMounted(tasks);
       <button
         ref="account"
         class="row account"
+        :aria-label="app.user?.nickname || '账号菜单'"
         :aria-expanded="panel === 'user'"
         @click="panel = panel === 'user' ? '' : 'user'"
       >

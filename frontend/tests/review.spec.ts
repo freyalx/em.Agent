@@ -31,7 +31,7 @@ async function checkWidths(page: Page) {
       for (const hidden of [false, true]) {
         const overflow = await page
           .locator(
-            'html,body,.shell,.body,.rail,.workspace,.stage,main,.guide,.brief,.plan-comparison,.views,.trusted-review,.review-line,.review-roles,.checkpoints,.deck,.run-panel,.insights,.metric-grid,.cost-grid,.assistant,.conversation,.bubble,.swarm-card,.ledger,.swarm-card li,.proposal',
+            'html,body,.shell,.shell-body,.top,.rail,.workspace,.stage,main,.guide,.brief,.plan-comparison,.views,.trusted-review,.review-line,.review-roles,.checkpoints,.deck,.run-panel,.insights,.metric-grid,.cost-grid,.assistant,.conversation,.bubble,.swarm-card,.ledger,.swarm-card li,.proposal',
           )
           .evaluateAll((nodes) =>
             nodes

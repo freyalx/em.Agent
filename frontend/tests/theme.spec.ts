@@ -145,14 +145,15 @@ test('蓝白科技默认生效，工作台与项目菜单切换三主题，回�
   await expect(page).toHaveURL(/\/projects\/[^/]+\/1$/);
   await current(page, 'tech');
   await expect(page.locator('.stepper .active')).toHaveAccessibleName('提出问题');
-  await expect(page.locator('.waves path').first()).toHaveCSS('fill', 'rgb(219, 234, 254)');
+  await expect(page.locator('.rail')).toHaveCSS('background-color', 'rgb(246, 249, 254)');
+  await expect(page.locator('.top .tabs .active')).toHaveCSS('color', 'rgb(0, 85, 255)');
   await expect(page.locator('.assistant-head > svg').first()).toHaveCSS('color', 'rgb(0, 85, 255)');
   await capture(page, '03_workspace_tech_default');
   await menu(page, 'tech');
   await checkWidths(page);
   await escape(page);
 
-  const back = page.getByRole('link', { name: '全部项目' });
+  const back = page.locator('.top .tabs').getByRole('link', { name: '工作台' });
   await back.click();
   await expect(page.locator('.project-card')).toHaveCount(3);
   await capture(page, '01_workbench_tech_default');
@@ -175,7 +176,11 @@ test('蓝白科技默认生效，工作台与项目菜单切换三主题，回�
   await page.locator('.card-link').filter({ hasText: '客户服务' }).click();
   await expect(page).toHaveURL(/\/projects\/[^/]+\/1$/);
   await current(page, 'midnight');
-  await expect(page.locator('.waves path').first()).toHaveCSS('fill', 'rgb(18, 48, 92)');
+  await expect(page.locator('.workspace')).toBeVisible();
+  await expect(page.locator('.rail')).toHaveCSS('background-color', 'rgb(13, 34, 65)');
+  await darkPair(page.locator('.rail'), '.group-head');
+  await darkPair(page.locator('.top .picker select'));
+  await darkPair(page.locator('.rail .group-head small').first());
   await darkPair(page.locator('.assistant .bubble').first());
   for (const [step, label] of [
     [2, '业务建模'],
@@ -185,6 +190,9 @@ test('蓝白科技默认生效，工作台与项目菜单切换三主题，回�
     await expect(page).toHaveURL(new RegExp('/' + step + '$'));
     await current(page, 'midnight');
     await darkPair(page.locator('.guide .brief'), 'h2');
+    // The sample opens a draft. Only frozen plans appear in the asset tree.
+    if (step === 3) await page.locator('.rail #assets-plans .item').first().click();
+    await darkPair(page.locator('.rail .item[aria-pressed=true]'));
   }
   await button(page, '模拟对比').click();
   await expect(page).toHaveURL(/\/4$/);
@@ -227,7 +235,8 @@ test('蓝白科技默认生效，工作台与项目菜单切换三主题，回�
 
   await menu(page, 'midnight');
   await select(page, 'warm');
-  await expect(page.locator('.rail')).toHaveCSS('background-image', /rgb\(255, 250, 246\)/);
+  await expect(page.locator('.rail')).toHaveCSS('background-color', 'rgb(252, 246, 241)');
+  await expect(page.locator('.top .tabs .active')).toHaveCSS('color', 'rgb(153, 84, 17)');
   await expect(page.locator('.assistant')).toHaveCSS('background-image', /rgb\(251, 239, 230\)/);
   await escape(page);
   await back.click();

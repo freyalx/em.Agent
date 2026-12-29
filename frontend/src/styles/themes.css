@@ -85,10 +85,8 @@
   --login-wave-alt: linear-gradient(90deg, transparent, #00b8d929);
   --icon-bg: linear-gradient(140deg, #f4f8ff, #e2eeff);
   --hint-bg: linear-gradient(110deg, #f2f7ff, #f8fbff);
-  --rail-bg: linear-gradient(155deg, #f9fbff, #f2f7ff 70%, #ecf4ff);
+  --rail-bg: #f6f9fe;
   --rail-border: #dce7f7;
-  --wave-1: #dbeafe;
-  --wave-2: #c7dfff;
   --rail-selected: #e6f0ff;
   --rail-selected-text: #0044cc;
   --counter: #e4eefc;
@@ -185,10 +183,8 @@
   --login-wave-alt: linear-gradient(90deg, transparent, #1077a449);
   --icon-bg: linear-gradient(140deg, #1c4073, #12325e);
   --hint-bg: linear-gradient(110deg, #153665, #122e56);
-  --rail-bg: linear-gradient(160deg, #0b1f3d, #0d2446 72%, #0a1c38);
+  --rail-bg: #0d2241;
   --rail-border: var(--line);
-  --wave-1: #12305c;
-  --wave-2: #163a6e;
   --rail-selected: #193e72;
   --rail-selected-text: #b7dcff;
   --counter: #1a3d69;
@@ -269,10 +265,8 @@
   --login-wave-alt: linear-gradient(90deg, transparent, #b9cce445);
   --icon-bg: linear-gradient(140deg, #fffaf5, #fae7d4);
   --hint-bg: linear-gradient(110deg, #fcf6f0, #f7f6f6);
-  --rail-bg: linear-gradient(145deg, #fffaf6, #faf3ef 73%, #fcf6f1);
+  --rail-bg: #fcf6f1;
   --rail-border: #efe6de;
-  --wave-1: #f9eade;
-  --wave-2: #f7e1cc;
   --rail-selected: #f9e7d5;
   --rail-selected-text: #86440e;
   --counter: #f0e7df;
