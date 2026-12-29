@@ -27,18 +27,40 @@ async function frame(page: Page, first: string, last = first) {
 }
 
 const cinemaActs = [
-  ['AI 进入企业后，工作会怎样改变？', 'act1-enterprise'],
-  ['全量 AI 预审，为何反而排起长队？', 'act2-warehouse'],
-  ['先做多方案对照，再决定如何引入 AI', 'act3-compare'],
+  ['AI 进入企业后，工作会怎样改变？', 'act1-enterprise', 'rgb(8, 27, 54)'],
+  ['全量 AI 预审，为何反而排起长队？', 'act2-warehouse', 'rgb(28, 17, 10)'],
+  ['先做多方案对照，再决定如何引入 AI', 'act3-compare', 'rgb(10, 38, 44)'],
 ];
 
 async function expectAct(page: Page, number: number) {
-  const [title, photo] = cinemaActs[number - 1];
+  const [title, asset] = cinemaActs[number - 1];
+  const active = page.locator('#hero video.lp-cinema-media.active');
   await expect(page.locator('#hero h1')).toHaveText(title);
-  await expect(page.locator('#hero .lp-cinema-image.active')).toHaveAttribute(
-    'src',
-    '/hero/' + photo + '.jpg',
-  );
+  await expect(active).toHaveAttribute('poster', '/hero/' + asset + '.jpg');
+  const sources = active.locator('source');
+  await expect(sources).toHaveCount(2);
+  for (const [i, format] of ['webm', 'mp4'].entries()) {
+    await expect(sources.nth(i)).toHaveAttribute('type', 'video/' + format);
+    await expect(sources.nth(i)).toHaveAttribute('src', '/hero/' + asset + '.' + format);
+  }
+}
+
+async function expectPlayback(page: Page, playing: number | null) {
+  const videos = page.locator('#hero video.lp-cinema-media');
+  await expect
+    .poll(() => videos.evaluateAll((items: HTMLVideoElement[]) => items.map((v) => v.paused)))
+    .toEqual(cinemaActs.map((_, i) => i + 1 !== playing));
+  if (playing === null) return;
+  // Decoding runs on the browser's media clock, independent of page.clock.
+  const video = videos.nth(playing - 1);
+  await expect
+    .poll(() =>
+      video.evaluate(
+        (v: HTMLVideoElement) =>
+          v.videoWidth === 1920 && v.videoHeight === 1080 && v.readyState >= 2 && v.currentTime > 0,
+      ),
+    )
+    .toBe(true);
 }
 
 async function openCinema(page: Page, reducedMotion: 'reduce' | 'no-preference' = 'no-preference') {
@@ -56,23 +78,23 @@ async function openCinema(page: Page, reducedMotion: 'reduce' | 'no-preference' 
   return { hero, live, background };
 }
 
-test('首屏轮播在背景悬停时每 2.5 秒循环一幕', async ({ page }) => {
+test('首屏轮播在背景悬停时每 5 秒循环一幕', async ({ page }) => {
   await openCinema(page);
   for (const number of [2, 3, 1]) {
-    await page.clock.runFor(2500);
+    await page.clock.runFor(5000);
     await expectAct(page, number);
   }
 });
 
 test('首屏轮播手动切幕后重新计时，键盘聚焦暂停', async ({ page }) => {
   const { hero, background } = await openCinema(page);
-  await page.clock.runFor(1500);
+  await page.clock.runFor(2500);
   await button(page, '切换下一幕').click();
   await background();
   await expectAct(page, 2);
-  await page.clock.runFor(1500);
+  await page.clock.runFor(4999);
   await expectAct(page, 2);
-  await page.clock.runFor(1100);
+  await page.clock.runFor(1);
   await expectAct(page, 3);
 
   await hero.focus();
@@ -80,10 +102,11 @@ test('首屏轮播手动切幕后重新计时，键盘聚焦暂停', async ({ pa
   const start = button(page, '体验示例沙盘');
   await expect(start).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await page.clock.runFor(4000);
+  await page.clock.runFor(6000);
   await expectAct(page, 2);
+  await expectPlayback(page, 2);
   await start.blur();
-  await page.clock.runFor(2499);
+  await page.clock.runFor(4999);
   await expectAct(page, 2);
   await page.clock.runFor(1);
   await expectAct(page, 3);
@@ -91,38 +114,52 @@ test('首屏轮播手动切幕后重新计时，键盘聚焦暂停', async ({ pa
 
 test('首屏轮播在控件悬停和离屏期间暂停，恢复后只播放剩余时间', async ({ page }) => {
   const { hero, live, background } = await openCinema(page);
-  await page.clock.runFor(1500);
+  await page.clock.runFor(2500);
   for (const selector of ['.lp-next', '.lp-actions']) {
     await hero.locator(selector).hover();
-    await page.clock.runFor(4000);
+    await page.clock.runFor(6000);
     await expectAct(page, 1);
+    await expectPlayback(page, 1);
+    const time = () =>
+      hero.locator('video.active').evaluate((v: HTMLVideoElement) => v.currentTime);
+    await expect.poll(time).not.toBe(await time());
     await background();
   }
-  await page.clock.runFor(1000);
+  await page.clock.runFor(2500);
   await expectAct(page, 2);
+  await expectPlayback(page, 2);
+  await page.clock.runFor(2500);
   await page.locator('#scenarios').evaluate((n) => n.scrollIntoView());
   await expect(live).toHaveAttribute('aria-live', 'polite');
-  await page.clock.runFor(4000);
+  await expectPlayback(page, null);
+  await page.clock.runFor(6000);
   await expectAct(page, 2);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(live).toHaveAttribute('aria-live', 'off');
+  await expectPlayback(page, 2);
   await page.clock.runFor(2500);
   await expectAct(page, 3);
 });
 
 test('首屏轮播在减少动态效果时保持静态，偏好变化即时生效', async ({ page }) => {
-  const { live } = await openCinema(page, 'reduce');
-  await page.clock.runFor(6000);
-  await expectAct(page, 1);
-  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  const { hero, live } = await openCinema(page, 'reduce');
+  async function expectStatic(number: number) {
+    await expect(hero.locator('video[preload=none]')).toHaveCount(3);
+    await expectPlayback(page, null);
+    await page.clock.runFor(6000);
+    await expectAct(page, number);
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  }
+  await expectStatic(1);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(live).toHaveAttribute('aria-live', 'off');
-  await page.clock.runFor(2500);
+  await expectPlayback(page, 1);
+  await page.clock.runFor(5000);
   await expectAct(page, 2);
+  await expectPlayback(page, 2);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(live).toHaveAttribute('aria-live', 'polite');
-  await page.clock.runFor(6000);
-  await expectAct(page, 2);
+  await expectStatic(2);
 });
 
 test('实体沙盘三幕实景、鼠标与键盘切幕、透明导航和第二屏衔接', async ({ page }) => {
@@ -149,31 +186,44 @@ test('实体沙盘三幕实景、鼠标与键盘切幕、透明导航和第二�
   await expect(nav.locator('.lp-user')).toHaveCSS('color', 'rgb(255, 255, 255)');
   await expect(hero).toHaveCSS('height', '900px');
   expect((await hero.boundingBox())?.y).toBe(0);
-  const images = hero.locator('.lp-cinema-image');
-  await expect(images).toHaveCount(3);
-  await expect(images.first()).toHaveAttribute('fetchpriority', 'high');
-  await expect
-    .poll(() =>
-      images.evaluateAll((imgs: HTMLImageElement[]) =>
-        imgs.every((img) => img.complete && img.naturalWidth > 0),
-      ),
-    )
-    .toBe(true);
+  await hero.locator('.lp-next').hover();
+  const videos = hero.locator('video.lp-cinema-media');
+  await expect(videos).toHaveCount(3);
+  expect(
+    await videos.evaluateAll((items: HTMLVideoElement[]) =>
+      items.every((v) => v.muted && v.loop && v.playsInline && v.disablePictureInPicture),
+    ),
+  ).toBe(true);
+  expect(
+    await videos.evaluateAll((items: HTMLVideoElement[]) => items.map((v) => v.preload)),
+  ).toEqual(['auto', 'metadata', 'metadata']);
+  const posterWidths = await videos.evaluateAll((items: HTMLVideoElement[]) =>
+    Promise.all(
+      items.map(async (video) => {
+        const poster = new Image();
+        poster.src = video.poster;
+        await poster.decode();
+        return poster.naturalWidth;
+      }),
+    ),
+  );
+  expect(posterWidths).toEqual([1920, 1920, 1920]);
 
   await expect(page.locator('#hero .lp-act-count, #hero .lp-act-bars')).toHaveCount(0);
   await expect(hero.locator('.lp-act-selector img')).toHaveCSS('width', '46px');
   async function act(index: number) {
     await expectAct(page, index);
-    const active = hero.locator('.lp-cinema-image.active');
+    await expectPlayback(page, index);
+    const active = hero.locator('.lp-cinema-media.active');
     await expect(active).toHaveCSS('opacity', '1');
-    await expect(active).toHaveCSS('transition-duration', '0.65s, 14s');
+    await expect(active).toHaveCSS('transition-duration', '0.65s');
+    await expect(active).toHaveCSS('transition-property', 'opacity');
+    await expect(active).toHaveCSS('transform', 'none');
+    await expect(hero).toHaveCSS('background-color', cinemaActs[index - 1][2]);
     const backdrop = hero.locator('.lp-cinema-backdrop');
     expect(await backdrop.evaluate((n) => n.scrollWidth - n.clientWidth)).toBe(0);
   }
   await act(1);
-  const scale = () =>
-    images.first().evaluate((img) => new DOMMatrix(getComputedStyle(img).transform).a);
-  await expect.poll(scale).toBeGreaterThan(await scale());
   await button(page, '切换下一幕').click();
   await act(2);
   await page.keyboard.press('ArrowRight');

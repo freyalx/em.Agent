@@ -9,25 +9,34 @@ defineEmits<{ start: []; go: [section: 'sandbox' | 'schemes'] }>();
 
 const acts = [
   {
-    image: '/hero/act1-enterprise.jpg',
+    webm: '/hero/act1-enterprise.webm',
+    mp4: '/hero/act1-enterprise.mp4',
+    poster: '/hero/act1-enterprise.jpg',
+    bg: '#081b36',
     portraitFocus: '70%',
     title: ['AI 进入企业后，', '工作会怎样改变？'],
     description: '在同一家模拟企业中，先试运行，再决定如何引入 AI。',
   },
   {
-    image: '/hero/act2-warehouse.jpg',
+    webm: '/hero/act2-warehouse.webm',
+    mp4: '/hero/act2-warehouse.mp4',
+    poster: '/hero/act2-warehouse.jpg',
+    bg: '#1c110a',
     portraitFocus: '83%',
     title: ['全量 AI 预审，', '为何反而排起长队？'],
     description: '对比 0% / 50% / 100% 预审比例，部署前提前看见复核瓶颈。',
   },
   {
-    image: '/hero/act3-compare.jpg',
+    webm: '/hero/act3-compare.webm',
+    mp4: '/hero/act3-compare.mp4',
+    poster: '/hero/act3-compare.jpg',
+    bg: '#0a262c',
     portraitFocus: '66%',
     title: ['先做多方案对照，', '再决定如何引入 AI'],
     description: '锁定同一批来单与制度红线，量化人机协作的真实收益与代价。',
   },
 ];
-const AUTOPLAY_MS = 2500;
+const AUTOPLAY_MS = 5000;
 const MIN_VISIBLE = 0.25;
 const hero = ref<HTMLElement>();
 const index = ref(0);
@@ -38,14 +47,33 @@ const hidden = ref(document.hidden);
 const inView = ref(false);
 const hovering = ref(false);
 const keyboardFocus = ref(false);
+const videoRunning = computed(() => inView.value && !hidden.value && !reduced.value);
 const playing = computed(
-  () =>
-    inView.value &&
-    !hidden.value &&
-    !reduced.value &&
-    !hovering.value &&
-    !keyboardFocus.value &&
-    !props.creating,
+  () => videoRunning.value && !hovering.value && !keyboardFocus.value && !props.creating,
+);
+
+const videos: HTMLVideoElement[] = [];
+function setVideoRef(element: unknown, i: number) {
+  if (element instanceof HTMLVideoElement) videos[i] = element;
+}
+
+watch(
+  [videoRunning, index],
+  ([running, current], [, previous]) => {
+    videos.forEach((video, i) => {
+      video.muted = true;
+      if (!running || i !== current) {
+        video.pause();
+        return;
+      }
+      if (current !== previous && video.readyState >= 1 && video.currentTime !== 0) {
+        video.currentTime = 0;
+      }
+      // Autoplay may be blocked. Leave the poster visible in that case.
+      video.play().catch(() => {});
+    });
+  },
+  { flush: 'post' },
 );
 
 function selectAct(next: number) {
@@ -93,6 +121,7 @@ onMounted(() => {
   motion.addEventListener('change', syncMotion);
 });
 onUnmounted(() => {
+  videos.forEach((video) => video.pause());
   observer.disconnect();
   document.removeEventListener('visibilitychange', syncVisibility);
   motion.removeEventListener('change', syncMotion);
@@ -103,6 +132,7 @@ onUnmounted(() => {
   <section
     id="hero"
     ref="hero"
+    :style="{ '--hero-bg': act.bg }"
     tabindex="-1"
     aria-label="企业沙盘"
     aria-roledescription="轮播"
@@ -114,17 +144,24 @@ onUnmounted(() => {
     @keydown.right.exact.prevent="selectAct(index + 1)"
   >
     <div class="lp-cinema-backdrop" aria-hidden="true">
-      <img
+      <video
         v-for="(item, i) in acts"
-        :key="item.image"
-        class="lp-cinema-image"
+        :key="item.poster"
+        :ref="(el) => setVideoRef(el, i)"
+        class="lp-cinema-media"
         :class="{ active: i === index }"
         :style="{ '--portrait-focus': item.portraitFocus }"
-        :src="item.image"
-        :fetchpriority="i === 0 ? 'high' : 'auto'"
-        decoding="async"
-        alt=""
-      />
+        :poster="item.poster"
+        :preload="reduced ? 'none' : i === 0 ? 'auto' : 'metadata'"
+        muted
+        loop
+        playsinline
+        disablepictureinpicture
+        aria-hidden="true"
+      >
+        <source :src="item.webm" type="video/webm" />
+        <source :src="item.mp4" type="video/mp4" />
+      </video>
     </div>
     <div class="lp-wrap lp-pitch">
       <div class="lp-act-selector">

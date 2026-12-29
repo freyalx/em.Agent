@@ -297,7 +297,8 @@
   margin-top: -76px;
   padding-top: 76px;
   min-height: max(100dvh, 720px);
-  background: #081b36;
+  background: var(--hero-bg, #081b36);
+  transition: background-color 650ms ease;
   color: white;
   display: flex;
   align-items: flex-end;
@@ -308,17 +309,17 @@
   z-index: -1;
   overflow: clip;
 }
-.landing-page .lp-cinema-image {
+.landing-page .lp-cinema-media {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: 60% 48%;
-  transform-origin: right center;
+  pointer-events: none;
   opacity: 0;
 }
-.landing-page .lp-cinema-image.active {
+.landing-page .lp-cinema-media.active {
   opacity: 1;
   z-index: 1;
 }
@@ -330,25 +331,31 @@
   background:
     linear-gradient(
       95deg,
-      rgba(8, 27, 54, 0.72) 0%,
-      rgba(8, 27, 54, 0.28) 42%,
-      rgba(8, 27, 54, 0.04) 78%,
-      rgba(8, 27, 54, 0.14) 100%
+      rgba(7, 10, 16, 0.72) 0%,
+      rgba(7, 10, 16, 0.28) 42%,
+      rgba(7, 10, 16, 0.04) 78%,
+      rgba(7, 10, 16, 0.14) 100%
     ),
     linear-gradient(
       180deg,
-      rgba(8, 27, 54, 0.45) 0%,
+      rgba(7, 10, 16, 0.44) 0%,
       transparent 18%,
       transparent 82%,
-      rgba(8, 27, 54, 0.35) 100%
+      rgba(7, 10, 16, 0.34) 100%
     );
 }
 @media (max-aspect-ratio: 1/1) {
-  .landing-page .lp-cinema-image {
+  .landing-page .lp-cinema-media {
     object-position: var(--portrait-focus) 48%;
   }
   .landing-page .lp-cinema-backdrop::after {
-    background: linear-gradient(180deg, #081b3680, transparent 24%, #081b36a8 55%, #081b36e0);
+    background: linear-gradient(
+      180deg,
+      rgba(7, 10, 16, 0.5),
+      transparent 24%,
+      rgba(7, 10, 16, 0.66) 55%,
+      rgba(7, 10, 16, 0.88)
+    );
   }
 }
 .landing-page .lp-pitch {
@@ -359,7 +366,7 @@
   margin: 0 0 20px -5px;
 }
 .landing-page .lp-eyebrow {
-  color: rgba(186, 224, 255, 0.88);
+  color: rgba(226, 238, 255, 0.9);
   font-size: 15px;
   font-weight: 500;
 }
@@ -391,7 +398,7 @@
   place-items: center;
   position: absolute;
   color: white;
-  background: rgba(8, 27, 54, 0.28);
+  background: rgba(7, 10, 16, 0.3);
   border: 1.5px solid rgba(255, 255, 255, 0.72);
   border-radius: 50%;
   transition:
@@ -1177,20 +1184,12 @@
   offset-distance: 75%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Keep the outgoing frame in place until the new image fully covers it. */
-  .landing-page .lp-cinema-image {
-    transition:
-      opacity 0s 650ms,
-      transform 0s 650ms;
+  /* Hold the outgoing frame until the next video has faded in. */
+  .landing-page .lp-cinema-media {
+    transition: opacity 0s 650ms;
   }
-  .landing-page .lp-cinema-image.active {
-    transform: scale(1.04);
-    transition:
-      opacity 650ms ease,
-      transform 14s ease-out;
-    @starting-style {
-      transform: scale(1);
-    }
+  .landing-page .lp-cinema-media.active {
+    transition: opacity 650ms ease;
   }
   .landing-page .lp-next:hover {
     transform: translateX(4px);
