@@ -25,16 +25,44 @@ class ModelOption(Schema):
     note: str = ""
 
 
+class EffortOption(Schema):
+    value: ReasoningEffort
+    label: str
+    short: str
+    hint: str
+
+
+EFFORT_HINTS = {
+    "auto": "沿用接口默认策略",
+    "none": "直接输出，不展开思考过程",
+    "low": "响应更快、消耗更低",
+    "medium": "速度与推理深度均衡",
+    "high": "适合复杂建模与方案推演",
+    "xhigh": "长链路深度推理，耗时较长",
+    "max": "最高单次推理深度",
+    "ultra": "极致多步推演与深度规划",
+}
+
+
 class Preset(Schema):
     family: Family
     name: str
     default_model: str
     models: list[str]
     model_options: list[ModelOption]
+    effort_options: list[EffortOption]
+    default_effort: ReasoningEffort
     api_url: str
 
 
-def preset(family, name, url, *options: ModelOption):
+def preset(
+    family: Family,
+    name: str,
+    url: str,
+    *options: ModelOption,
+    efforts: list[tuple[ReasoningEffort, str]],
+    default_effort: ReasoningEffort,
+):
     models = [option.id for option in options]
     return Preset(
         family=family,
@@ -43,6 +71,11 @@ def preset(family, name, url, *options: ModelOption):
         models=models,
         model_options=list(options),
         default_model=models[0] if models else "",
+        effort_options=[
+            EffortOption(value=value, label=label, short=label, hint=EFFORT_HINTS[value])
+            for value, label in efforts
+        ],
+        default_effort=default_effort,
     )
 
 
@@ -74,6 +107,14 @@ PRESETS = [
         ModelOption(
             id="qwen3.7-max", label="Qwen3.7 Max", note="长周期 Agent 推理旗舰"
         ),
+        efforts=[
+            ("none", "关闭"),
+            ("low", "低"),
+            ("medium", "中"),
+            ("high", "高"),
+            ("xhigh", "极高"),
+        ],
+        default_effort="high",
     ),
     preset(
         "deepseek",
@@ -106,6 +147,8 @@ PRESETS = [
             label="DeepSeek-V3.1",
             note="混合思考架构（兼容网关/私有部署）",
         ),
+        efforts=[("none", "关闭"), ("low", "低"), ("high", "高"), ("max", "Max")],
+        default_effort="high",
     ),
     preset(
         "gpt",
@@ -120,6 +163,15 @@ PRESETS = [
         ModelOption(id="gpt-6-sol", label="GPT-6 Sol"),
         ModelOption(id="gpt-6-luna", label="GPT-6 Luna"),
         ModelOption(id="gpt-5.6-luna", label="GPT-5.6 Luna"),
+        efforts=[
+            ("low", "轻度"),
+            ("medium", "中"),
+            ("high", "高"),
+            ("xhigh", "极高"),
+            ("max", "Max"),
+            ("ultra", "Ultra"),
+        ],
+        default_effort="medium",
     ),
     preset(
         "gemini",
@@ -129,6 +181,13 @@ PRESETS = [
         ModelOption(id="gemini-4-carbon", label="Gemini Carbon"),
         ModelOption(id="gemini-helium", label="Gemini Helium", badge="最新"),
         ModelOption(id="gemini-4-hydrogen", label="Gemini Hydrogen"),
+        efforts=[
+            ("low", "Low"),
+            ("medium", "Medium"),
+            ("high", "High"),
+            ("xhigh", "Extra High"),
+        ],
+        default_effort="medium",
     ),
     preset(
         "claude",
@@ -136,8 +195,28 @@ PRESETS = [
         "https://api.anthropic.com/v1/messages",
         ModelOption(id="claude-opus-5-6", label="Claude Opus 5.6"),
         ModelOption(id="claude-sonnet-5-6", label="Claude Sonnet 5.6"),
+        efforts=[
+            ("low", "Low"),
+            ("medium", "Medium"),
+            ("high", "High"),
+            ("xhigh", "Extra High"),
+            ("max", "Max"),
+        ],
+        default_effort="medium",
     ),
-    preset("custom", "自定义 API", ""),
+    preset(
+        "custom",
+        "自定义 API",
+        "",
+        efforts=[
+            ("auto", "默认"),
+            ("low", "低"),
+            ("medium", "中"),
+            ("high", "高"),
+            ("xhigh", "极高"),
+        ],
+        default_effort="auto",
+    ),
 ]
 
 
@@ -285,6 +364,15 @@ def endpoint(raw: str, family: Family) -> str:
     return result
 
 
+def _validate_effort(family: Family, effort: ReasoningEffort) -> None:
+    # Older clients omit the effort, even for families without an auto tick.
+    if effort == "auto":
+        return
+    preset = next(p for p in PRESETS if p.family == family)
+    if not any(option.value == effort for option in preset.effort_options):
+        raise ValidationError(message="当前厂商不支持该推理强度")
+
+
 def configure(body: Selection, previous: RuntimeModelConfig | None):
     if body.mode == "default":
         return None
@@ -292,11 +380,13 @@ def configure(body: Selection, previous: RuntimeModelConfig | None):
     if model.startswith("-") or any(ord(ch) < 32 for ch in model):
         raise ValidationError(message="请检查模型 ID")
     if body.mode == "codex_cli":
+        _validate_effort("gpt", body.reasoning_effort)
         return RuntimeModelConfig(
             "codex_cli", "gpt", model, reasoning_effort=body.reasoning_effort
         )
     if not body.family or not model:
         raise ValidationError(message="请选择模型家族并填写模型 ID")
+    _validate_effort(body.family, body.reasoning_effort)
     url = endpoint(body.api_url, body.family)
     key = body.api_key.get_secret_value().strip() if body.api_key else ""
     if not key and previous and (previous.family, previous.url) == (body.family, url):
@@ -316,6 +406,19 @@ def configure(body: Selection, previous: RuntimeModelConfig | None):
     )
 
 
+def infer_http_family(model: str, url: str) -> Family:
+    """Server defaults have no explicit family. Use the same fallback for UI and requests."""
+    if not url:
+        return "custom"
+    host = urlsplit(url).hostname
+    for preset in PRESETS:
+        if urlsplit(preset.api_url).hostname == host or model.lower().startswith(
+            preset.family
+        ):
+            return preset.family
+    return "custom"
+
+
 def describe(base: Settings, override: RuntimeModelConfig | None) -> ActiveModelView:
     cfg = override.apply(base) if override else base
     local = base.provider == "codex_cli"
@@ -331,18 +434,7 @@ def describe(base: Settings, override: RuntimeModelConfig | None) -> ActiveModel
         if key and len(key) >= 6 and key in url:
             url = ""
         model = cfg.llm_model
-        family = cfg.llm_family or next(
-            (
-                p.family
-                for p in PRESETS
-                if url
-                and (
-                    urlsplit(p.api_url).hostname == parts.hostname
-                    or model.lower().startswith(p.family)
-                )
-            ),
-            "custom",
-        )
+        family = cfg.llm_family or infer_http_family(model, url)
     elif cfg.provider == "codex_cli":
         family, source, model = (
             "gpt",

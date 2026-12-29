@@ -6,7 +6,8 @@ import {
   post,
   CODEX_DEFAULT_MODEL,
   effortLabel,
-  reasoningEfforts,
+  effortIndexFor,
+  effortOptions,
   type ActiveModel,
   type ModelOption,
   type ModelPreset,
@@ -24,9 +25,19 @@ const local = ref(false);
 const endpoint = ref('');
 const model = ref('');
 const effortIndex = ref(0);
-const currentEffort = computed(() => reasoningEfforts[effortIndex.value]);
+const efforts = computed(() => effortOptions(selected.value));
+const currentEffort = computed(() => efforts.value[effortIndex.value]);
+const progress = computed(() => {
+  const last = efforts.value.length - 1;
+  return (last > 0 ? (effortIndex.value / last) * 100 : 0) + '%';
+});
 const activeEffort = computed(() =>
-  effortLabel(props.active.reasoning_effort, props.active.provider),
+  effortLabel(
+    props.active.reasoning_effort,
+    props.active.provider,
+    props.active.family,
+    props.active.presets,
+  ),
 );
 const options = computed<ModelOption[]>(
   () => selected.value.model_options ?? selected.value.models.map((id) => ({ id, label: id })),
@@ -100,12 +111,7 @@ function select(
   local.value = useLocal;
   model.value = current && active.model !== CODEX_DEFAULT_MODEL ? active.model : p.default_model;
   endpoint.value = current && !useLocal ? active.api_url : p.api_url;
-  effortIndex.value = current
-    ? Math.max(
-        0,
-        reasoningEfforts.findIndex((e) => e.value === active.reasoning_effort),
-      )
-    : 0;
+  effortIndex.value = effortIndexFor(p, current ? active.reasoning_effort : undefined);
   result.value = '';
 }
 select(selected.value);
@@ -276,15 +282,15 @@ async function run(action: 'test' | 'save' | 'default') {
           <label for="model-id">模型 ID</label>
           <input id="model-id" v-model="model" autocomplete="off" placeholder="输入模型 ID" />
         </div>
-        <div class="effort">
+        <div class="effort" :style="{ '--tiers': efforts.length }">
           <div class="row wrap">
             <b><Zap /> 推理强度</b><span class="effort-badge">{{ currentEffort.label }}</span>
             <small class="ml">{{ currentEffort.hint }}</small>
           </div>
-          <div class="track" :style="{ '--progress': effortIndex * 25 + '%' }">
+          <div class="track" :style="{ '--progress': progress }">
             <div class="scale" aria-hidden="true">
               <i
-                v-for="(e, i) in reasoningEfforts"
+                v-for="(e, i) in efforts"
                 :key="e.value"
                 :class="{ reached: i <= effortIndex }"
               ></i>
@@ -292,7 +298,7 @@ async function run(action: 'test' | 'save' | 'default') {
             <input
               type="range"
               min="0"
-              max="4"
+              :max="Math.max(0, efforts.length - 1)"
               step="1"
               v-model.number="effortIndex"
               aria-label="推理强度"
@@ -301,7 +307,7 @@ async function run(action: 'test' | 'save' | 'default') {
           </div>
           <div class="ticks">
             <button
-              v-for="(e, i) in reasoningEfforts"
+              v-for="(e, i) in efforts"
               :key="e.value"
               type="button"
               :aria-pressed="i === effortIndex"
@@ -574,7 +580,7 @@ fieldset {
 }
 .effort {
   border-block: 1px solid var(--line);
-  padding: 0.84rem calc(1.3rem - 13px) 0.57rem;
+  padding: 0.84rem 0 0.57rem;
   margin-block: 0.15rem;
 }
 .effort svg {
@@ -582,20 +588,18 @@ fieldset {
 }
 .track {
   position: relative;
-  margin-top: 0.76rem;
+  /* Align the thumb's center with the first and last label columns. */
+  margin: 0.76rem calc(50% / var(--tiers) - 13px) 0;
   border-radius: 999px;
   background: var(--track);
   height: 26px;
 }
-.scale,
-.ticks {
+.scale {
   margin-inline: 13px;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-.scale {
   height: 100%;
 }
 .scale::before,
@@ -656,13 +660,16 @@ fieldset {
   border: 0;
 }
 .ticks {
+  display: grid;
+  grid-template-columns: repeat(var(--tiers), minmax(0, 1fr));
+  justify-items: center;
   margin-top: 0.25rem;
 }
 .ticks button {
-  width: 2.6rem;
-  margin-inline: -1.3rem;
+  min-width: 2.6rem;
+  white-space: nowrap;
   font-size: 0.84rem;
-  padding: 0.22rem 0;
+  padding: 0.22rem 0.5rem;
   color: var(--sub);
   border-radius: 0.5rem;
 }

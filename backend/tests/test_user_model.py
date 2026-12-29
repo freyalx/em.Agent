@@ -26,6 +26,34 @@ from test_workspace import (
 
 client = test_workspace.client
 PATH = "me/model"
+TIERS = {
+    "gpt": (
+        "medium",
+        ["low", "medium", "high", "xhigh", "max", "ultra"],
+        ["轻度", "中", "高", "极高", "Max", "Ultra"],
+    ),
+    "gemini": (
+        "medium",
+        ["low", "medium", "high", "xhigh"],
+        ["Low", "Medium", "High", "Extra High"],
+    ),
+    "claude": (
+        "medium",
+        ["low", "medium", "high", "xhigh", "max"],
+        ["Low", "Medium", "High", "Extra High", "Max"],
+    ),
+    "deepseek": ("high", ["none", "low", "high", "max"], ["关闭", "低", "高", "Max"]),
+    "qwen": (
+        "high",
+        ["none", "low", "medium", "high", "xhigh"],
+        ["关闭", "低", "中", "高", "极高"],
+    ),
+    "custom": (
+        "auto",
+        ["auto", "low", "medium", "high", "xhigh"],
+        ["默认", "低", "中", "高", "极高"],
+    ),
+}
 
 
 @pytest.fixture
@@ -164,6 +192,13 @@ def test_default_model(client, monkeypatch, tmp_path):
     ]
     assert view["reasoning_effort"] == "auto" and not view["has_override"]
     for preset in view["presets"]:
+        default, values, labels = TIERS[preset["family"]]
+        assert preset["default_effort"] == default
+        efforts = preset["effort_options"]
+        assert [item["value"] for item in efforts] == values
+        assert [item["label"] for item in efforts] == labels
+        assert [item["short"] for item in efforts] == labels
+        assert all(item["hint"].strip() for item in efforts)
         assert [item["id"] for item in preset["model_options"]] == preset["models"]
         assert all(item["label"] for item in preset["model_options"])
         models = preset["models"]
@@ -338,51 +373,96 @@ def test_base_urls():
     )
 
 
-def test_http_reasoning_effort(client, wire, monkeypatch):
+def test_unsupported_efforts_do_not_probe_or_change_selection(client, wire):
     project(client)
     body, calls = wire
-    fields = {"reasoning_effort", "thinking", "enable_thinking", "output_config"}
     assert (
         client.put(PATH, json=body | {"reasoning_effort": "invalid"}).status_code == 422
     )
-    for family, effort, expected in [
-        ("gpt", "high", {"reasoning_effort": "high"}),
-        ("gemini", "high", {"reasoning_effort": "high"}),
-        ("custom", "high", {"reasoning_effort": "high"}),
-        ("qwen", "high", {"enable_thinking": True, "reasoning_effort": "high"}),
-        ("claude", "xhigh", {"output_config": {"effort": "max"}}),
-        (
-            "deepseek",
-            "xhigh",
-            {"thinking": {"type": "enabled"}, "reasoning_effort": "max"},
-        ),
-    ]:
+    for family, (_, values, _) in TIERS.items():
+        for effort in {"none", "medium", "xhigh", "max", "ultra"} - set(values):
+            request = body | {"family": family, "reasoning_effort": effort}
+            for response in (
+                client.post(PATH + "/test", json=request),
+                client.put(PATH, json=request),
+            ):
+                assert response.status_code == 422
+                assert response.json()["message"] == "当前厂商不支持该推理强度"
+    assert not calls
+    assert ok(client.get(PATH))["provider"] == "offline"
+
+
+def test_server_http_effort_uses_displayed_family(client, wire):
+    project(client)
+    body, calls = wire
+    state = client.app.state
+    for model, family in [("qwen4-max", "qwen"), ("deepseek-v4-pro", "deepseek")]:
+        state.settings = replace(
+            state.settings,
+            llm_provider="http",
+            llm_url=body["api_url"] + "/chat/completions",
+            llm_key=body["api_key"],
+            llm_model=model,
+            llm_reasoning_effort="none",
+        )
+        assert ok(client.get(PATH))["family"] == family
+        assert list(complete(state.settings, "test", {})) == ["OK"]
+        data = calls[-1][1]
+        if family == "qwen":
+            assert data["enable_thinking"] is False and "reasoning_effort" not in data
+        else:
+            assert data["thinking"] == {"type": "disabled"}
+            assert data["reasoning_effort"] == "none"
+
+
+def test_http_reasoning_effort(client, wire, monkeypatch):
+    project(client)
+    uid = ok(client.get("me"))["user_id"]
+    body, calls = wire
+    fields = {"reasoning_effort", "thinking", "enable_thinking", "output_config"}
+    for family, (_, values, _) in TIERS.items():
         request = body | {"family": family, "model": family + "-trial"}
         assert (
             ok(client.post(PATH + "/test", json=request))["reasoning_effort"] == "auto"
         )
         assert not fields.intersection(calls[-1][1])
-        request["reasoning_effort"] = effort
-        probe = ok(client.post(PATH + "/test", json=request))
-        assert probe["ok"] and probe["model"] == request["model"]
-        assert probe["reasoning_effort"] == effort
-        data = calls[-1][1]
-        assert data["model"] == request["model"]
-        assert {k: data[k] for k in fields.intersection(data)} == expected
+        for effort in values:
+            request["reasoning_effort"] = effort
+            probe = ok(client.post(PATH + "/test", json=request))
+            assert probe["ok"] and probe["model"] == request["model"]
+            assert probe["reasoning_effort"] == effort
+            data = calls[-1][1]
+            assert data["model"] == request["model"]
+            expected = {"reasoning_effort": effort}
+            if effort == "auto":
+                expected = {}
+            elif family == "claude":
+                expected = {"output_config": {"effort": effort}}
+            elif family == "deepseek":
+                expected["thinking"] = {
+                    "type": "disabled" if effort == "none" else "enabled"
+                }
+            elif family == "qwen":
+                expected = (
+                    {"enable_thinking": False}
+                    if effort == "none"
+                    else {"enable_thinking": True, "reasoning_effort": effort}
+                )
+            assert {k: data[k] for k in fields.intersection(data)} == expected
         view = ok(client.put(PATH, json=request))
-        assert view["reasoning_effort"] == effort and view["has_override"]
+        assert view["reasoning_effort"] == values[-1] and view["has_override"]
         assert view["model"] == request["model"] and view == ok(client.get(PATH))
-    uid = ok(client.get("me"))["user_id"]
-    cfg = resolve_settings(client.app.state, uid)
-    assert cfg.llm_reasoning_effort == "xhigh"
-    monkeypatch.delenv("EM_REVIEW_REASONING_EFFORT", raising=False)
-    assert list(complete(cfg, "review", {}, choice=True)) == ["OK"]
-    assert calls[-1][1]["max_tokens"] == 384
-    assert not fields.intersection(calls[-1][1])
-    monkeypatch.setenv("EM_REVIEW_REASONING_EFFORT", "low")
-    assert list(complete(cfg, "review", {}, choice=True)) == ["OK"]
-    assert calls[-1][1]["reasoning_effort"] == "low"
-    assert "thinking" not in calls[-1][1]
+        cfg = resolve_settings(client.app.state, uid)
+        assert cfg.llm_reasoning_effort == values[-1]
+        monkeypatch.delenv("EM_REVIEW_REASONING_EFFORT", raising=False)
+        assert list(complete(cfg, "review", {}, choice=True)) == ["OK"]
+        assert calls[-1][1]["max_tokens"] == 384
+        assert not fields.intersection(calls[-1][1])
+        monkeypatch.setenv("EM_REVIEW_REASONING_EFFORT", "low")
+        assert list(complete(cfg, "review", {}, choice=True)) == ["OK"]
+        choice = calls[-1][1]
+        expected = {} if family == "claude" else {"reasoning_effort": "low"}
+        assert {k: choice[k] for k in fields.intersection(choice)} == expected
     assert ok(client.put(PATH, json={"mode": "default"}))["reasoning_effort"] == "auto"
 
 
@@ -409,6 +489,10 @@ def test_local_selection_and_probe(client, monkeypatch, tmp_path):
         return subprocess.CompletedProcess(args, 0, stdout=b"OK")
 
     monkeypatch.setattr(subprocess, "run", fake)
+    invalid = {"mode": "codex_cli", "family": "qwen", "reasoning_effort": "none"}
+    assert c.put(PATH, json=invalid).status_code == 422
+    assert c.post(PATH + "/test", json=invalid).status_code == 422
+    assert not commands
     body = {"mode": "codex_cli", "model": "gpt-6-sol", "reasoning_effort": "high"}
     result = ok(c.post(PATH + "/test", json=body))
     assert (

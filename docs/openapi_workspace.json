@@ -83,7 +83,40 @@
             "default": [
               {
                 "api_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+                "default_effort": "high",
                 "default_model": "qwen4-max",
+                "effort_options": [
+                  {
+                    "hint": "直接输出，不展开思考过程",
+                    "label": "关闭",
+                    "short": "关闭",
+                    "value": "none"
+                  },
+                  {
+                    "hint": "响应更快、消耗更低",
+                    "label": "低",
+                    "short": "低",
+                    "value": "low"
+                  },
+                  {
+                    "hint": "速度与推理深度均衡",
+                    "label": "中",
+                    "short": "中",
+                    "value": "medium"
+                  },
+                  {
+                    "hint": "适合复杂建模与方案推演",
+                    "label": "高",
+                    "short": "高",
+                    "value": "high"
+                  },
+                  {
+                    "hint": "长链路深度推理，耗时较长",
+                    "label": "极高",
+                    "short": "极高",
+                    "value": "xhigh"
+                  }
+                ],
                 "family": "qwen",
                 "model_options": [
                   {
@@ -128,7 +161,34 @@
               },
               {
                 "api_url": "https://api.deepseek.com/chat/completions",
+                "default_effort": "high",
                 "default_model": "deepseek-v4-pro",
+                "effort_options": [
+                  {
+                    "hint": "直接输出，不展开思考过程",
+                    "label": "关闭",
+                    "short": "关闭",
+                    "value": "none"
+                  },
+                  {
+                    "hint": "响应更快、消耗更低",
+                    "label": "低",
+                    "short": "低",
+                    "value": "low"
+                  },
+                  {
+                    "hint": "适合复杂建模与方案推演",
+                    "label": "高",
+                    "short": "高",
+                    "value": "high"
+                  },
+                  {
+                    "hint": "最高单次推理深度",
+                    "label": "Max",
+                    "short": "Max",
+                    "value": "max"
+                  }
+                ],
                 "family": "deepseek",
                 "model_options": [
                   {
@@ -173,7 +233,46 @@
               },
               {
                 "api_url": "https://api.openai.com/v1/chat/completions",
+                "default_effort": "medium",
                 "default_model": "gpt-6.3-astra",
+                "effort_options": [
+                  {
+                    "hint": "响应更快、消耗更低",
+                    "label": "轻度",
+                    "short": "轻度",
+                    "value": "low"
+                  },
+                  {
+                    "hint": "速度与推理深度均衡",
+                    "label": "中",
+                    "short": "中",
+                    "value": "medium"
+                  },
+                  {
+                    "hint": "适合复杂建模与方案推演",
+                    "label": "高",
+                    "short": "高",
+                    "value": "high"
+                  },
+                  {
+                    "hint": "长链路深度推理，耗时较长",
+                    "label": "极高",
+                    "short": "极高",
+                    "value": "xhigh"
+                  },
+                  {
+                    "hint": "最高单次推理深度",
+                    "label": "Max",
+                    "short": "Max",
+                    "value": "max"
+                  },
+                  {
+                    "hint": "极致多步推演与深度规划",
+                    "label": "Ultra",
+                    "short": "Ultra",
+                    "value": "ultra"
+                  }
+                ],
                 "family": "gpt",
                 "model_options": [
                   {
@@ -246,7 +345,34 @@
               },
               {
                 "api_url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                "default_effort": "medium",
                 "default_model": "gemini-4-neon",
+                "effort_options": [
+                  {
+                    "hint": "响应更快、消耗更低",
+                    "label": "Low",
+                    "short": "Low",
+                    "value": "low"
+                  },
+                  {
+                    "hint": "速度与推理深度均衡",
+                    "label": "Medium",
+                    "short": "Medium",
+                    "value": "medium"
+                  },
+                  {
+                    "hint": "适合复杂建模与方案推演",
+                    "label": "High",
+                    "short": "High",
+                    "value": "high"
+                  },
+                  {
+                    "hint": "长链路深度推理，耗时较长",
+                    "label": "Extra High",
+                    "short": "Extra High",
+                    "value": "xhigh"
+                  }
+                ],
                 "family": "gemini",
                 "model_options": [
                   {
@@ -284,7 +410,40 @@
               },
               {
                 "api_url": "https://api.anthropic.com/v1/messages",
+                "default_effort": "medium",
                 "default_model": "claude-opus-5-6",
+                "effort_options": [
+                  {
+                    "hint": "响应更快、消耗更低",
+                    "label": "Low",
+                    "short": "Low",
+                    "value": "low"
+                  },
+                  {
+                    "hint": "速度与推理深度均衡",
+                    "label": "Medium",
+                    "short": "Medium",
+                    "value": "medium"
+                  },
+                  {
+                    "hint": "适合复杂建模与方案推演",
+                    "label": "High",
+                    "short": "High",
+                    "value": "high"
+                  },
+                  {
+                    "hint": "长链路深度推理，耗时较长",
+                    "label": "Extra High",
+                    "short": "Extra High",
+                    "value": "xhigh"
+                  },
+                  {
+                    "hint": "最高单次推理深度",
+                    "label": "Max",
+                    "short": "Max",
+                    "value": "max"
+                  }
+                ],
                 "family": "claude",
                 "model_options": [
                   {
@@ -308,7 +467,40 @@
               },
               {
                 "api_url": "",
+                "default_effort": "auto",
                 "default_model": "",
+                "effort_options": [
+                  {
+                    "hint": "沿用接口默认策略",
+                    "label": "默认",
+                    "short": "默认",
+                    "value": "auto"
+                  },
+                  {
+                    "hint": "响应更快、消耗更低",
+                    "label": "低",
+                    "short": "低",
+                    "value": "low"
+                  },
+                  {
+                    "hint": "速度与推理深度均衡",
+                    "label": "中",
+                    "short": "中",
+                    "value": "medium"
+                  },
+                  {
+                    "hint": "适合复杂建模与方案推演",
+                    "label": "高",
+                    "short": "高",
+                    "value": "high"
+                  },
+                  {
+                    "hint": "长链路深度推理，耗时较长",
+                    "label": "极高",
+                    "short": "极高",
+                    "value": "xhigh"
+                  }
+                ],
                 "family": "custom",
                 "model_options": [],
                 "models": [],
@@ -334,10 +526,13 @@
             "default": "auto",
             "enum": [
               "auto",
+              "none",
               "low",
               "medium",
               "high",
-              "xhigh"
+              "xhigh",
+              "max",
+              "ultra"
             ],
             "title": "Reasoning Effort",
             "type": "string"
@@ -843,10 +1038,13 @@
           "reasoning_effort": {
             "enum": [
               "auto",
+              "none",
               "low",
               "medium",
               "high",
-              "xhigh"
+              "xhigh",
+              "max",
+              "ultra"
             ],
             "title": "Reasoning Effort",
             "type": "string"
@@ -1015,6 +1213,45 @@
           }
         },
         "title": "EditCard",
+        "type": "object"
+      },
+      "EffortOption": {
+        "additionalProperties": false,
+        "properties": {
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "short": {
+            "title": "Short",
+            "type": "string"
+          },
+          "value": {
+            "enum": [
+              "auto",
+              "none",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label",
+          "short",
+          "hint"
+        ],
+        "title": "EffortOption",
         "type": "object"
       },
       "ErrorBody": {
@@ -3186,9 +3423,30 @@
             "title": "Api Url",
             "type": "string"
           },
+          "default_effort": {
+            "enum": [
+              "auto",
+              "none",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "title": "Default Effort",
+            "type": "string"
+          },
           "default_model": {
             "title": "Default Model",
             "type": "string"
+          },
+          "effort_options": {
+            "items": {
+              "$ref": "#/components/schemas/EffortOption"
+            },
+            "title": "Effort Options",
+            "type": "array"
           },
           "family": {
             "enum": [
@@ -3227,6 +3485,8 @@
           "default_model",
           "models",
           "model_options",
+          "effort_options",
+          "default_effort",
           "api_url"
         ],
         "title": "Preset",
@@ -4685,10 +4945,13 @@
             "default": "auto",
             "enum": [
               "auto",
+              "none",
               "low",
               "medium",
               "high",
-              "xhigh"
+              "xhigh",
+              "max",
+              "ultra"
             ],
             "title": "Reasoning Effort",
             "type": "string"

@@ -4,7 +4,9 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Literal, get_args
 
-ReasoningEffort = Literal["auto", "low", "medium", "high", "xhigh"]
+ReasoningEffort = Literal[
+    "auto", "none", "low", "medium", "high", "xhigh", "max", "ultra"
+]
 
 
 def normalize_effort(value: str) -> ReasoningEffort:

@@ -138,8 +138,9 @@ def test_cli_effort_precedence(cfg, monkeypatch, tmp_path):
     monkeypatch.setenv("CODEX_HOME", str(tmp_path))
     monkeypatch.setenv("EM_LLM_REASONING_EFFORT", "unsupported")
     assert Settings().llm_reasoning_effort == "auto"
-    monkeypatch.setenv("EM_LLM_REASONING_EFFORT", " HIGH ")
-    assert Settings().llm_reasoning_effort == "high"
+    for value in ("auto", "none", "low", "medium", "high", "xhigh", "max", "ultra"):
+        monkeypatch.setenv("EM_LLM_REASONING_EFFORT", f" {value.upper()} ")
+        assert Settings().llm_reasoning_effort == value
     cfg = replace(cfg, codex_model="gpt-6.3-astra", llm_reasoning_effort="auto")
     config = tmp_path / "config.toml"
     for text in [
@@ -153,7 +154,7 @@ def test_cli_effort_precedence(cfg, monkeypatch, tmp_path):
         assert not any("model_reasoning_effort" in arg for arg in args)
     config.write_text('model_reasoning_effort="low"')
     assert codex_cli._command(cfg)[-3:] == ["-c", 'model_reasoning_effort="low"', "-"]
-    for effort in ("high", "xhigh"):
+    for effort in ("low", "medium", "high", "xhigh", "max", "ultra"):
         args = codex_cli._command(replace(cfg, llm_reasoning_effort=effort))
         assert args[-5:] == [
             "--model",

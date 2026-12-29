@@ -40,7 +40,14 @@ const staffing = computed(() => {
 const history = computed(() =>
   [...ws.trials].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4),
 );
-const effort = computed(() => effortLabel(app.activeModel?.reasoning_effort, app.provider));
+const effort = computed(() =>
+  effortLabel(
+    app.activeModel?.reasoning_effort,
+    app.provider,
+    app.activeModel?.family,
+    app.activeModel?.presets,
+  ),
+);
 const modelTitle = computed(
   () =>
     '当前模型：' +
@@ -196,16 +203,18 @@ const modelTitle = computed(
           :key="p.family"
           :family="p.family"
         />
-        <small>切换</small><ChevronRight />
+        <small v-if="effort"
+          ><i class="dot completed" />{{ app.provider === 'codex_cli' ? '本机' : 'API' }}</small
+        >
+        <small v-else>切换</small>
+        <ChevronRight />
       </span>
       <span class="current-model">
         <ModelBrandIcon :family="app.activeModel?.family" />
         <b class="truncate">{{ app.activeModelLabel }}</b>
         <span v-if="effort && !collapsed" class="effort-badge">{{ effort }}</span>
-        <i class="dot" :class="{ completed: app.provider !== 'offline' }" />
-        <small>{{
-          app.provider === 'offline' ? '离线' : app.provider === 'codex_cli' ? '本机' : 'API'
-        }}</small>
+        <i v-else class="dot" :class="{ completed: app.provider !== 'offline' }" />
+        <small v-if="!effort">离线</small>
       </span>
     </button>
     <svg viewBox="0 0 230 240" preserveAspectRatio="none" class="waves" aria-hidden="true">
@@ -426,6 +435,9 @@ p {
   margin-left: 0.28rem;
 }
 .model-card small {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
   flex: none;
   margin-left: 0;
   padding: 0;
@@ -449,7 +461,7 @@ p {
 .current-model .effort-badge {
   padding-inline: 0.31rem;
 }
-.current-model .dot {
+.model-card .dot {
   width: 0.4rem;
   height: 0.4rem;
 }

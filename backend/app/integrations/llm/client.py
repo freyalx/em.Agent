@@ -9,6 +9,7 @@ from app.modules.zpj_contracts import ContractError
 
 from .codex_cli import CodexError, run_codex
 from .meter import record_usage
+from .runtime import infer_http_family
 
 
 class ModelUnavailable(ContractError):
@@ -71,6 +72,27 @@ def _safe_text(chunks, key):
         yield pending
 
 
+def _effort_fields(settings, anthropic):
+    effort = getattr(settings, "llm_reasoning_effort", "auto")
+    if effort == "auto":
+        return {}
+    if anthropic:
+        return {"output_config": {"effort": effort}}
+    family = getattr(settings, "llm_family", "") or infer_http_family(
+        settings.llm_model, settings.llm_url
+    )
+    if family == "deepseek":
+        return {
+            "thinking": {"type": "disabled" if effort == "none" else "enabled"},
+            "reasoning_effort": effort,
+        }
+    if family == "qwen":
+        if effort == "none":
+            return {"enable_thinking": False}
+        return {"enable_thinking": True, "reasoning_effort": effort}
+    return {"reasoning_effort": effort}
+
+
 def _http(settings, system, context, stream, choice, timeout):
     path = urlsplit(settings.llm_url).path.rstrip("/")
     family = getattr(settings, "llm_family", "")
@@ -100,19 +122,7 @@ def _http(settings, system, context, stream, choice, timeout):
             if effort := os.getenv("EM_REVIEW_REASONING_EFFORT"):
                 payload["reasoning_effort"] = effort
     else:
-        effort = getattr(settings, "llm_reasoning_effort", "auto")
-        if effort in ("low", "medium", "high", "xhigh"):
-            if anthropic:
-                payload["output_config"] = {
-                    "effort": "max" if effort == "xhigh" else effort
-                }
-            elif family == "deepseek":
-                payload["thinking"] = {"type": "enabled"}
-                payload["reasoning_effort"] = "max" if effort == "xhigh" else effort
-            else:
-                if family == "qwen":
-                    payload["enable_thinking"] = True
-                payload["reasoning_effort"] = effort
+        payload.update(_effort_fields(settings, anthropic))
     with httpx.stream(
         "POST",
         settings.llm_url,

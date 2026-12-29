@@ -42,7 +42,14 @@ const app = useApp(),
   ws = useWorkspace(),
   flush = inject<() => Promise<void>>('flush')!;
 const prepareChat = inject<() => Promise<boolean>>('prepareChat')!;
-const effort = computed(() => effortLabel(app.activeModel?.reasoning_effort, app.provider));
+const effort = computed(() =>
+  effortLabel(
+    app.activeModel?.reasoning_effort,
+    app.provider,
+    app.activeModel?.family,
+    app.activeModel?.presets,
+  ),
+);
 const entry = ref<HTMLTextAreaElement>();
 function focus() {
   entry.value?.focus();

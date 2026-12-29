@@ -634,6 +634,9 @@
   font-size: 0.92rem;
 }
 @media (max-width: 1280px) {
+  .assistant-head:has(.effort-badge) > svg {
+    display: none;
+  }
   .workspace,
   .shell:not(.page-1) .workspace {
     grid-template-columns: minmax(0, 1fr) 315px;
