@@ -160,12 +160,12 @@ function affected(stage: string) {
 <style scoped>
 .trusted-review {
   min-width: 0;
-  background: white;
-  border: 1px solid #e5eaf2;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 14px;
   font-size: 0.86rem;
   line-height: 1.55;
-  color: #506581;
+  color: var(--sub);
   overflow-wrap: anywhere;
 }
 .review-line {
@@ -184,8 +184,8 @@ function affected(stage: string) {
 }
 .pass,
 .checkpoints [data-status='有效'] {
-  color: #11634e;
-  background: #e4f6ef;
+  color: var(--success);
+  background: var(--success-soft);
 }
 .review-line button {
   padding: 0.42rem 0.7rem;
@@ -199,7 +199,7 @@ function affected(stage: string) {
 }
 .drawer-body {
   padding: 0 0.9rem 0.95rem;
-  border-top: 1px solid #e5eaf2;
+  border-top: 1px solid var(--line);
 }
 h4 {
   font-size: 0.92rem;
@@ -225,11 +225,11 @@ ol {
 }
 .review-roles li {
   padding: 0.6rem 0.72rem;
-  background: #f5f8fc;
+  background: var(--surface-soft);
   border-radius: 10px;
 }
 .review-roles .row {
-  color: #29496c;
+  color: var(--blue);
   justify-content: space-between;
   gap: 0.25rem;
   margin-bottom: 0.3rem;
@@ -247,21 +247,21 @@ small {
   justify-content: center;
   column-gap: 0.48rem;
   border-radius: 1.2rem;
-  background: #eef2f7;
+  background: var(--surface-soft);
   padding: 0.34rem 0.25rem;
   font-size: 0.81rem;
 }
 .checkpoints [data-status='已复用'] {
-  color: #275786;
-  background: #eaf2fc;
+  color: var(--blue);
+  background: var(--accent-soft);
 }
 .checkpoints [data-status='需重查'],
 .issue {
-  background: #fff2f0;
-  color: #942e28;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .risk {
-  color: #ac3025;
+  color: var(--danger);
 }
 .issue,
 .history {

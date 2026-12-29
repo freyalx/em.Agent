@@ -43,12 +43,12 @@ const verdict = computed(() => {
 .swarm-card {
   line-height: 1.5;
   font-size: 0.88rem;
-  color: #455973;
+  color: var(--sub);
   overflow-wrap: anywhere;
 }
 header {
   font-size: 0.85rem;
-  color: #2c517c;
+  color: var(--blue);
   font-weight: 650;
   margin-bottom: 0.55rem;
 }
@@ -64,12 +64,12 @@ small {
   color: var(--sub);
 }
 .accepted {
-  color: #106551;
-  background: #e4f6ef;
+  color: var(--success);
+  background: var(--success-soft);
 }
 .returned {
-  color: #a02d22;
-  background: #ffefed;
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .ledger {
   display: flex;
@@ -80,10 +80,10 @@ small {
   font-variant-numeric: tabular-nums;
 }
 .ledger span {
-  border: 1px solid #e5eaf2;
+  border: 1px solid var(--line);
   padding: 0.12rem 0.5rem;
   border-radius: 1rem;
-  background: #f7f9fc;
+  background: var(--surface-soft);
 }
 ol {
   padding: 0;
@@ -104,7 +104,7 @@ li:not(:last-child)::before {
   top: 1.35rem;
   bottom: 0;
   left: 0.66rem;
-  border-left: 1px solid #d1deed;
+  border-left: 1px solid var(--line);
 }
 li span {
   flex: none;
@@ -114,8 +114,8 @@ li span {
   line-height: 1.35rem;
   font-weight: 650;
   border-radius: 50%;
-  background: #eaf1fb;
-  color: #30537d;
+  background: var(--accent-soft);
+  color: var(--blue);
 }
 li b {
   display: block;

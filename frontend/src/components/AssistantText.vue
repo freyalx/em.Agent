@@ -140,7 +140,7 @@ ol {
   padding-left: 1.36em;
 }
 li::marker {
-  color: #5176a3;
+  color: var(--sub);
   font-weight: 600;
 }
 li + li {
@@ -153,19 +153,19 @@ code {
   font:
     0.88em/1.5 ui-monospace,
     monospace;
-  background: #f1f4f8;
+  background: var(--surface-raised);
   padding: 0.13em 0.32em;
   border-radius: 0.3rem;
-  color: #334f75;
+  color: var(--sub);
   box-decoration-break: clone;
 }
 .e-pill {
   display: inline-block;
   border-radius: 1em;
-  background: #edf5ff;
-  border: 1px solid #d1e4fb;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
   padding: 0 0.43em;
-  color: #315f99;
+  color: var(--blue);
   font-size: 0.78em;
   font-weight: 650;
   line-height: 1.55;
@@ -174,14 +174,14 @@ code {
 }
 button.e-pill:hover,
 .e-pill[aria-expanded='true'] {
-  background: #365e90;
-  color: white;
+  background: var(--solid);
+  color: var(--on-primary);
 }
 .e-summary {
   padding: 0.64rem 0.8rem;
-  background: #f2f7fd;
+  background: var(--surface-soft);
   border-radius: 0.7rem;
-  color: #345373;
+  color: var(--sub);
   font-size: 0.87rem;
 }
 </style>

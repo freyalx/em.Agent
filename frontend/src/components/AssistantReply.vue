@@ -168,11 +168,11 @@ async function copy() {
   align-items: center;
   flex-wrap: wrap;
   margin-top: 0.6rem;
-  color: #506684;
+  color: var(--sub);
   font-size: 0.81rem;
 }
 .tools {
-  border-top: 1px solid #edf0f4;
+  border-top: 1px solid var(--line);
   padding-top: 0.4rem;
 }
 .tools button,
@@ -193,7 +193,7 @@ async function copy() {
 }
 .sources button,
 .open-report {
-  background: #f0f5fb;
+  background: var(--surface-soft);
   padding: 0.25rem 0.5rem;
   border-radius: 0.58rem;
   max-width: 100%;
@@ -201,7 +201,7 @@ async function copy() {
 }
 .sources button:hover,
 .open-report:hover {
-  background: #e4edfa;
+  background: var(--button-hover);
 }
 dl {
   display: grid;

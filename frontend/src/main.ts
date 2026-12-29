@@ -4,10 +4,12 @@ import { createRouter, createWebHistory, stringifyQuery } from 'vue-router';
 import { ApiError, retryDatabaseRead } from './api';
 import App from './App.vue';
 import { afterLogin } from './domain/navigation';
+import { readTheme } from './domain/theme';
 import Login from './pages/Login.vue';
 import Home from './pages/Home.vue';
 import Workspace from './pages/Workspace.vue';
 import { useApp } from './store';
+import './styles/themes.css';
 import './styles/style.css';
 import './styles/workspace.css';
 import './styles/steps.css';
@@ -33,6 +35,8 @@ const router = createRouter({
 const app = createApp(App);
 app.use(createPinia());
 const session = useApp();
+session.setTheme(readTheme());
+document.documentElement.style.removeProperty('background-color');
 let started = false;
 router.beforeEach(async (to) => {
   if (!started) {

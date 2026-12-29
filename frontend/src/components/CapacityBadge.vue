@@ -24,8 +24,8 @@ const screened = computed(() =>
 <style scoped>
 .capacity-badge {
   display: inline-flex;
-  background: #e7f4f3;
-  color: #185f60;
+  background: var(--success-soft);
+  color: var(--success);
   padding: 0.15rem 0.28rem 0.15rem 0.72rem;
   gap: 0.1rem;
   font-size: 0.82rem;

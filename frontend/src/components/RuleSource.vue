@@ -15,17 +15,26 @@ const assumed = computed(() =>
     type="button"
     v-if="source"
     class="chip"
-    style="color: #146842; background: #def5e6"
+    style="color: var(--success); background: var(--success-soft)"
     :title="source.locator + ' · ' + source.quote"
     @click="emit('preview', { id: source.document_id, loc: source.locator })"
   >
     原文依据 · {{ source.locator }}
   </button>
-  <span v-else-if="rule.manual_basis" class="chip" style="color: #214c8d" :title="rule.manual_basis"
+  <span
+    v-else-if="rule.manual_basis"
+    class="chip"
+    style="color: var(--blue)"
+    :title="rule.manual_basis"
     >人工确认</span
   >
-  <span v-else-if="assumed" class="chip" style="color: #924000; background: #ffebcb"
+  <span
+    v-else-if="assumed"
+    class="chip"
+    style="color: var(--warning); background: var(--warning-soft)"
     >待确认假设</span
   >
-  <span v-else class="chip" style="color: #a32323; background: #ffe2e2">缺少依据</span>
+  <span v-else class="chip" style="color: var(--danger); background: var(--danger-soft)"
+    >缺少依据</span
+  >
 </template>

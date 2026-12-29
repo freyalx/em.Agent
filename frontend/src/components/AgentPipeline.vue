@@ -110,7 +110,7 @@ const labels = { done: '✓ 完成', running: '● 进行中', failed: '× 中�
   display: flex;
   align-items: center;
   gap: 0.32rem;
-  color: #536c90;
+  color: var(--sub);
   font-size: 0.8rem;
   font-weight: 550;
 }
@@ -124,7 +124,7 @@ const labels = { done: '✓ 完成', running: '● 进行中', failed: '× 中�
 .pulse {
   width: 0.6rem;
   height: 0.6rem;
-  background: #368467;
+  background: var(--success);
   border-radius: 50%;
   margin-inline: 0.2rem;
 }
@@ -147,11 +147,11 @@ ol {
 .live {
   padding: 12px;
   border-radius: 12px;
-  background: #eef5ff;
-  color: #27456b;
+  background: var(--accent-soft);
+  color: var(--blue);
 }
 .live strong {
-  color: #925114;
+  color: var(--accent-text);
   margin-right: auto;
 }
 small {
@@ -166,21 +166,21 @@ li {
   gap: 3px;
   border: 1px solid currentColor;
   border-radius: 14px;
-  background: #f4f6f9;
+  background: var(--surface-soft);
   padding: 8px 12px;
-  color: #5b6677;
+  color: var(--sub);
 }
 .done {
-  color: #186b57;
-  background: #ecf8f3;
+  color: var(--success);
+  background: var(--success-soft);
 }
 .running {
-  color: #945112;
-  background: #fff5e5;
+  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 .failed {
-  color: #ac3030;
-  background: #fff0f0;
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 @media (prefers-reduced-motion: no-preference) {
   .pulse,

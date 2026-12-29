@@ -231,18 +231,18 @@ onUnmounted(() => {
   padding: 0.5em 0.9em;
 }
 .report-tools small {
-  color: #15695c;
+  color: var(--success);
 }
 .readable {
   min-width: 0;
-  color: #253c59;
+  color: var(--ink);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
   line-height: 1.65;
 }
 .readable h3 {
   font-size: 1.55rem;
-  color: #122d4d;
+  color: var(--ink);
   font-weight: 750;
   margin: 0 0 12px;
 }
@@ -250,13 +250,13 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #123357;
+  color: var(--ink);
   font-size: 1.06rem;
   margin: 0 0 9px;
 }
 .readable h4::before {
   content: '';
-  background: #c0813f;
+  background: var(--accent);
   width: 4px;
   height: 1.04em;
   border-radius: 2px;
@@ -270,21 +270,21 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: #e7eff8;
+  background: var(--surface-raised);
   border-radius: 12px;
   padding: 12px 14px;
 }
 .summary-band > div:first-child {
-  background: #234663;
-  color: white;
+  background: var(--report-band);
+  color: var(--on-primary);
 }
 .summary-band > div:nth-child(2) {
-  background: #e2f3ef;
-  color: #185c54;
+  background: var(--success-soft);
+  color: var(--success);
 }
 .summary-band > div:nth-child(3) {
-  background: #fbecdd;
-  color: #854c1c;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .summary-band small,
 .summary-band span {
@@ -301,8 +301,8 @@ onUnmounted(() => {
 }
 .readable section,
 .readable details {
-  background: white;
-  border: 1px solid #dde6ef;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 12px;
   margin-top: 12px;
   padding: 14px 18px;
@@ -322,16 +322,16 @@ onUnmounted(() => {
   margin-top: 4px;
 }
 .readable li::marker {
-  color: #7595b5;
+  color: var(--muted);
 }
 .analysis {
-  background: #f2f7fb;
-  border-left: 3px solid #7295ba;
+  background: var(--surface-soft);
+  border-left: 3px solid var(--line-dark);
   padding: 8px 12px;
   margin-top: 9px;
 }
 .analysis b {
-  color: #385d81;
+  color: var(--blue);
   font-size: 0.9rem;
 }
 .table-scroll {
@@ -348,7 +348,7 @@ onUnmounted(() => {
 .readable td,
 .readable th {
   vertical-align: middle;
-  border-bottom: 1px solid #e5ebf1;
+  border-bottom: 1px solid var(--line);
   padding: 0.5rem 0.6rem;
   text-align: right;
   line-height: 1.5;
@@ -360,8 +360,8 @@ onUnmounted(() => {
   width: 18%;
 }
 .readable thead th {
-  background: #eff4f9;
-  color: #214262;
+  background: var(--surface-soft);
+  color: var(--blue);
 }
 .source {
   display: block;
@@ -370,17 +370,17 @@ onUnmounted(() => {
 }
 .ratio {
   display: inline-block;
-  background: #deecfa;
+  background: var(--accent-soft-2);
   border-radius: 10px;
   padding: 1px 6px;
   font-size: 0.85em;
 }
 .win {
-  color: #126a5b;
+  color: var(--success);
   font-weight: 750;
 }
 .readable details {
-  color: #476083;
+  color: var(--sub);
 }
 .pre {
   margin: 12px 0;

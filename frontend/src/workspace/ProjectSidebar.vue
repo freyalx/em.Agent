@@ -209,8 +209,8 @@ const modelTitle = computed(
       </span>
     </button>
     <svg viewBox="0 0 230 240" preserveAspectRatio="none" class="waves" aria-hidden="true">
-      <path fill="#f9eade" d="M0 1 C95 2 160 102 230 114V240H0Z" />
-      <path fill="#f7e1cc" d="M0 32 C103 36 154 140 230 146V240H0Z" />
+      <path fill="var(--wave-1)" d="M0 1 C95 2 160 102 230 114V240H0Z" />
+      <path fill="var(--wave-2)" d="M0 32 C103 36 154 140 230 146V240H0Z" />
     </svg>
   </aside>
   <DocPreview v-if="preview" :id="preview.id" :name="preview.name" @close="preview = undefined" />
@@ -221,11 +221,11 @@ const modelTitle = computed(
   isolation: isolate;
   min-height: 0;
   height: 100dvh;
-  background: linear-gradient(145deg, #fffaf6, #faf3ef 73%, #fcf6f1);
-  border-right: 1px solid #efe6de;
+  background: var(--rail-bg);
+  border-right: 1px solid var(--rail-border);
   display: flex;
   flex-direction: column;
-  color: #334660;
+  color: var(--sub);
 }
 .waves {
   position: absolute;
@@ -260,7 +260,7 @@ button {
   width: 1.16rem;
   height: 1.16rem;
   flex: none;
-  color: #566b85;
+  color: var(--sub);
 }
 button,
 nav a {
@@ -269,9 +269,9 @@ nav a {
 }
 button:not(:disabled):hover,
 nav a:hover {
-  background: #fff;
-  color: #984c0b;
-  box-shadow: 0 1px 4px #6c41100c;
+  background: var(--surface);
+  color: var(--accent-hover);
+  box-shadow: 0 1px 4px #23416a0c;
 }
 .toggle,
 .dismiss,
@@ -288,7 +288,7 @@ nav a:hover {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #d2bfad70 transparent;
+  scrollbar-color: var(--scroll-thumb) transparent;
   padding: 0.55rem 0.8rem;
   flex: 1;
 }
@@ -304,7 +304,7 @@ h2 {
   color: var(--ink);
 }
 section {
-  border-top: 1px solid #eadfd6;
+  border-top: 1px solid var(--rail-border);
   margin-top: 0.64rem;
   padding-top: 0.5rem;
 }
@@ -314,8 +314,8 @@ p {
 }
 small {
   margin-left: auto;
-  background: #f0e7df;
-  color: #76563a;
+  background: var(--counter);
+  color: var(--counter-text);
   border-radius: 0.55rem;
   padding: 0 0.42rem;
   font-size: 0.8rem;
@@ -332,8 +332,8 @@ p {
   gap: 0.5rem;
 }
 .item[aria-pressed='true'] {
-  color: #86440e;
-  background: #f9e7d5;
+  color: var(--rail-selected-text);
+  background: var(--rail-selected);
   font-weight: 600;
 }
 .item span,
@@ -369,25 +369,25 @@ p {
   height: 0.5rem;
   flex: none;
   border-radius: 50%;
-  background: #98a4b6;
+  background: var(--muted);
 }
 .diamond {
   transform: rotate(45deg) scale(0.84);
   border-radius: 2px;
-  background: #8496ae;
+  background: var(--muted);
 }
 [aria-pressed='true'] .diamond,
 .running,
 .queued {
-  background: #cc781e;
+  background: var(--accent);
 }
 .completed {
-  background: #198562;
+  background: var(--success);
 }
 .failed,
 .partial_failed,
 .partially_failed {
-  background: #cf453c;
+  background: var(--danger);
 }
 .item strong {
   flex: none;
@@ -400,9 +400,9 @@ p {
   margin: 0.6rem 0.72rem 0.9rem;
   border-radius: 0.95rem;
   padding: 0.72rem;
-  background: #fffc;
-  border: 1px solid #eddece;
-  box-shadow: 0 3px 10px #74422107;
+  background: var(--model-card);
+  border: 1px solid var(--model-border);
+  box-shadow: 0 3px 10px #23416a07;
 }
 .vendors,
 .current-model {
@@ -494,7 +494,7 @@ p {
     position: absolute;
     right: 0.26rem;
     bottom: 0;
-    box-shadow: 0 0 0 2px white;
+    box-shadow: 0 0 0 2px var(--surface);
   }
 }
 @media (max-width: 700px) {
@@ -507,7 +507,7 @@ p {
     z-index: 9;
     width: min(85vw, 19rem);
     height: auto;
-    box-shadow: 0 0 0 100vw #1c37502b;
+    box-shadow: 0 0 0 100vw var(--backdrop);
   }
   .drawer .rail,
   .dismiss {

@@ -305,6 +305,6 @@ defineExpose({ flush, reset: () => (clear.value = true), next });
   margin-bottom: 0.54rem;
 }
 .topic-fields svg {
-  color: #bf7d3b;
+  color: var(--accent-text);
 }
 </style>

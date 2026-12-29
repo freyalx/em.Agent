@@ -27,7 +27,7 @@ onMounted(() => el.value?.showModal());
 dialog.document-view {
   width: min(960px, 92vw);
   max-height: 94dvh;
-  background: #f6f8fb;
+  background: var(--surface-soft);
   scrollbar-gutter: stable;
 }
 .document-view .dialog-inner {
@@ -39,6 +39,6 @@ dialog.document-view {
 }
 .document-view h2 {
   font-size: 1.07rem;
-  color: #435b77;
+  color: var(--sub);
 }
 </style>

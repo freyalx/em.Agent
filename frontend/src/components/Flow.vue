@@ -97,7 +97,7 @@ const drawing = computed(() => {
         markerHeight="6"
         orient="auto"
       >
-        <path d="M0 0 10 5 0 10 2 5Z" fill="#516b89" />
+        <path d="M0 0 10 5 0 10 2 5Z" fill="var(--chart-link)" />
       </marker>
     </defs>
     <path
@@ -105,7 +105,7 @@ const drawing = computed(() => {
       :key="i"
       :d="l.path"
       fill="none"
-      stroke="#516b89"
+      stroke="var(--chart-link)"
       stroke-width="1.6"
       marker-end="url(#tip)"
     >
@@ -131,7 +131,7 @@ const drawing = computed(() => {
         :x="n.x"
         :y="n.y + 24"
         text-anchor="middle"
-        :style="{ fontSize: '12px', fill: n.simulated ? '#146842' : '#515e70' }"
+        :style="{ fontSize: '12px', fill: n.simulated ? 'var(--success)' : 'var(--sub)' }"
       >
         {{ n.simulated ? '参与仿真' : '流程示意' }}
       </text>

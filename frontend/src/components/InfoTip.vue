@@ -76,27 +76,27 @@ watch(open, (visible, _, cleanup) => {
   justify-content: center;
   width: 1.6rem;
   height: 1.6rem;
-  color: #526985;
+  color: var(--sub);
   background: transparent;
   padding: 0;
   border-radius: 50%;
 }
 .info-tip:hover,
 .info-tip:focus-visible {
-  background: #e5eef9;
-  color: #194a80;
+  background: var(--accent-soft);
+  color: var(--blue);
 }
 [role='tooltip'] {
   position: fixed;
   z-index: 2000;
   width: min(310px, calc(100vw - 16px));
-  background: #193451;
-  color: white;
+  background: var(--tooltip);
+  color: var(--on-primary);
   padding: 12px 16px;
   line-height: 1.65;
   font-size: 0.84rem;
   border-radius: 12px;
-  box-shadow: 0 6px 22px #0e29442e;
+  box-shadow: var(--overlay-shadow);
   overflow-wrap: anywhere;
 }
 </style>

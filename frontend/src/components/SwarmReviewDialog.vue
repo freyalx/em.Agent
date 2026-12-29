@@ -64,8 +64,8 @@ p {
   gap: 0.62rem;
   padding: 0.9rem 1rem;
   color: var(--sub);
-  background: #f5f8fc;
-  border: 1px solid #e5eaf2;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
   border-radius: 12px;
   font-size: 0.93rem;
 }

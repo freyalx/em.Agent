@@ -359,9 +359,9 @@ async function run(action: 'test' | 'save' | 'default') {
 }
 .status {
   font-size: 0.91rem;
-  color: #45607d;
-  background: #f2f6fb;
-  border: 1px solid #e4ebf5;
+  color: var(--sub);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
   border-radius: 1.6rem;
   padding: 0.34rem 0.94rem 0.34rem 0.44rem;
   overflow-wrap: anywhere;
@@ -394,21 +394,21 @@ fieldset {
   gap: 0.6rem;
   text-align: left;
   padding: 1rem;
-  border: 1px solid #dde3ec;
+  border: 1px solid var(--line);
   border-radius: 1rem;
-  background: linear-gradient(145deg, white, #fafbfd);
+  background: var(--button-bg);
   --badge-size: 2.25rem;
 }
 .provider:hover {
-  border-color: #85a6bc;
+  border-color: var(--button-hover-border);
   color: var(--ink);
   box-shadow: 0 3px 10px #2844640b;
 }
 .provider[aria-pressed='true'] {
-  border-color: #118461;
-  box-shadow: inset 0 0 0 1px #118461;
-  background: linear-gradient(135deg, #f0fcf7, #f7fcf9);
-  color: #095944;
+  border-color: var(--success);
+  box-shadow: inset 0 0 0 1px var(--success);
+  background: var(--success-soft);
+  color: var(--success);
 }
 .provider small {
   grid-column: 1/-1;
@@ -425,20 +425,20 @@ fieldset {
   transform: translateY(-35%);
   font-style: normal;
   font-size: 0.7rem;
-  color: #84531d;
-  background: #fff1da;
+  color: var(--accent-text);
+  background: var(--accent-soft);
   border-radius: 1rem;
   padding: 0.12rem 0.54rem;
 }
 .check {
-  background: #10805e;
-  color: white;
+  background: var(--success-solid);
+  color: var(--on-primary);
   border-radius: 50%;
   padding: 0.18rem;
 }
 .config {
-  background: #f7f9fd;
-  border: 1px solid #e2e9f2;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
   grid-template-columns: minmax(0, 1fr);
   border-radius: 1rem;
   --config-padding: 1.2rem;
@@ -450,7 +450,7 @@ fieldset {
 }
 .config input:not([type='range']) {
   font-weight: 400;
-  background: white;
+  background: var(--field);
   padding: 0.52rem 0.74rem;
 }
 .config label {
@@ -462,10 +462,10 @@ fieldset {
 }
 .model-trigger {
   width: 100%;
-  background: white;
+  background: var(--surface);
   border-radius: 0.78rem;
   padding: 0.68rem 0.85rem;
-  border: 1px solid #cbd7e8;
+  border: 1px solid var(--field-border);
   box-shadow: 0 2px 5px #24436a09;
 }
 .model-trigger b {
@@ -473,7 +473,7 @@ fieldset {
 }
 .model-trigger:hover,
 .model-trigger[aria-expanded='true'] {
-  border-color: #769ed6;
+  border-color: var(--button-hover-border);
   color: var(--ink);
 }
 .chevron {
@@ -492,12 +492,10 @@ fieldset {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.4rem;
-  background: white;
+  background: var(--surface);
   border-radius: 1rem;
-  border: 1px solid #d7dfeb;
-  box-shadow:
-    0 10px 38px #182b4f29,
-    0 2px 6px #182b4f0a;
+  border: 1px solid var(--overlay-border);
+  box-shadow: var(--overlay-shadow);
 }
 .model-options.below {
   top: calc(100% + 0.4rem);
@@ -522,12 +520,12 @@ fieldset {
   padding-block: 0.3rem;
 }
 .model-options button[aria-selected='true'] {
-  color: #1c55ab;
-  background: #edf4ff;
+  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 .model-options button:is(:hover, :focus-visible) {
-  background: #e5eefc;
-  color: #174586;
+  background: var(--button-hover);
+  color: var(--blue);
   outline-offset: -2px;
 }
 .option-name {
@@ -538,17 +536,17 @@ fieldset {
   min-width: 12.2rem;
 }
 .option-name small {
-  color: #067552;
+  color: var(--success);
   font-size: 0.72rem;
   font-weight: 600;
   border-radius: 1rem;
-  background: #ddf6eb;
+  background: var(--success-soft);
   padding: 0.08rem 0.42rem;
 }
 .model-select code,
 .note {
   font-size: 0.8rem;
-  color: #586b85;
+  color: var(--sub);
   overflow-wrap: anywhere;
 }
 .model-options code {
@@ -556,7 +554,7 @@ fieldset {
 }
 .model-id label {
   flex: none;
-  color: #53647e;
+  color: var(--sub);
 }
 .credentials {
   display: grid;
@@ -564,18 +562,18 @@ fieldset {
   gap: 0.8rem;
 }
 .effort {
-  border-block: 1px solid #e0e7f2;
+  border-block: 1px solid var(--line);
   padding: 0.84rem calc(1.3rem - 13px) 0.57rem;
   margin-block: 0.15rem;
 }
 .effort svg {
-  color: #2864ce;
+  color: var(--accent-text);
 }
 .track {
   position: relative;
   margin-top: 0.76rem;
   border-radius: 999px;
-  background: #e4eaf2;
+  background: var(--track);
   height: 26px;
 }
 .scale,
@@ -596,13 +594,13 @@ fieldset {
   border-radius: 999px;
 }
 .scale::before {
-  background: linear-gradient(90deg, #2563eb, #38bdf8);
+  background: var(--slider-fill);
   left: -13px;
   height: 100%;
   width: calc(var(--progress) + 26px);
 }
 .scale i {
-  background: #99abc3;
+  background: var(--muted);
   width: 6px;
   height: 6px;
   margin-inline: -3px;
@@ -617,11 +615,11 @@ fieldset {
   transform: translateX(-50%);
   width: 21px;
   height: 21px;
-  background: white;
+  background: var(--on-primary);
   box-shadow: 0 1px 5px #103f824d;
 }
 .track:has(:focus-visible) {
-  outline: 2px solid #4384e5;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .track input[type='range'] {
@@ -658,9 +656,9 @@ fieldset {
   border-radius: 0.5rem;
 }
 .ticks button:is(:hover, [aria-pressed='true']) {
-  color: #1657c1;
+  color: var(--accent-text);
   font-weight: 650;
-  background: #e5efff;
+  background: var(--accent-soft);
 }
 .safety,
 .modes {
@@ -673,14 +671,14 @@ fieldset {
   font-size: 0.8rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
-  background: white;
+  background: var(--surface);
   padding: 0.22rem 0.55rem;
-  color: #415a78;
+  color: var(--sub);
 }
 .modes button[aria-pressed='true'] {
-  background: #e6f5ef;
-  border-color: #addbc9;
-  color: #096948;
+  background: var(--success-soft);
+  border-color: var(--success-border);
+  color: var(--success);
 }
 .modes {
   margin-top: 1rem;
@@ -693,21 +691,21 @@ fieldset {
 .safety {
   flex-wrap: nowrap;
   font-size: 0.82rem;
-  color: #506981;
+  color: var(--sub);
 }
 .safety svg {
-  color: #128262;
+  color: var(--success);
 }
 .actions {
   flex-wrap: wrap;
   font-size: 0.92rem;
 }
 .actions span {
-  color: #087150;
+  color: var(--success);
   overflow-wrap: anywhere;
 }
 .actions .failed {
-  color: #ad361b;
+  color: var(--danger);
 }
 @media (max-width: 780px) {
   .model-options button {

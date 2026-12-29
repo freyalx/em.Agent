@@ -1,17 +1,7 @@
 :root {
   font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
-  color: #12233d;
+  color: var(--ink);
   line-height: 1.53;
-  --ink: #0c1c37;
-  --sub: #566379;
-  --muted: #68768b;
-  --line: #e5e7ed;
-  --line-dark: #cbd2de;
-  --amber: #b66319;
-  --blue: #405b80;
-  --peach: #fcf0e4;
-  --card: rgba(255, 255, 255, 0.89);
-  --shadow: 0 3px 14px #43547106, 0 1px 2px #43485805;
   font-size: clamp(13px, 0.91vw, 16px);
   font-synthesis: none;
 }
@@ -21,12 +11,14 @@
 body {
   margin: 0;
   min-width: 330px;
-  background:
-    radial-gradient(ellipse at top right, #e8ebf6 0, transparent 44%),
-    radial-gradient(ellipse at 0 55%, #f9eee6 0, transparent 47%),
-    linear-gradient(130deg, #fcfaf8, #f6f6fa 64%, #faf5f0);
+  background: var(--canvas-bg);
   background-attachment: fixed;
+  accent-color: var(--accent);
   min-height: 100dvh;
+}
+select option {
+  color: var(--ink);
+  background: var(--field);
 }
 button,
 input,
@@ -60,7 +52,7 @@ button {
 }
 button:hover,
 a:hover {
-  color: #a25614;
+  color: var(--accent-hover);
 }
 button:disabled,
 fieldset:disabled button {
@@ -69,15 +61,15 @@ fieldset:disabled button {
 }
 :focus-visible,
 .project-card:has(.card-link:focus-visible) {
-  outline: 3px solid #638fce75;
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 input:not([type='checkbox'], [type='file']),
 textarea,
 select {
-  background: #ffffffab;
+  background: var(--field);
   width: 100%;
-  border: 1px solid var(--line-dark);
+  border: 1px solid var(--field-border);
   border-radius: 0.64rem;
   padding: 0.56rem 0.78rem;
   box-shadow: inset 0 2px 5px #1c2b4704;
@@ -91,12 +83,12 @@ input:focus,
 textarea:focus,
 select:focus {
   outline: none;
-  border-color: #6583aa;
-  box-shadow: 0 0 0 3px #7192c41c;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-halo);
 }
 input::placeholder,
 textarea::placeholder {
-  color: #97a2b3;
+  color: var(--muted);
 }
 input[type='checkbox'] {
   flex: none;
@@ -105,14 +97,14 @@ input[type='checkbox'] {
   height: 1.08em;
   display: inline-grid;
   place-items: center;
-  border: 1.4px solid #8d99a8;
+  border: 1.4px solid var(--line-dark);
   border-radius: 3px;
-  background: white;
+  background: var(--surface);
   margin: 0;
 }
 input[type='checkbox']:checked {
-  background: linear-gradient(130deg, #d0893a, #914c13);
-  border-color: #b56c29;
+  background: var(--check-fill);
+  border-color: var(--accent);
 }
 input[type='checkbox']:checked:after {
   content: '';
@@ -120,8 +112,8 @@ input[type='checkbox']:checked:after {
   width: 0.55em;
   height: 0.3em;
   transform: rotate(-45deg);
-  border-left: 2px solid white;
-  border-bottom: 2px solid white;
+  border-left: 2px solid var(--on-primary);
+  border-bottom: 2px solid var(--on-primary);
 }
 input:disabled,
 select:disabled {
@@ -191,13 +183,13 @@ h4 {
 h3.row > svg:first-child,
 .section-title > svg:first-child,
 .home h2 > svg {
-  color: var(--amber);
+  color: var(--accent-text);
   width: 1.35em;
   height: 1.35em;
 }
 h3 em {
   font-style: normal;
-  color: #c43418;
+  color: var(--danger);
 }
 small,
 .muted {
@@ -274,47 +266,48 @@ select.auto {
   padding: 0.49rem 1rem;
   font-weight: 550;
   gap: 0.45rem;
-  border: 1px solid #d6dce6;
+  border: 1px solid var(--button-border);
   box-shadow: 0 2px 4px #233d6810;
   line-height: 1.38;
-  background: linear-gradient(#fff, #f8f9fc);
+  background: var(--button-bg);
+  color: var(--button-text);
 }
 .btn:hover,
 .icon:hover,
 .textbutton:hover {
-  color: #254b79;
-  background: #edf2fa;
-  border-color: #a6b5cd;
+  color: var(--accent-hover);
+  background: var(--button-hover);
+  border-color: var(--button-hover-border);
 }
 .btn > svg,
 .textbutton > svg {
   color: var(--blue);
 }
 .btn.danger {
-  color: #fff;
-  background: #b42318;
-  border-color: #a51d14;
+  color: var(--on-primary);
+  background: var(--danger-solid);
+  border-color: var(--danger-solid);
 }
 .btn.danger:hover:not(:disabled) {
-  background: #912018;
+  background: var(--danger-hover);
 }
 .primary {
-  background: linear-gradient(170deg, #607b9e, #374f73);
-  border-color: #4c6688;
-  color: white;
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  color: var(--on-primary);
   box-shadow:
     0 4px 10px #233e6221,
     inset 0 1px #ffffff30;
   padding: 0.6rem 1.2rem;
 }
 .primary:hover:not(:disabled) {
-  background: linear-gradient(170deg, #536f95, #233d61);
-  color: white;
+  background: var(--primary-hover);
+  color: var(--on-primary);
 }
 .icon {
   width: 2.2rem;
   height: 2.2rem;
-  color: #344a67;
+  color: var(--sub);
 }
 .textbutton {
   padding: 0.42rem 0.7rem;
@@ -322,21 +315,21 @@ select.auto {
 }
 .chip {
   padding: 0.2rem 0.84rem;
-  color: #374967;
+  color: var(--sub);
   border-radius: 2rem;
-  background: #eef1f7;
+  background: var(--surface-raised);
   font-size: 0.87rem;
   font-weight: 550;
 }
 .warm {
-  color: #a45613;
-  background: #fcf0df;
+  color: var(--warning);
+  background: var(--warning-soft);
 }
 .panel {
   padding: 1.03rem 1.27rem;
   border-radius: 1rem;
   background: var(--card);
-  border: 1px solid #ecebef;
+  border: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
 .panel > h3,
@@ -349,20 +342,20 @@ select.auto {
 .hint {
   padding: 0.66rem 0.9rem;
   font-size: 0.94rem;
-  background: linear-gradient(110deg, #fcf6f0, #f7f6f6);
+  background: var(--hint-bg);
   border-radius: 0.65rem;
   line-height: 1.55;
-  color: #39475e;
+  color: var(--sub);
 }
 .hint b {
-  color: #924d13;
+  color: var(--accent-text);
 }
 summary {
   color: var(--blue);
   font-size: 0.9rem;
 }
 summary:hover {
-  color: var(--amber);
+  color: var(--accent-text);
 }
 .empty {
   display: flex;
@@ -376,11 +369,11 @@ summary:hover {
 .empty > svg {
   width: 3rem;
   height: 3rem;
-  color: #b48151;
+  color: var(--accent-text);
   stroke-width: 1.3;
 }
 .error {
-  color: #af372c;
+  color: var(--danger);
   font-size: 0.93rem;
 }
 .pre {
@@ -394,10 +387,10 @@ summary:hover {
   left: 50%;
   transform: translateX(-50%);
   padding: 0.8rem 1.05rem;
-  border: 1px solid var(--line);
-  background: white;
+  border: 1px solid var(--overlay-border);
+  background: var(--surface);
   border-radius: 0.8rem;
-  box-shadow: 0 6px 30px #1e31451f;
+  box-shadow: var(--overlay-shadow);
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -405,10 +398,10 @@ summary:hover {
   max-width: 94vw;
 }
 .toast > svg {
-  color: #15956f;
+  color: var(--success);
 }
 .toast.failure > svg {
-  color: #b33d2a;
+  color: var(--danger);
 }
 .toast-enter-active,
 .toast-leave-active {
@@ -420,19 +413,19 @@ summary:hover {
 }
 dialog {
   color: inherit;
-  border: 1px solid white;
-  background: #fff;
+  border: 1px solid var(--overlay-border);
+  background: var(--surface);
   border-radius: 1.28rem;
   width: min(94vw, 34rem);
   max-height: 90dvh;
-  box-shadow: 0 24px 80px #18273a30;
+  box-shadow: var(--overlay-shadow);
   padding: 0;
 }
 dialog.wide {
   width: min(95vw, 62rem);
 }
 dialog::backdrop {
-  background: rgba(23, 34, 51, 0.29);
+  background: var(--backdrop);
   backdrop-filter: blur(3px);
 }
 .dialog-inner {
@@ -459,15 +452,15 @@ dialog::backdrop {
 }
 .evidence-text {
   padding: 0.68rem;
-  background: #f7f9fc;
+  background: var(--surface-soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .evidence-text b {
-  color: #45618a;
+  color: var(--blue);
 }
 .evidence-text.highlight {
-  background: #ffefd5;
+  background: var(--accent-soft);
 }
 .brand {
   font-weight: 750;
@@ -475,7 +468,7 @@ dialog::backdrop {
   font-size: 1.55rem;
   letter-spacing: -0.02em;
   gap: 0.55rem;
-  color: #0d1d38;
+  color: var(--ink);
 }
 .brand-sub {
   border-left: 1px solid var(--line-dark);
@@ -493,9 +486,7 @@ dialog::backdrop {
   position: relative;
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(ellipse at 15% 80%, #ffdebd55, transparent 57%),
-    radial-gradient(ellipse at 100% 0, #dce6f787, transparent 50%), #fbfaf8;
+  background: var(--login-bg);
 }
 .login-art {
   position: absolute;
@@ -513,18 +504,18 @@ dialog::backdrop {
   height: 63vh;
   transform: rotate(7deg);
   border-radius: 45% 60% 0 0;
-  background: linear-gradient(140deg, #efb67c61, #fdeddc6b 55%, #afc1de47);
+  background: var(--login-wave);
   box-shadow:
-    0 -2.5rem 0 #f0cdab27,
-    0 -5.1rem 0 #f1e7dd4a;
+    0 -2.5rem 0 var(--arc-alt),
+    0 -5.1rem 0 var(--arc);
   pointer-events: none;
 }
 .login-art:after {
   transform: rotate(-12deg);
   bottom: -55vh;
   left: 2%;
-  background: linear-gradient(90deg, transparent, #b9cce445);
-  box-shadow: 0 -3rem 0 #fff6;
+  background: var(--login-wave-alt);
+  box-shadow: 0 -3rem 0 var(--arc-edge);
 }
 .login > .brand {
   position: absolute;
@@ -542,14 +533,14 @@ dialog::backdrop {
 }
 .eyebrow {
   font-weight: 600;
-  color: #995411;
+  color: var(--accent-text);
   letter-spacing: 0.13em;
   margin-bottom: 1.15rem;
 }
 .eyebrow span {
   width: 1.9rem;
   height: 2px;
-  background: #cc873f;
+  background: var(--accent);
 }
 .intro h1 {
   font-size: clamp(3rem, 3.75vw, 4.45rem);
@@ -558,11 +549,11 @@ dialog::backdrop {
 }
 .intro h1 em {
   font-style: normal;
-  color: #405b7e;
+  color: var(--blue);
 }
 .intro > p {
   margin: 1.6rem 0 2.8rem;
-  color: #56657a;
+  color: var(--sub);
   line-height: 1.9;
   font-size: 1.22rem;
 }
@@ -571,7 +562,7 @@ dialog::backdrop {
   text-align: center;
   justify-content: space-between;
   position: relative;
-  color: #495976;
+  color: var(--sub);
 }
 .journey > div {
   display: grid;
@@ -586,7 +577,7 @@ dialog::backdrop {
   left: 7%;
   right: 7%;
   top: 1.75rem;
-  border-top: 1px dashed #b7afac;
+  border-top: 1px dashed var(--line-dark);
   z-index: -1;
 }
 .journey span,
@@ -594,18 +585,18 @@ dialog::backdrop {
 .folder {
   display: grid;
   place-items: center;
-  background: linear-gradient(140deg, #fffaf5, #fae7d4);
-  border: 1px solid #fff7ef;
-  color: var(--amber);
+  background: var(--icon-bg);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
   width: 3.5rem;
   height: 3.5rem;
   border-radius: 1.06rem;
-  box-shadow: 0 4px 14px #81572c0d;
+  box-shadow: var(--shadow);
 }
 .journey > div:not(:first-child) span {
-  background: linear-gradient(#fff, #f8f8fb);
-  color: #4a6489;
-  border-color: white;
+  background: var(--surface);
+  color: var(--blue);
+  border-color: var(--surface);
 }
 .journey svg,
 .shine svg,
@@ -616,13 +607,13 @@ dialog::backdrop {
 }
 form.access {
   gap: 1.35rem;
-  background: #ffffffea;
+  background: var(--card);
   padding: 2.75rem;
-  border: 1px solid #fff;
+  border: 1px solid var(--line);
   border-radius: 1.7rem;
   box-shadow:
     0 22px 65px #43537815,
-    0 2px 9px #8f7d6c08;
+    0 2px 9px #43537808;
 }
 .access h2 {
   font-size: 1.86rem;
@@ -643,7 +634,7 @@ form.access {
   position: absolute;
   bottom: 1rem;
   left: 0.95rem;
-  color: #718197;
+  color: var(--muted);
 }
 .access label input:not([type='checkbox']),
 .search input:not([type='checkbox']) {
@@ -655,7 +646,7 @@ form.access {
   right: 1rem;
   bottom: 1rem;
   line-height: 1;
-  color: #718197;
+  color: var(--muted);
 }
 .access .primary {
   height: 3.25rem;
@@ -668,13 +659,13 @@ form.access {
   color: var(--sub);
 }
 .switch-login button {
-  color: #a45917;
+  color: var(--accent-text);
   font-weight: 650;
 }
 .top {
   height: 4.55rem;
-  background: #ffffffc2;
-  border-bottom: 1px solid #e9e9ed;
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--header-border);
   display: flex;
   align-items: center;
   padding: 0 3.5vw;
@@ -691,23 +682,23 @@ form.access {
 .tools .icon i {
   width: 0.52em;
   height: 0.52em;
-  border: 2px solid white;
+  border: 2px solid var(--on-primary);
   position: absolute;
-  background: #e97f20;
+  background: var(--accent);
   border-radius: 50%;
   top: 0.2em;
   right: 0.2em;
 }
 .divider {
   height: 1.5rem;
-  border-right: 1px solid #dfe3ea;
+  border-right: 1px solid var(--line);
 }
 .avatar {
   width: 2.1rem;
   height: 2.1rem;
   border-radius: 50%;
-  background: linear-gradient(140deg, #617fa6, #acbace);
-  color: #e7edf6;
+  background: var(--avatar-bg);
+  color: var(--on-primary);
   display: grid;
   place-items: end center;
   overflow: hidden;
@@ -738,7 +729,7 @@ form.access {
 }
 .tabs .router-link-exact-active,
 .tabs .active {
-  color: var(--amber);
+  color: var(--accent-text);
   border-color: currentColor;
 }
 .veil {
@@ -750,24 +741,24 @@ form.access {
   position: absolute;
   right: 1.4rem;
   top: 93%;
-  background: white;
-  min-width: 11rem;
+  background: var(--surface);
+  min-width: 14.5rem;
   display: grid;
   padding: 0.42rem;
   z-index: 10;
-  box-shadow: 0 12px 45px #2b3d581c;
+  box-shadow: var(--overlay-shadow);
   border-radius: 0.85rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--overlay-border);
 }
-.drop > * {
+.drop > :is(a, button) {
   display: flex;
   gap: 0.7rem;
   align-items: center;
   padding: 0.72rem;
   border-radius: 0.52rem;
 }
-.drop > *:hover {
-  background: var(--peach);
+.drop > :is(a, button):hover {
+  background: var(--accent-soft);
 }
 .home {
   max-width: 90rem;
@@ -785,10 +776,10 @@ form.access {
   justify-content: space-between;
   gap: 1.8rem;
   flex-wrap: wrap;
-  background: linear-gradient(107deg, #fff, #fff5ea 70%, #edf1fa);
+  background: var(--welcome-bg);
   padding: 2.5rem 2.8rem;
   border-radius: 1.4rem;
-  border: 1px solid white;
+  border: 1px solid var(--line);
 }
 .welcome:after {
   content: '';
@@ -800,9 +791,9 @@ form.access {
   transform: rotate(-18deg);
   border-radius: 50%;
   box-shadow:
-    0 -2rem 0 #efb9891f,
-    0 -4rem 0 #fff7;
-  background: #e3b38d14;
+    0 -2rem 0 var(--arc-alt),
+    0 -4rem 0 var(--arc-edge);
+  background: var(--arc);
   z-index: -1;
 }
 .welcome p {
@@ -850,18 +841,18 @@ form.access {
 .project-delete {
   position: relative;
   z-index: 2;
-  color: #818997;
+  color: var(--muted);
   border: 1px solid transparent;
 }
 .project-delete:hover,
 .project-delete:focus-visible {
-  color: #b42318;
-  background: #fef3f2;
-  border-color: #fecdca;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
 }
 .projects .panel:hover {
   box-shadow: 0 10px 25px #26365010;
-  border-color: #e3d3c5;
+  border-color: var(--accent-border);
 }
 .projects .panel > .row:first-child {
   margin: 0;
@@ -883,12 +874,12 @@ form.access {
 }
 .bars i {
   height: 4px;
-  background: #e7ecf4;
+  background: var(--track);
   flex: 1;
   border-radius: 4px;
 }
 .bars i.on {
-  background: #cf8e4e;
+  background: var(--progress-fill);
 }
 .profile {
   padding: 1.7rem;

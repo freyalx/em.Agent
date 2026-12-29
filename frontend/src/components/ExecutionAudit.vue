@@ -85,9 +85,9 @@ watch([id, open, () => props.trial?.completed_runs], async (_, __, cleanup) => {
 <style scoped>
 .audit {
   font-size: 0.92rem;
-  border: 1px solid #d8e3ed;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--surface-soft);
   padding: 10px 14px;
   margin: 8px 0;
   min-width: 0;
@@ -97,7 +97,7 @@ watch([id, open, () => props.trial?.completed_runs], async (_, __, cleanup) => {
   margin: 10px 0;
   padding: 10px;
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
 }
 p {
   margin: 3px 0;

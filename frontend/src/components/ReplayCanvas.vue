@@ -84,7 +84,7 @@ const edges = computed(() => {
   >
     <defs>
       <marker :id="marker" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
-        <path d="M0 0L5 2.5L0 5Z" fill="#7791ab" />
+        <path d="M0 0L5 2.5L0 5Z" fill="var(--chart-link)" />
       </marker>
     </defs>
     <g v-for="(e, i) in edges" :key="i" :class="{ flowing: e.count }">
@@ -99,7 +99,7 @@ const edges = computed(() => {
           width="38"
           height="24"
           rx="12"
-          :fill="e.target === 'exit' ? '#19776e' : '#345c87'"
+          :fill="e.target === 'exit' ? 'var(--replay-exit)' : 'var(--replay-entry)'"
         />
         <text
           y="5"
@@ -116,7 +116,14 @@ const edges = computed(() => {
       :key="i"
       :transform="'translate(' + (i ? 412 : 18) + ',' + center + ')'"
     >
-      <rect x="-17" y="-51" width="34" height="102" rx="15" :fill="i ? '#196d69' : '#36567e'" />
+      <rect
+        x="-17"
+        y="-51"
+        width="34"
+        height="102"
+        rx="15"
+        :fill="i ? 'var(--replay-exit)' : 'var(--replay-entry)'"
+      />
       <text v-for="(letter, j) in caption" :key="j" :y="j * 21 - 26" class="light">
         {{ letter }}
       </text>
@@ -166,7 +173,7 @@ svg {
 text {
   font-size: 15px;
   text-anchor: middle;
-  fill: #324d69;
+  fill: var(--ink);
   font-weight: 500;
 }
 .name,
@@ -178,49 +185,49 @@ text {
   font-size: 17px;
 }
 .light {
-  fill: white;
+  fill: var(--on-primary);
 }
 .hint {
-  fill: #617894;
+  fill: var(--sub);
 }
 .edge {
   fill: none;
-  stroke: #cedce9;
+  stroke: var(--chart-link);
   stroke-width: 1.6;
 }
 .flowing .edge {
-  stroke: #347a9d;
+  stroke: var(--chart-active);
   stroke-width: 2.3;
   stroke-dasharray: 5 4;
 }
 .node {
-  fill: white;
-  stroke: #b9ccdf;
+  fill: var(--surface);
+  stroke: var(--chart-link);
   stroke-width: 1.6;
 }
 .ai .node {
-  fill: #eaf4ff;
-  stroke: #7ba5ca;
+  fill: var(--replay-ai);
+  stroke: var(--accent);
 }
 .queue {
-  fill: #e1f3ed;
+  fill: var(--success-soft);
 }
 .queued .node {
-  stroke: #dc9535;
-  fill: #fff6ea;
+  stroke: var(--warning);
+  fill: var(--warning-soft);
 }
 .queued .queue {
-  fill: #f9d091;
+  fill: var(--replay-queue);
 }
 .hot .node {
-  stroke: #cd614a;
-  fill: #fff1eb;
+  stroke: var(--danger);
+  fill: var(--danger-soft);
 }
 .hot .queue {
-  fill: #b74228;
+  fill: var(--replay-overload);
 }
 .hot .amount {
-  fill: white;
+  fill: var(--on-primary);
 }
 @media (prefers-reduced-motion: no-preference) {
   .playing .flowing .edge {
@@ -237,9 +244,9 @@ text {
 }
 @keyframes pulse {
   50% {
-    stroke: #377dab;
+    stroke: var(--chart-active);
     stroke-width: 3;
-    fill: #edf7ff;
+    fill: var(--replay-ai);
   }
 }
 </style>

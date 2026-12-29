@@ -47,7 +47,7 @@ export function stageName(id: string) {
   );
 }
 export const keys = Object.keys(titles);
-export const palette = ['#8eb1f8', '#416fca', '#ed9f50', '#3ba18a', '#8c70cd', '#af5a69'];
+export const palette = Array.from({ length: 6 }, (_, i) => `var(--series-${i + 1})`);
 export function metric(row: { metrics: Metric[] } | undefined, key: string) {
   return row?.metrics.find((m) => m.metric_key === key);
 }

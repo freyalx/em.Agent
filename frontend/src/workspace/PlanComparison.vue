@@ -168,26 +168,26 @@ th {
   white-space: normal;
   text-align: left;
   overflow-wrap: anywhere;
-  border-bottom: 1px solid #e3e9f0;
+  border-bottom: 1px solid var(--line);
 }
 .diff {
-  background: #fff4e2;
-  color: #804214;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .share {
   margin-top: 6px;
   height: 6px;
-  background: #f0cfab;
+  background: var(--track);
   border-radius: 6px;
   overflow: hidden;
 }
 .share div {
   height: 100%;
-  background: #427cbe;
+  background: var(--series-2);
 }
 .valid {
-  color: #12674f;
-  background: #dff5ef;
+  color: var(--success);
+  background: var(--success-soft);
   border-radius: 20px;
   padding: 3px 9px;
   font-size: 0.84rem;

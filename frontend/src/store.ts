@@ -1,4 +1,5 @@
 import { capacityLabel, describeRun, readFrozenPlans, planLabel } from './domain/planLabel';
+import { applyTheme, DEFAULT_THEME, type WorkbenchTheme } from './domain/theme';
 import { defineStore } from 'pinia';
 import { importLoads, type Load } from './domain/loads';
 import { ref, computed, reactive, watch } from 'vue';
@@ -40,6 +41,11 @@ function configFingerprint(model: Model, config: Plan['config']) {
 }
 
 export const useApp = defineStore('session', () => {
+  const theme = ref<WorkbenchTheme>(DEFAULT_THEME);
+  function setTheme(next: WorkbenchTheme) {
+    theme.value = applyTheme(next);
+  }
+
   const user = ref<User | null>(null),
     projects = ref<Project[]>([]),
     notice = ref(''),
@@ -82,6 +88,8 @@ export const useApp = defineStore('session', () => {
     }
   });
   return {
+    theme,
+    setTheme,
     user,
     projects,
     notice,
