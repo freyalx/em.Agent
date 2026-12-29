@@ -26,6 +26,83 @@ async function frame(page: Page, first: string, last = first) {
   await expect(page.locator('.lp-nav')).toHaveClass(/scrolled/);
 }
 
+test('实体沙盘三幕实景、鼠标与键盘切幕、透明导航和第二屏衔接', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // Use a real session so the guest profile probe's expected 401 cannot mask console errors.
+  const registration = await page.request.post('/api/v1/auth/register', {
+    data: {
+      email: randomUUID() + '@example.org',
+      password: randomUUID(),
+      nickname: '沈经理',
+    },
+  });
+  expect(registration.ok()).toBeTruthy();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  await page.goto('/');
+  const nav = page.locator('.lp-nav');
+  const hero = page.locator('#hero');
+  await expect(nav).not.toHaveClass(/scrolled/);
+  await expect(nav).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(nav.locator('.lp-user')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(hero).toHaveCSS('height', '900px');
+  expect((await hero.boundingBox())?.y).toBe(0);
+  const images = hero.locator('.lp-cinema-image');
+  await expect(images).toHaveCount(3);
+  await expect(images.first()).toHaveAttribute('fetchpriority', 'high');
+  await expect
+    .poll(() =>
+      images.evaluateAll((imgs: HTMLImageElement[]) =>
+        imgs.every((img) => img.complete && img.naturalWidth > 0),
+      ),
+    )
+    .toBe(true);
+
+  const bars = hero.locator('.lp-act-bars button');
+  await expect(bars).toHaveCount(3);
+  async function act(index: number, title: string, photo: string) {
+    await expect(hero.locator('h1')).toHaveText(title);
+    await expect(hero.locator('.lp-act-count')).toHaveText('0' + index + ' / 03');
+    await expect(bars.nth(index - 1)).toHaveAttribute('aria-pressed', 'true');
+    const active = hero.locator('.lp-cinema-image.active');
+    await expect(active).toHaveAttribute('src', '/hero/' + photo + '.jpg');
+    await expect(active).toHaveCSS('opacity', '1');
+    await expect(active).toHaveCSS('transition-duration', '0.65s, 14s');
+    const backdrop = hero.locator('.lp-cinema-backdrop');
+    expect(await backdrop.evaluate((n) => n.scrollWidth - n.clientWidth)).toBe(0);
+  }
+  await act(1, 'AI 进入企业后，工作会怎样改变？', 'act1-enterprise');
+  const scale = () =>
+    images.first().evaluate((img) => new DOMMatrix(getComputedStyle(img).transform).a);
+  await expect.poll(scale).toBeGreaterThan(await scale());
+  await button(page, '切换下一幕').click();
+  await act(2, '全量 AI 预审，为何反而排起长队？', 'act2-warehouse');
+  await page.keyboard.press('ArrowRight');
+  await act(3, '先做多方案对照，再决定如何引入 AI', 'act3-compare');
+  await bars.first().click();
+  await act(1, 'AI 进入企业后，工作会怎样改变？', 'act1-enterprise');
+  await page.keyboard.press('ArrowLeft');
+  await expect(hero.locator('.lp-act-count')).toHaveText('03 / 03');
+
+  await page.evaluate(() => window.scrollTo(0, 41));
+  await expect(nav).toHaveClass(/scrolled/);
+  await page.evaluate(() => window.scrollTo(0, 40));
+  await expect(nav).not.toHaveClass(/scrolled/);
+  await button(page, '向下探索互动沙盘').click();
+  const sandbox = page.locator('#sandbox');
+  await expect.poll(() => sandbox.evaluate((node) => node.getBoundingClientRect().top)).toBe(76);
+  await expect(sandbox.locator('h2')).toHaveText('走进可交互的模拟企业');
+  await expect(sandbox.locator('.lp-enterprise')).toBeInViewport();
+  await expect(nav).toHaveClass(/scrolled/);
+  await expect(nav).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(nav).toHaveCSS('position', 'sticky');
+  expect((await nav.boundingBox())?.y).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('访客官网、吸顶导航、键盘与部门联动', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -35,7 +112,7 @@ test('访客官网、吸顶导航、键盘与部门联动', async ({ page }) => 
   await expect(page.locator('.toast.failure')).toHaveCount(0);
   const nav = page.locator('.lp-nav');
   await expect(nav).toHaveCSS('height', '76px');
-  await expect(page.locator('.lp-enterprise [role=button]')).toHaveCount(4);
+  await expect(page.locator('#sandbox .lp-enterprise [role=button]')).toHaveCount(4);
   await expect(page.getByRole('img', { name: 'AI 中枢已接入' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await capture(page, '01_landing_hero_1440');
@@ -43,6 +120,11 @@ test('访客官网、吸顶导航、键盘与部门联动', async ({ page }) => 
   await trigger.click();
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
+  await expect(nav).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(menu).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  const items = menu.getByRole('menuitem');
+  await expect(items).toHaveCount(4);
+  for (const item of await items.all()) await expect(item).toHaveCSS('color', 'rgb(16, 24, 40)');
   if (evidence)
     await page.screenshot({
       path: join(evidence, '02_landing_nav_dropdown.png'),
@@ -62,10 +144,12 @@ test('访客官网、吸顶导航、键盘与部门联动', async ({ page }) => 
   await expect(menu).toBeVisible();
   await page.locator('h1').click();
   await expect(menu).toBeHidden();
+  await button(page, '向下探索互动沙盘').click();
   await tab(page, '纯人工基线').click();
   await expect(page.getByRole('img', { name: 'AI 中枢休眠' })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('img', { name: 'AI 中枢已接入' })).toBeVisible();
+  await expect(page.locator('#hero .lp-act-count')).toHaveText('01 / 03');
   await button(page, '仓储出库部').hover();
   await expect(page.locator('.lp-info')).toContainText('单证分拣');
   await button(page, '客户服务部').click();
@@ -236,7 +320,7 @@ test('受保护页面回跳、登录品牌入口与非法 redirect 和 sample', 
   await expect(page.locator('.project-card')).toHaveCount(0);
 });
 
-test('三档桌面屏宽全页、各区块及切换后的沙盘零横向溢出', async ({ page }) => {
+test('三档桌面与窄屏全页、各区块及切换后的沙盘零横向溢出', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('h1')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -244,14 +328,23 @@ test('三档桌面屏宽全页、各区块及切换后的沙盘零横向溢出',
     [1280, 800],
     [1440, 900],
     [1920, 1080],
+    [600, 800],
   ]) {
     await page.setViewportSize({ width, height });
+    await expect(page.locator('#hero')).toHaveCSS('height', height + 'px');
+    for (const bar of await page.locator('#hero .lp-act-bars button').all()) {
+      await bar.click();
+      const overflow = await page
+        .locator('#hero')
+        .evaluate((hero) => hero.scrollWidth - hero.clientWidth);
+      expect(overflow, width + '×' + height + ' · 首屏').toBe(0);
+    }
     for (const scene of ['客户服务场景', '电商仓储 · 出库审核']) {
       await tab(page, scene).click();
       await page.getByRole('tablist', { name: '引入方案' }).getByRole('tab').last().click();
       const overflows = await page
         .locator(
-          'html,body,.landing-page,.lp-nav,.lp-wrap,main,main section,.lp-panel,.lp-enterprise,.lp-tabs,.lp-copy,.lp-chips,.lp-impacts,.lp-insight,.lp-list,.lp-simulation,.lp-chart,.lp-kpis,.lp-pillars,.lp-steps,footer',
+          'html,body,.landing-page,.lp-nav,.lp-wrap,main,main section,.lp-cinema-backdrop,.lp-act-bars,.lp-facts,.lp-panel,.lp-enterprise,.lp-tabs,.lp-copy,.lp-chips,.lp-impacts,.lp-insight,.lp-list,.lp-simulation,.lp-chart,.lp-kpis,.lp-pillars,.lp-steps,footer',
         )
         .evaluateAll((nodes) =>
           nodes
@@ -266,7 +359,7 @@ test('三档桌面屏宽全页、各区块及切换后的沙盘零横向溢出',
 test('默认动效启用时管线持续流转，滚动后可切换行业案例', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
-  const particle = page.locator('#hero .lp-particle').first();
+  const particle = page.locator('#sandbox .lp-particle').first();
   await expect(particle).toHaveCSS('animation-name', 'lp-travel');
   const position = () => particle.evaluate((n) => getComputedStyle(n).offsetDistance);
   const initial = await position();
@@ -292,7 +385,9 @@ test('亮色官网、精简场景与减少动态效果下的静态直显', async
     await expect(pillar).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(pillar.locator('p')).toHaveCSS('color', 'rgb(75, 85, 99)');
   }
-  await expect(page.locator('.lp-facts b')).toHaveText(['5', '3', '100%']);
+  await expect(page.locator('#sandbox .lp-facts b')).toHaveText(['5', '3', '100%']);
+  await button(page, '切换下一幕').click();
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   await expect(page.locator('.lp-card')).toHaveCount(4);
   for (const card of await page.locator('.lp-card').all()) {
     await expect(card.locator('p')).toHaveText(/^.{1,17}？$/);

@@ -283,7 +283,8 @@ test('登录页默认蓝白，个人页切换主题后退出与重登保留偏�
     await current(page, theme);
     await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
     await expect(page.locator('.landing-page')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(page.locator('#hero')).toHaveCSS('background-image', /rgb\(242, 247, 255\)/);
+    await expect(page.locator('#hero')).toHaveCSS('background-color', 'rgb(8, 27, 54)');
+    await expect(page.locator('#sandbox')).toHaveCSS('background-color', 'rgb(242, 247, 255)');
     await expect(page.locator('.lp-nav .lp-action')).toHaveCSS(
       'background-color',
       'rgb(0, 85, 255)',

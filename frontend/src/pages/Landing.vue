@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import {
-  ArrowDown,
   ArrowRight,
   ChevronDown,
   Network,
@@ -29,6 +28,7 @@ import {
   type Department,
 } from '../domain/landingData';
 import Modal from '../components/Modal.vue';
+import HeroCinema from '../components/landing/HeroCinema.vue';
 import EnterpriseSandboxHero from '../components/landing/EnterpriseSandboxHero.vue';
 import DepartmentScene from '../components/landing/DepartmentScene.vue';
 import HomepageSchemeSandbox from '../components/landing/HomepageSchemeSandbox.vue';
@@ -77,7 +77,7 @@ const menuGroups = [
   },
 ] as const;
 function scroll() {
-  scrolled.value = window.scrollY > 24;
+  scrolled.value = window.scrollY > 40;
   const range = document.documentElement.scrollHeight - window.innerHeight;
   const ratio = range > 0 ? Math.min(1, Math.max(0, window.scrollY / range)) : 0;
   if (progress.value) progress.value.style.transform = 'scaleX(' + ratio + ')';
@@ -247,19 +247,14 @@ async function start(sample: Scene) {
       <div class="lp-progress" ref="progress" aria-hidden="true"></div>
     </header>
     <main>
-      <section id="hero" tabindex="-1">
+      <HeroCinema :creating="creating" @start="start('warehouse')" @go="go" />
+      <section id="sandbox" class="lp-section lp-pale" tabindex="-1">
         <div class="lp-wrap">
-          <div class="lp-pitch">
-            <div class="lp-eyebrow">多智能体企业仿真决策平台 · openJiuwen × {{ ENGINE_NAME }}</div>
-            <h1>AI 进入企业后，<br />工作会怎样改变？</h1>
-            <p>先在沙盘试运行，再决定如何引入 AI。</p>
-            <div class="lp-actions">
-              <button class="lp-action" :disabled="!!creating" @click="start('warehouse')">
-                {{ creating === 'warehouse' ? '创建中…' : '体验示例沙盘' }} <ArrowRight />
-              </button>
-              <button class="lp-action secondary" @click="go('schemes')">
-                查看推演流程 <ArrowDown />
-              </button>
+          <div>
+            <div class="lp-heading">
+              <span>互动企业沙盘</span>
+              <h2>走进可交互的模拟企业</h2>
+              <p>切换人工基线与 AI 协同模式，点击任意部门，直接跳转对应推演场景。</p>
             </div>
             <div class="lp-facts">
               <div><b>5</b>专家智能体</div>
@@ -367,7 +362,7 @@ async function start(sample: Scene) {
           </div>
         </div>
       </section>
-      <section id="cases" class="lp-section" tabindex="-1">
+      <section id="cases" class="lp-section lp-pale" tabindex="-1">
         <div class="lp-wrap">
           <div class="lp-section-head">
             <div class="lp-heading">
@@ -437,7 +432,7 @@ async function start(sample: Scene) {
           </p>
         </div>
       </section>
-      <section class="lp-end">
+      <section class="lp-end lp-pale">
         <h2>试推演你的方案</h2>
         <div class="lp-actions">
           <RouterLink class="lp-action" to="/workbench">进入工作台 <ArrowRight /></RouterLink
