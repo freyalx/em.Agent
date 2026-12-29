@@ -14,10 +14,12 @@ import {
   Layers,
   ChevronRight,
   LogOut,
+  Pencil,
   Trash2,
 } from '@lucide/vue';
 import {
   api,
+  ApiError,
   all,
   post,
   patch,
@@ -29,7 +31,7 @@ import {
   type Report,
   type User,
 } from '../api';
-import { useApp } from '../store';
+import { useApp, useWorkspace } from '../store';
 import Header from '../components/Header.vue';
 import Modal from '../components/Modal.vue';
 import ReportView from '../components/ReportView.vue';
@@ -42,6 +44,8 @@ const app = useApp(),
   profile = computed(() => route.path === '/me');
 const filter = ref(''),
   modal = ref(''),
+  pendingRename = ref<Project | null>(null),
+  renameName = ref(''),
   pendingDelete = ref<Project | null>(null),
   reports = ref<Report[]>(),
   listStatus = ref(''),
@@ -102,9 +106,44 @@ function show(title: string) {
   modal.value = title;
 }
 function closeModal() {
-  if (busy.value && pendingDelete.value) return;
+  if (busy.value && (pendingDelete.value || pendingRename.value)) return;
   modal.value = '';
+  pendingRename.value = null;
   pendingDelete.value = null;
+}
+function askRename(project: Project) {
+  selected.value = '';
+  pendingRename.value = project;
+  renameName.value = project.name;
+  show('重命名项目');
+}
+async function confirmRename() {
+  const project = pendingRename.value;
+  const nextName = renameName.value.trim();
+  if (!project || !nextName || nextName === project.name) return;
+  const saved = await run(async () => {
+    let updated: Project;
+    try {
+      updated = await patch<Project>('projects/' + project.id, {
+        name: nextName,
+        expected_revision: project.revision,
+      });
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 409)) throw e;
+      await app.load();
+      const latest = app.projects.find((p) => p.id === project.id);
+      if (!latest) throw e;
+      pendingRename.value = latest;
+      throw new Error('项目已更新，当前名称为「' + latest.name + '」。请核对后重新保存。');
+    }
+    app.projects = app.projects.map((p) => (p.id === updated.id ? updated : p));
+    const ws = useWorkspace();
+    if (ws.project?.id === updated.id) ws.project = updated;
+  });
+  if (!saved) return;
+  pendingRename.value = null;
+  app.tell('已重命名项目');
+  await app.load();
 }
 function askDelete(project: Project) {
   selected.value = '';
@@ -225,7 +264,7 @@ async function logout() {
           </button>
           <button class="btn" :disabled="busy" @click="create('service')">创建客服示例</button>
         </div>
-        <small v-if="busy && !pendingDelete" role="status">正在准备…</small>
+        <small v-if="busy && !pendingDelete && !pendingRename" role="status">正在准备…</small>
       </section>
     </div>
     <template v-else>
@@ -267,6 +306,16 @@ async function logout() {
           <span class="chip ml">{{ steps[p.step - 1] }}</span>
           <button
             type="button"
+            class="icon project-rename"
+            title="重命名项目"
+            :aria-label="'重命名项目 ' + p.name"
+            :disabled="busy"
+            @click="askRename(p)"
+          >
+            <Pencil />
+          </button>
+          <button
+            type="button"
             class="icon project-delete"
             title="删除项目"
             :aria-label="'删除项目 ' + p.name"
@@ -304,6 +353,29 @@ async function logout() {
           maxlength="160"
           autofocus /></label
       ><button class="primary" :disabled="busy || !name">创建并进入 <ArrowRight /></button>
+    </form>
+    <form v-else-if="modal === '重命名项目' && pendingRename" @submit.prevent="confirmRename">
+      <label
+        >项目名称
+        <input
+          v-model.trim="renameName"
+          required
+          maxlength="160"
+          autofocus
+          :disabled="busy"
+          placeholder="请输入新的项目名称"
+        />
+      </label>
+      <div class="row modal-actions">
+        <button type="button" class="btn" :disabled="busy" @click="closeModal">取消</button>
+        <button
+          type="submit"
+          class="primary"
+          :disabled="busy || !renameName || renameName === pendingRename.name"
+        >
+          保存
+        </button>
+      </div>
     </form>
     <template v-else-if="modal === '删除项目' && pendingDelete">
       <strong class="delete-prompt">确认删除项目「{{ pendingDelete.name }}」？</strong>

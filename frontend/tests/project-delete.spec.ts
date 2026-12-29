@@ -80,7 +80,9 @@ test('工作台取消和确认删除，刷新后仍可整卡打开保留的项�
   const card = page.locator('.projects .panel').first();
   await page.getByPlaceholder('搜索项目').focus();
   await page.keyboard.press('Tab');
-  await expect(card.getByRole('button')).toBeFocused();
+  await expect(card.getByRole('button', { name: /^重命名项目 / })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(card.getByRole('button', { name: /^删除项目 / })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(card.getByRole('link')).toBeFocused();
   await expect(card).toHaveCSS('outline-style', 'solid');
