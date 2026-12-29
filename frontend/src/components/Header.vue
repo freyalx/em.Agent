@@ -38,7 +38,9 @@ onMounted(tasks);
 </script>
 <template>
   <header class="top">
-    <RouterLink v-if="!compact" class="brand" to="/"><img src="/mark.svg" />AI 入企沙盘</RouterLink>
+    <RouterLink v-if="!compact" class="brand" to="/"
+      ><img src="/mark.svg" alt="" />算境<small class="brand-sub">AI 入企沙盘</small></RouterLink
+    >
     <div v-else class="picker row">
       <span>当前业务工作区</span
       ><label class="row"

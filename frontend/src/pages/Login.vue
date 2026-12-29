@@ -47,7 +47,10 @@ async function submit() {
 </script>
 <template>
   <div class="login">
-    <RouterLink to="/" class="brand"><img src="/mark.svg" />AI 入企沙盘</RouterLink>
+    <div class="login-art" aria-hidden="true"></div>
+    <RouterLink to="/" class="brand"
+      ><img src="/mark.svg" alt="" />算境<small class="brand-sub">AI 入企沙盘</small></RouterLink
+    >
     <div class="signin">
       <section class="intro">
         <div class="row eyebrow"><span></span>企业 AI 决策工作台</div>

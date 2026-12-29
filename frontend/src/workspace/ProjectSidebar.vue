@@ -53,8 +53,13 @@ const modelTitle = computed(
 <template>
   <aside class="rail" aria-label="项目资产" :class="{ compact: collapsed }">
     <div class="rail-head">
-      <RouterLink to="/workbench" class="brand" title="AI 入企沙盘" aria-label="AI 入企沙盘">
-        <img src="/mark.svg" alt="" /><b>AI 入企沙盘</b>
+      <RouterLink
+        to="/workbench"
+        class="brand"
+        title="算境 · AI 入企沙盘"
+        aria-label="算境 · AI 入企沙盘"
+      >
+        <img src="/mark.svg" alt="" /><b>算境</b>
       </RouterLink>
       <button
         class="toggle"

@@ -477,12 +477,19 @@ dialog::backdrop {
   gap: 0.55rem;
   color: #0d1d38;
 }
+.brand-sub {
+  border-left: 1px solid var(--line-dark);
+  padding-left: 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--sub);
+  letter-spacing: normal;
+}
 .brand img {
   width: 2.25rem;
 }
 .login {
   min-height: 100dvh;
-  overflow: hidden;
   position: relative;
   display: grid;
   place-items: center;
@@ -490,8 +497,14 @@ dialog::backdrop {
     radial-gradient(ellipse at 15% 80%, #ffdebd55, transparent 57%),
     radial-gradient(ellipse at 100% 0, #dce6f787, transparent 50%), #fbfaf8;
 }
-.login:before,
-.login:after {
+.login-art {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.login-art:before,
+.login-art:after {
   content: '';
   position: absolute;
   bottom: -46vh;
@@ -506,7 +519,7 @@ dialog::backdrop {
     0 -5.1rem 0 #f1e7dd4a;
   pointer-events: none;
 }
-.login:after {
+.login-art:after {
   transform: rotate(-12deg);
   bottom: -55vh;
   left: 2%;
@@ -935,6 +948,9 @@ form.access {
   }
   .top .brand {
     font-size: 1.15rem;
+  }
+  .top .brand .brand-sub {
+    display: none;
   }
   .top .brand img {
     width: 1.8rem;

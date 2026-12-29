@@ -274,3 +274,89 @@ test('默认动效启用时管线持续流转，滚动后可切换行业案例',
   await expect(tab(page, '案例 B · 门店技术支持')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('menu')).toBeHidden();
 });
+
+test('算境品牌贯穿官网、登录、工作台与项目侧栏', async ({ page }) => {
+  const title = '算境 · AI 入企沙盘';
+  const dir = process.env.EM_SUANJING_EVIDENCE;
+  async function brand(selector: string, subtitle = true) {
+    const link = page.locator(selector);
+    await expect(link).toBeVisible();
+    await expect(link).toContainText('算境');
+    if (subtitle) {
+      await expect(link.locator('small')).toBeVisible();
+      await expect(link.locator('small')).toHaveText('AI 入企沙盘');
+    }
+    const mark = link.locator('img');
+    // Vite can inline the same public SVG in Vue templates.
+    await expect(mark).toHaveAttribute('src', /^(?:\/mark\.svg$|data:image\/svg\+xml,.*sj-ring)/);
+    await expect(mark).toBeVisible();
+    await expect
+      .poll(() => mark.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+  }
+  async function checkWidths(containers: string, shot?: string) {
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height] of [
+      [1280, 800],
+      [1440, 900],
+      [1920, 1080],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const overflow = await page
+        .locator('html,body,' + containers)
+        .evaluateAll((nodes) =>
+          nodes
+            .filter((n) => n.scrollWidth > n.clientWidth)
+            .map((n) => [n.className, n.scrollWidth - n.clientWidth]),
+        );
+      expect(overflow, containers + ' ' + width).toEqual([]);
+    }
+    if (dir && shot) {
+      await page.mouse.move(2, 4);
+      await page.screenshot({ path: join(dir, shot + '.png'), animations: 'disabled' });
+    }
+  }
+  await page.goto('/');
+  await expect(page).toHaveTitle(title);
+  await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute(
+    'href',
+    '/mark.svg',
+  );
+  const iconWidth = await page.evaluate(async () => {
+    const icon = new Image();
+    icon.src = '/mark.svg';
+    await icon.decode();
+    return icon.naturalWidth;
+  });
+  expect(iconWidth).toBeGreaterThan(0);
+  await brand('.lp-nav .lp-logo');
+  await brand('footer .lp-logo');
+  await expect(page.locator('footer')).toContainText(
+    title + ' · em.Agent · 基于 openJiuwen 与 AgentSociety 2 构建',
+  );
+  await checkWidths('.landing-page,.lp-nav,footer', '01_landing_brand');
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect(page.locator('.lp-nav .lp-logo small')).toBeHidden();
+  await expect(page.locator('.lp-nav .lp-logo')).not.toHaveCSS('font-size', '0px');
+  await page.locator('.lp-nav').getByText('登录', { exact: true }).click();
+  await brand('.login .brand');
+  await checkWidths('.login,.signin', '02_login_brand');
+  await register(page);
+  await expect(page).toHaveURL('/workbench');
+  await brand('.top .brand');
+  await checkWidths('.home,.top', '03_workbench_brand');
+  await page.setViewportSize({ width: 700, height: 800 });
+  await expect(page.locator('.top .brand-sub')).toBeHidden();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await button(page, '创建客服示例').click();
+  await brand('.rail .brand', false);
+  const logo = page.locator('.rail .brand');
+  await expect(logo).toHaveAttribute('title', title);
+  await expect(logo).toHaveAccessibleName(title);
+  await expect(logo.locator('b')).toBeVisible();
+  await checkWidths('.shell,.rail,.rail-head', '04_sidebar_brand');
+  await page.getByTitle('收起项目栏').click();
+  await expect(logo.locator('b')).toBeHidden();
+  await expect(logo.locator('img')).toBeVisible();
+  await checkWidths('.shell,.rail,.rail-head');
+});

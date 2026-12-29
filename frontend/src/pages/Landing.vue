@@ -160,7 +160,7 @@ async function start(sample: Scene) {
     <header class="lp-nav" :class="{ scrolled }">
       <div class="lp-wrap">
         <a class="lp-logo" href="#hero" @click.prevent="go('hero')"
-          ><img src="/mark.svg" alt="" />AI 入企沙盘 <small>em.Agent</small></a
+          ><img src="/mark.svg" alt="" />算境 <small>AI 入企沙盘</small></a
         >
         <nav aria-label="官网导航">
           <a href="#hero" @click.prevent="go('hero')">首页</a>
@@ -389,7 +389,7 @@ async function start(sample: Scene) {
       <div class="lp-wrap">
         <div>
           <a class="lp-logo" href="#hero" @click.prevent="go('hero')"
-            ><img src="/mark.svg" alt="" />AI 入企沙盘</a
+            ><img src="/mark.svg" alt="" />算境 <small>AI 入企沙盘</small></a
           >
           <p>在同一家模拟企业中验证 AI 引入方案。</p>
         </div>
@@ -413,7 +413,7 @@ async function start(sample: Scene) {
           ><button @click="modal = 'docs'">使用文档</button
           ><RouterLink to="/login">登录 / 注册</RouterLink>
         </div>
-        <small>AI 入企沙盘 · em.Agent · 基于 openJiuwen 与 AgentSociety 2 构建</small>
+        <small>算境 · AI 入企沙盘 · em.Agent · 基于 openJiuwen 与 AgentSociety 2 构建</small>
       </div>
     </footer>
     <Modal

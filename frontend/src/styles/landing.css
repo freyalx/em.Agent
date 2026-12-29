@@ -1007,8 +1007,11 @@
     padding-inline: 12px;
   }
   .landing-page .lp-nav .lp-logo {
-    font-size: 0;
-    gap: 0;
+    font-size: 17px;
+    gap: 4px;
+  }
+  .landing-page .lp-nav .lp-logo img {
+    width: 28px;
   }
   .landing-page .lp-nav .lp-action,
   .landing-page .lp-nav .lp-user {
