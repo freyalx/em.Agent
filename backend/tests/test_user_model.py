@@ -119,6 +119,7 @@ def test_default_model(client, monkeypatch, tmp_path):
     project(c)
     view = ok(c.get(PATH))
     assert view["provider"] == "offline" and not view["codex_available"]
+    assert view["display_name"] == "离线模式"
     assert [(p["family"], p["models"]) for p in view["presets"]] == [
         (
             "qwen",
@@ -176,12 +177,16 @@ def test_default_model(client, monkeypatch, tmp_path):
         codex_model="",
         codex_bin=sys.executable,
     )
+    state.settings = cfg
+    view = ok(c.get(PATH))
+    assert view["model"] == codex_name(cfg) == "GPT · Codex 默认"
+    assert view["display_name"] == "GPT-6.3 Astra"
+    assert "--model" not in _command(cfg)
     file = tmp_path / "config.toml"
     file.write_text('[profile]\nmodel = "nested"\n')
     assert codex_name(cfg) == "GPT · Codex 默认"
     assert "--model" not in _command(cfg)
     file.write_text('model = "from-config" # default\n[profile]\nmodel="nested"\n')
-    state.settings = cfg
     assert ok(c.get(PATH))["model"] == "from-config"
     assert _command(cfg)[-3:] == ["--model", "from-config", "-"]
     assert codex_name(replace(cfg, codex_model="explicit")) == "explicit"
@@ -300,6 +305,24 @@ def test_probe_validation_and_reset(client, wire, caplog):
     assert bad not in caplog.text and key not in caplog.text
 
 
+def test_http_model_display_name(client):
+    project(client)
+    body = {
+        "mode": "http",
+        "family": "deepseek",
+        "api_url": "https://example.org/v1",
+        "api_key": secrets.token_hex(20),
+    }
+    for model_id, label in [
+        ("deepseek-v4-pro", "DeepSeek-V4 Pro"),
+        ("my-custom-model", "my-custom-model"),
+    ]:
+        view = ok(client.put(PATH, json=body | {"model": model_id}))
+        assert view["model"] == model_id
+        assert view["display_name"] == label
+        assert view == ok(client.get(PATH))
+
+
 def test_base_urls():
     assert (
         endpoint("https://api.openai.com", "gpt")
@@ -403,6 +426,7 @@ def test_local_selection_and_probe(client, monkeypatch, tmp_path):
     assert ok(c.get(PATH)) == initial
     view = ok(c.put(PATH, json=body))
     assert view["reasoning_effort"] == "high" and view["model"] == body["model"]
+    assert view["display_name"] == "GPT-6 Sol"
     assert ok(c.get(PATH)) == view
     effort_only = ok(c.put(PATH, json={"mode": "codex_cli", "reasoning_effort": "low"}))
     assert effort_only["model"] == "local" and effort_only["has_override"]

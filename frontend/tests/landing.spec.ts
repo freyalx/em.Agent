@@ -367,6 +367,8 @@ test('实测图表入场与五步闭环的悬停、点击和键盘操作', async
   await tab(page, '案例 B · 门店技术支持').click();
   await expect(bar).toHaveCSS('animation-name', /lp-bar-rise/);
   await tab(page, '班次排队趋势').click();
+  // The tab can be visible while the chart below it is still outside the viewport.
+  await page.locator('.lp-chart > svg').scrollIntoViewIfNeeded();
   await expect(page.locator('.lp-line').first()).toHaveCSS('animation-name', /lp-line-draw/);
   const point = page.locator('.lp-point').nth(1);
   await point.hover();

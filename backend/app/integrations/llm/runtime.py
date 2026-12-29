@@ -215,6 +215,16 @@ def codex_name(settings, *, default="GPT · Codex 默认"):
     return settings.codex_model.strip() or _codex_setting("model") or default
 
 
+def model_display_name(model: str, family: str = "") -> str:
+    if family == "gpt" and model == "GPT · Codex 默认":
+        model = next(p.default_model for p in PRESETS if p.family == "gpt")
+    for preset in PRESETS:
+        for option in preset.model_options:
+            if option.id == model:
+                return option.label
+    return model
+
+
 def codex_effort(settings) -> ReasoningEffort:
     effort = normalize_effort(settings.llm_reasoning_effort)
     if effort == "auto" and settings.provider == "codex_cli":
@@ -347,7 +357,7 @@ def describe(base: Settings, override: RuntimeModelConfig | None) -> ActiveModel
         family=family,
         source=source,
         model=model,
-        display_name=model,
+        display_name=model_display_name(model, family),
         api_url=url,
         has_api_key=bool(key),
         key_hint=hint,

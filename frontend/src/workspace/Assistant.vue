@@ -42,7 +42,7 @@ const app = useApp(),
   ws = useWorkspace(),
   flush = inject<() => Promise<void>>('flush')!;
 const prepareChat = inject<() => Promise<boolean>>('prepareChat')!;
-const effort = computed(() => effortLabel(app.activeModel?.reasoning_effort));
+const effort = computed(() => effortLabel(app.activeModel?.reasoning_effort, app.provider));
 const entry = ref<HTMLTextAreaElement>();
 function focus() {
   entry.value?.focus();
@@ -818,7 +818,7 @@ async function apply(c: Card, skip = false) {
       <Sparkles /><strong>AI 助手</strong
       ><button
         class="model-pill"
-        :title="'切换模型 · ' + app.activeModelLabel"
+        :title="'切换模型 · ' + app.activeModelLabel + (effort ? ' · 推理：' + effort : '')"
         @click="app.modelPicker = true"
       >
         <ModelBrandIcon :family="app.activeModel?.family" />

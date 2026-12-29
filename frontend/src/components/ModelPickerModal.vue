@@ -4,6 +4,7 @@ import { Check, ChevronDown, RotateCcw, ShieldCheck, Zap } from '@lucide/vue';
 import {
   api,
   post,
+  CODEX_DEFAULT_MODEL,
   effortLabel,
   reasoningEfforts,
   type ActiveModel,
@@ -24,7 +25,9 @@ const endpoint = ref('');
 const model = ref('');
 const effortIndex = ref(0);
 const currentEffort = computed(() => reasoningEfforts[effortIndex.value]);
-const activeEffort = computed(() => effortLabel(props.active.reasoning_effort));
+const activeEffort = computed(() =>
+  effortLabel(props.active.reasoning_effort, props.active.provider),
+);
 const options = computed<ModelOption[]>(
   () => selected.value.model_options ?? selected.value.models.map((id) => ({ id, label: id })),
 );
@@ -95,7 +98,7 @@ function select(
   const current = p.family === active.family && useLocal === (active.provider === 'codex_cli');
   selected.value = p;
   local.value = useLocal;
-  model.value = current && active.model !== 'GPT · Codex 默认' ? active.model : p.default_model;
+  model.value = current && active.model !== CODEX_DEFAULT_MODEL ? active.model : p.default_model;
   endpoint.value = current && !useLocal ? active.api_url : p.api_url;
   effortIndex.value = current
     ? Math.max(
@@ -164,10 +167,15 @@ async function run(action: 'test' | 'save' | 'default') {
     @focusin.capture="outside"
   >
     <div class="current row">
-      <div class="status row">
+      <div
+        class="status row"
+        :title="
+          app.activeModelLabel + (activeEffort ? ' · 推理：' + activeEffort : '') + ' · ' + source
+        "
+      >
         <ModelBrandIcon :family="active.family" />
         <span
-          >当前正在使用 <b>{{ active.display_name }}</b>
+          >当前正在使用 <b>{{ app.activeModelLabel }}</b>
           <span v-if="activeEffort" class="effort-badge">推理：{{ activeEffort }}</span>
           · {{ source }}</span
         >
@@ -369,6 +377,9 @@ async function run(action: 'test' | 'save' | 'default') {
 .status b {
   color: var(--ink);
   margin-left: 0.2rem;
+}
+.status .effort-badge {
+  margin-left: 0.35rem;
 }
 .current button {
   flex: none;

@@ -8,6 +8,7 @@ import {
   api,
   post,
   patch,
+  CODEX_DEFAULT_MODEL,
   type ActiveModel,
   type Inputs,
   type User,
@@ -53,7 +54,22 @@ export const useApp = defineStore('session', () => {
     activeModel = ref<ActiveModel>(),
     modelPicker = ref(false),
     provider = computed(() => activeModel.value?.provider ?? 'offline'),
-    activeModelLabel = computed(() => activeModel.value?.display_name ?? '未连接'),
+    activeModelLabel = computed(() => {
+      const active = activeModel.value;
+      if (!active) return '未连接';
+      if (active.provider === 'offline') return '离线模式';
+      const { model, display_name, presets } = active;
+      if (model === CODEX_DEFAULT_MODEL || display_name === CODEX_DEFAULT_MODEL) {
+        return (
+          presets.find((p) => p.family === 'gpt')?.model_options?.[0]?.label || 'GPT-6.3 Astra'
+        );
+      }
+      for (const preset of presets) {
+        const option = preset.model_options?.find((o) => o.id === model);
+        if (option) return option.label;
+      }
+      return display_name || model || '未连接';
+    }),
     orchestrator = ref('direct'),
     engine = ref('');
   let timeout: number;

@@ -40,7 +40,7 @@ const staffing = computed(() => {
 const history = computed(() =>
   [...ws.trials].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4),
 );
-const effort = computed(() => effortLabel(app.activeModel?.reasoning_effort));
+const effort = computed(() => effortLabel(app.activeModel?.reasoning_effort, app.provider));
 const modelTitle = computed(
   () =>
     '当前模型：' +
@@ -399,7 +399,7 @@ p {
   align-items: stretch;
   margin: 0.6rem 0.72rem 0.9rem;
   border-radius: 0.95rem;
-  padding: 0.72rem;
+  padding: 0.72rem 0.55rem;
   background: var(--model-card);
   border: 1px solid var(--model-border);
   box-shadow: 0 3px 10px #23416a07;
@@ -426,6 +426,7 @@ p {
   margin-left: 0.28rem;
 }
 .model-card small {
+  flex: none;
   margin-left: 0;
   padding: 0;
   background: none;

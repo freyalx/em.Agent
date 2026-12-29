@@ -686,6 +686,54 @@ test('业务标签依据目标比例，保留自定义名称和岗位复验信�
   expect(planLabel('历史方案').badge).toBe('');
 });
 
+async function expectModelEntries(page: Page, name: string, effort = '') {
+  for (const selector of ['.model-card', '.model-pill']) {
+    const entry = page.locator(selector);
+    await expect(entry.locator('.truncate')).toHaveText(name);
+    const badge = entry.locator('.effort-badge');
+    if (effort) {
+      await expect(badge).toBeVisible();
+      await expect(badge).toHaveText(effort);
+      expect(await entry.getAttribute('title')).toContain(name + ' · 推理：' + effort);
+    } else {
+      await expect(badge).toHaveCount(0);
+      await expect(entry).not.toHaveAttribute('title', /推理/);
+    }
+  }
+}
+
+async function expectModelStatus(page: Page, name: string, effort = '') {
+  const status = page.locator('.model-picker .status');
+  await expect(status.locator('b')).toHaveText(name);
+  if (effort) {
+    await expect(status.locator('.effort-badge')).toHaveText('推理：' + effort);
+    expect(await status.getAttribute('title')).toContain(name + ' · 推理：' + effort);
+  } else {
+    await expect(status.locator('.effort-badge')).toHaveCount(0);
+    await expect(status).not.toHaveAttribute('title', /推理/);
+  }
+}
+
+async function checkModelWidths(page: Page, allowEllipsis = false) {
+  for (const [width, height] of [
+    [1280, 800],
+    [1440, 900],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    const containers =
+      'html,.rail,.model-card,.current-model,.assistant-head,.model-pill,.effort-badge';
+    const labels = '.current-model .truncate,.model-pill .truncate';
+    const overflow = await page
+      .locator(allowEllipsis ? containers : containers + ',' + labels)
+      .evaluateAll((nodes) =>
+        nodes.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.className),
+      );
+    expect(overflow, width + '×' + height).toEqual([]);
+  }
+}
+
 test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', async ({ page }) => {
   const key = randomUUID();
   let probes = 0;
@@ -731,9 +779,10 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
       pill = page.locator('.model-pill'),
       dialog = page.locator('dialog.model-picker');
     await expect(card).toContainText('AI 模型');
-    await expect(pill).toContainText('离线模式');
+    await expectModelEntries(page, '离线模式');
     await card.click();
     await expect(dialog).toContainText('选择 AI 模型');
+    await expectModelStatus(page, '离线模式');
     for (const label of ['Qwen', 'DeepSeek', 'GPT', 'Gemini', 'Claude', '自定义 API']) {
       await expect(dialog.locator('.provider').filter({ hasText: label })).toBeVisible();
     }
@@ -837,19 +886,14 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     expect(probes).toBe(1);
     await expect(pill).toContainText('离线模式');
     await click('启用此模型');
-    await expect(card.locator('.current-model')).toContainText('deepseek-v4-pro');
-    await expect(pill).toContainText('deepseek-v4-pro');
-    for (const entry of [card, pill]) await expect(entry.locator('.effort-badge')).toHaveText('高');
+    await expectModelEntries(page, 'DeepSeek-V4 Pro', '高');
     await page.reload();
-    await expect(pill).toContainText('deepseek-v4-pro');
-    for (const entry of [card, pill]) {
-      await expect(entry).toContainText('deepseek-v4-pro');
-      await expect(entry.locator('.effort-badge')).toHaveText('高');
-    }
+    await expectModelEntries(page, 'DeepSeek-V4 Pro', '高');
+    await checkModelWidths(page);
     await evidence('04_sidebar_pill_with_effort');
     await pill.click();
     await expect(reset).toBeVisible();
-    await expect(dialog.locator('.status')).toContainText('推理：高');
+    await expectModelStatus(page, 'DeepSeek-V4 Pro', '高');
     await expect(slider).toHaveValue('3');
     await dialog.locator('.provider').filter({ hasText: 'Qwen' }).click();
     await expect(slider).toHaveValue('0');
@@ -869,7 +913,12 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
         key,
       ),
     ).toBe(false);
-    await page.keyboard.press('Escape');
+    await trigger.click();
+    await list.getByRole('option').filter({ hasText: 'DeepSeek-V4.1 Flash' }).click();
+    await click('超高');
+    await click('启用此模型');
+    await expectModelEntries(page, 'DeepSeek-V4.1 Flash', '超高');
+    await checkModelWidths(page, true);
     for (const [width, height] of [
       [1280, 800],
       [1440, 900],
@@ -879,12 +928,13 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
       for (const collapsed of [false, true]) {
         await card.click();
         await expect(dialog).toBeVisible();
+        await expectModelStatus(page, 'DeepSeek-V4.1 Flash', '超高');
         await dialog.locator('.provider').filter({ hasText: 'GPT' }).click();
         await trigger.click();
         await expect(list).toBeInViewport({ ratio: 1 });
         const overflows = await page
           .locator(
-            'html,.rail,.model-card,.current-model,.assistant-head,.model-pill,.model-picker,.providers,.config,.model-options,.model-trigger,.effort,.credentials',
+            'html,.rail,.model-card,.current-model,.assistant-head,.model-pill,.model-picker,.status,.providers,.config,.model-options,.model-trigger,.effort,.credentials',
           )
           .evaluateAll((nodes) =>
             nodes.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.className),
@@ -898,11 +948,10 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     }
     await pill.click();
     await reset.click();
-    await expect(pill).toContainText('离线模式');
-    await expect(card).toContainText('离线模式');
-    await expect(pill.locator('.effort-badge')).toHaveCount(0);
+    await expectModelEntries(page, '离线模式');
     await pill.click();
     await expect(dialog).toBeVisible();
+    await expectModelStatus(page, '离线模式');
     await expect(reset).toHaveCount(0);
   } finally {
     server.close();
@@ -921,9 +970,10 @@ test('本机 Codex 模式可选择模型和推理强度，测试与启用请求�
     source: 'codex_cli',
     family: 'gpt',
     codex_available: true,
-    codex_model: 'gpt-6.3-astra',
-    model: 'gpt-6.3-astra',
-    display_name: 'gpt-6.3-astra',
+    codex_model: 'GPT · Codex 默认',
+    model: 'GPT · Codex 默认',
+    display_name: 'GPT · Codex 默认',
+    reasoning_effort: 'auto',
   };
   const requests: unknown[] = [];
   await page.route('**/api/v1/me/model**', (route) => {
@@ -941,8 +991,13 @@ test('本机 Codex 模式可选择模型和推理强度，测试与启用请求�
   await page.goto('/workbench');
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await click('创建客服示例');
+  await expectModelEntries(page, 'GPT-6.3 Astra', '自动');
+  await checkModelWidths(page);
   await page.locator('.model-card').click();
   const dialog = page.locator('dialog.model-picker');
+  await expectModelStatus(page, 'GPT-6.3 Astra', '自动');
+  await expect(dialog.locator('.status')).toContainText('本机 Codex 额度');
+  await expect(page.locator('body')).not.toContainText('GPT · Codex 默认');
   await click('使用自定义 OpenAI API Key');
   await expect(dialog.getByLabel('模型 ID')).toHaveCount(0);
   await expect(dialog.getByLabel('API Key', { exact: true })).toBeVisible();
@@ -953,11 +1008,14 @@ test('本机 Codex 模式可选择模型和推理强度，测试与启用请求�
   await expect(dialog.getByRole('option')).toHaveCount(9);
   await dialog.getByRole('option').last().click();
   await click('超高');
+  await expectModelStatus(page, 'GPT-6.3 Astra', '自动');
   await click('测试连接');
   await expect(dialog.getByRole('status')).toContainText('连接成功');
   await click('启用此模型');
-  await expect(page.locator('.model-pill')).toContainText('gpt-5.6-luna');
-  await expect(page.locator('.model-card .effort-badge')).toHaveText('超高');
+  await expectModelEntries(page, 'GPT-5.6 Luna', '超高');
+  await checkModelWidths(page);
+  await page.locator('.model-pill').click();
+  await expectModelStatus(page, 'GPT-5.6 Luna', '超高');
   const expected = { mode: 'codex_cli', model: 'gpt-5.6-luna', reasoning_effort: 'xhigh' };
   expect(requests).toEqual([expected, expected]);
 });

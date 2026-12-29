@@ -388,9 +388,11 @@ export const reasoningEfforts = [
   { value: 'high', label: '高', short: '高', hint: '适合复杂建模与方案推演' },
   { value: 'xhigh', label: '超高', short: '超高', hint: '最深思考深度，耗时较长' },
 ] as const;
-export function effortLabel(value?: ReasoningEffort) {
-  return value && value !== 'auto' ? reasoningEfforts.find((e) => e.value === value)?.short : '';
+export function effortLabel(value?: ReasoningEffort, provider?: ActiveModel['provider']) {
+  if (provider === 'offline') return '';
+  return reasoningEfforts.find((e) => e.value === value)?.short ?? reasoningEfforts[0].short;
 }
+export const CODEX_DEFAULT_MODEL = 'GPT · Codex 默认';
 export type ModelPreset = {
   family: ModelFamily;
   name: string;
