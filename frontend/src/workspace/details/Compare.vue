@@ -19,8 +19,10 @@ import {
 import { useApp, useWorkspace } from '../../store';
 import { post, statuses, date, type Trial } from '../../api';
 import {
+  ENGINE_NAME,
   executionLabel,
   executionSource,
+  sanitizeEngineText,
   stageName,
   keys,
   titles,
@@ -89,7 +91,7 @@ const sourceLabel = computed(() =>
     ? app.engine === 'mock'
       ? '演示数据'
       : app.engine === 'agentsociety'
-        ? 'AgentSociety 2'
+        ? ENGINE_NAME
         : ''
     : executionLabel(ws.trial?.runs),
 );
@@ -504,7 +506,7 @@ defineExpose({ next, retryTrial });
             </h4>
             <small
               >{{ r.is_baseline ? '基线 · ' : '' }}{{ statuses[r.status] }}
-              {{ r.failure_reason }}</small
+              {{ sanitizeEngineText(r.failure_reason || '') }}</small
             >
           </button>
         </div>

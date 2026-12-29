@@ -6,7 +6,7 @@ import { ref, computed, inject, watch, onUnmounted, toRef } from 'vue';
 import { api, all, post, date, statuses, type Comparison, type Report } from '../api';
 import { useApp, useWorkspace } from '../store';
 import { measures, mins, metricTitle } from '../domain/insights';
-import { stageName, executionLabel } from '../domain/metrics';
+import { ENGINE_NAME, stageName, executionLabel, sanitizeEngineText } from '../domain/metrics';
 import InputNote from './InputNote.vue';
 import Modal from '../components/Modal.vue';
 import ReportView from '../components/ReportView.vue';
@@ -231,7 +231,7 @@ function saveReport() {
     trial.value?.parent_experiment_id && !category.value
       ? retestSummary(trial.value, c.value, ws.trialModel)
       : comparisonText.value,
-    insight.value?.text ? '解读 · ' + insight.value.text : '',
+    insight.value?.text ? '解读 · ' + sanitizeEngineText(insight.value.text) : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -433,7 +433,7 @@ defineExpose({ next, saveReport });
               {{ trial.completed_runs }} / {{ trial.total_runs }} 套方案
             </p>
             <p v-for="r in trial.runs.filter((r) => r.failure_reason)" :key="r.id" class="error">
-              {{ r.plan_title }} · {{ r.failure_reason }}
+              {{ r.plan_title }} · {{ sanitizeEngineText(r.failure_reason || '') }}
             </p>
           </template>
         </ResultViews>
@@ -510,7 +510,9 @@ defineExpose({ next, saveReport });
         </template>
         <div v-if="runs.length" class="next-reading">
           <div class="kicker"><Sparkles />{{ step === 4 ? '目标达成情况' : '原因分析' }}</div>
-          <div class="insight" v-if="insight">{{ insight.text.replaceAll('**', '') }}</div>
+          <div class="insight" v-if="insight">
+            {{ sanitizeEngineText(insight.text.replaceAll('**', '')) }}
+          </div>
           <p v-else-if="ws.answering">助手正在核对本轮指标和任务记录…</p>
           <p v-else>
             {{ step === 4 ? comparisonText : '可以请助手对照分工与环节数据，解释差异。' }}
@@ -537,8 +539,8 @@ defineExpose({ next, saveReport });
             {{ engine }} · 运行时段 {{ source.horizon_minutes }} 分钟 · 随机种子 {{ source.seed }}
           </p>
           <p>{{ source.extra_conditions?.source }}</p>
-          <p v-if="engine.includes('AgentSociety')">
-            平台按同一随机种子生成任务到达时间和分流抽样。AgentSociety
+          <p v-if="engine === ENGINE_NAME">
+            平台按同一随机种子生成任务到达时间和分流抽样。{{ ENGINE_NAME }}
             调度岗位智能体。人工任务依到达顺序分给最早空闲的员工，AI
             可并行处理。转人工、复核按分工规则触发。
           </p>

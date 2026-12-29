@@ -12,6 +12,7 @@ import {
   LayoutGrid,
 } from '@lucide/vue';
 import { all, post, type Trial } from '../api';
+import { ENGINE_NAME } from '../domain/metrics';
 import { useApp, useWorkspace } from '../store';
 import Modal from './Modal.vue';
 defineProps<{ compact?: boolean }>();
@@ -102,7 +103,7 @@ onMounted(tasks);
                 : '模型 API（流式回复）'
           }}<br />任务编排 ·
           {{ app.orchestrator === 'openjiuwen' ? 'openJiuwen Agent Core' : '直接调用'
-          }}<br />执行方式 · {{ app.engine === 'mock' ? '演示数据' : 'AgentSociety 2' }}
+          }}<br />执行方式 · {{ app.engine === 'mock' ? '演示数据' : ENGINE_NAME }}
         </div></template
       >
       <template v-else

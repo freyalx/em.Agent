@@ -12,11 +12,15 @@ test('数据库恢复后留在我的页面并自动重读报告', async ({ page 
     if (path === 'projects' || path === 'experiments') {
       return route.fulfill({ json: { items: [], total: 0 } });
     }
-    const report = { id: 'r1', title: '出库复盘', created_at: '2026-01-01T00:00:00Z' };
+    const report = {
+      id: 'r1',
+      title: '出库复盘 · AgentSociety 2',
+      created_at: '2026-01-01T00:00:00Z',
+    };
     const values: Record<string, unknown> = {
       me: { email: 'reader@example.org', nickname: '读者' },
       'me/reports': { items: [report], total: 1 },
-      'reports/r1': { ...report, body: '已保存的复盘正文' },
+      'reports/r1': { ...report, body: '已保存的复盘正文 · AgentSociety 2.9.3（agentsociety2）' },
     };
     if (path === 'me/model')
       return route.fulfill({
@@ -35,8 +39,13 @@ test('数据库恢复后留在我的页面并自动重读报告', async ({ page 
   await page.goto('/me');
   await expect(page.locator('.reports')).toContainText('自动重试');
   await expect(page.locator('.reports')).not.toContainText('在追因复盘页保存');
-  await page.getByRole('button', { name: /出库复盘/ }).click();
-  await expect(page.locator('dialog')).toContainText('已保存的复盘正文');
+  await page.getByRole('button', { name: /出库复盘 · em\.Sim/ }).click();
+  const expected = '已保存的复盘正文 · em.Sim（em.Sim）';
+  await expect(page.locator('dialog .pre')).toHaveText(expected);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: '复制核心摘要' }).click();
+  await expect(page.locator('.report-tools')).toContainText('核心摘要已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
   await expect(page).toHaveURL(/\/me$/);
   expect([...attempts.values()]).toEqual([2, 2, 2]);
 });
@@ -533,7 +542,7 @@ test('项目资产与五步进度、运行事件回放播控、Mock 审计与 E1
     }
   }
   await page.locator('.audit > summary').click();
-  await expect(page.locator('.audit')).toContainText('调度 mock');
+  await expect(page.locator('.audit')).toContainText('mock · 调度 mock');
   await expect(page.locator('.audit')).not.toContainText('2.9.3');
   await page.locator('.audit > summary').click();
   await click('过程动态回放');

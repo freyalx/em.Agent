@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import type { Trial } from '../src/api';
@@ -101,6 +102,43 @@ test('离线评审引导、退回节点和自适应容量筛选', async ({ page 
   await table.getByLabel('自适应容量筛选说明').focus();
   await expect(page.getByRole('tooltip')).toContainText('逐单复核负担');
 });
+
+async function checkEngineDisplay(page: Page) {
+  const legacy = /agentsociety|2\.9\.3/i;
+  await button(page, '使用帮助').click();
+  await expect(page.getByRole('dialog')).toContainText('执行方式 · em.Sim');
+  await expect(page.locator('body')).not.toContainText(legacy);
+  await page.keyboard.press('Escape');
+
+  const audit = page.locator('.views .audit');
+  await expect(audit.locator('summary')).toHaveText('openJiuwen & em.Sim 执行记录');
+  await audit.locator('summary').click();
+  await expect(audit.getByText(/em\.Sim · 调度 .+? · 业务事件 \d+/).first()).toBeVisible();
+  await expect(audit).toContainText(/步数 \d+/);
+  const methods = page.locator('.methods');
+  await methods.locator('summary').click();
+  await expect(methods).toContainText('em.Sim · 运行时段');
+  await expect(methods.getByText(/em\.Sim\s*调度岗位智能体。/)).toBeVisible();
+  await expect(methods).not.toContainText('演示数据');
+  await expect(page.locator('body')).not.toContainText(legacy);
+
+  await button(page, '保存报告').click();
+  await button(page, '确认保存报告').click();
+  const report = page.locator('dialog.document-view');
+  await expect(report.locator('.summary-band')).toContainText('em.Sim');
+  await expect(report.locator('thead .source')).toHaveText(['em.Sim', 'em.Sim', 'em.Sim']);
+  await report.getByText('完整报告原文与计算依据', { exact: true }).click();
+  const original = report.locator('.pre');
+  await expect(original).toBeVisible();
+  await expect(original).toContainText(/执行来源 · em\.Sim · \d+ 步 · \d+ 条事件/);
+  await expect(report).not.toContainText(legacy);
+  const downloading = page.waitForEvent('download');
+  await button(page, '下载 Markdown').click();
+  const file = await downloading;
+  const markdown = await readFile(await file.path(), 'utf-8');
+  expect(markdown).toBe(await original.textContent());
+  expect(markdown).not.toMatch(legacy);
+}
 
 test.describe('真实 SDK 与回环 HTTP', () => {
   test.skip(!process.env.TEST_SOCIETY_PYTHON, '需配置独立 AgentSociety 解释器 TEST_SOCIETY_PYTHON');
@@ -242,6 +280,7 @@ test.describe('真实 SDK 与回环 HTTP', () => {
       await expect(bar).toContainText('全流程可信复核通过');
       await expect(page.locator('.metric-grid .sample')).toHaveCount(9);
       await expect(page.locator('.reused-baseline')).toHaveCount(0);
+      await checkEngineDisplay(page);
       await page.reload();
       await expect(card.locator('li b')).toHaveText(roles);
       await expect(card.locator('.ledger')).toContainText('640 tokens');

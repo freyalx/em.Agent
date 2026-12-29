@@ -4,12 +4,13 @@ import { Printer, Download, Copy } from '@lucide/vue';
 import ExecutionAudit from './ExecutionAudit.vue';
 import ReportText from './ReportText.vue';
 import { api, type Report, type Trial, type Model } from '../api';
-import { titles } from '../domain/metrics';
+import { sanitizeEngineText, titles } from '../domain/metrics';
 import { describeRun, readFrozenPlans, type Label } from '../domain/planLabel';
 import { parseReport, winners, type Group } from '../domain/report';
 
 const props = defineProps<{ body: string; report?: Report }>();
-const view = computed(() => parseReport(props.body));
+const displayBody = computed(() => sanitizeEngineText(props.body));
+const view = computed(() => parseReport(displayBody.value));
 const labels = ref<Record<string, Label>>({});
 const article = ref<HTMLElement>();
 const notice = ref('');
@@ -37,7 +38,7 @@ watch(
   { immediate: true },
 );
 function title(g: Group) {
-  return labels.value[g.runId]?.title || g.title;
+  return sanitizeEngineText(labels.value[g.runId]?.title || g.title);
 }
 const best = computed(() => {
   const groups = view.value?.groups ?? [];
@@ -76,11 +77,13 @@ const cards = computed(() => {
   ];
 });
 function download() {
-  const url = URL.createObjectURL(new Blob([props.body], { type: 'text/markdown;charset=utf-8' }));
+  const url = URL.createObjectURL(
+    new Blob([displayBody.value], { type: 'text/markdown;charset=utf-8' }),
+  );
   const link = document.createElement('a');
   link.href = url;
   link.download =
-    (props.report?.title || view.value?.title || '复盘报告').replace(
+    sanitizeEngineText(props.report?.title || view.value?.title || '复盘报告').replace(
       /[\\/:*?"<>|\u0000-\u001f]/g,
       '_',
     ) + '.md';
@@ -92,7 +95,7 @@ async function copy() {
     await navigator.clipboard.writeText(
       view.value?.note ||
         cards.value.map((c) => c.key + ' ' + c.value + ' · ' + c.detail).join('\n') ||
-        props.body,
+        displayBody.value,
     );
     notice.value = '核心摘要已复制';
   } catch {
@@ -209,10 +212,10 @@ onUnmounted(() => {
       </section>
       <details>
         <summary>完整报告原文与计算依据</summary>
-        <div class="pre">{{ body }}</div>
+        <div class="pre">{{ displayBody }}</div>
       </details>
     </template>
-    <div v-else class="pre">{{ body }}</div>
+    <div v-else class="pre">{{ displayBody }}</div>
   </article>
   <ExecutionAudit v-if="report?.experiment_id" :key="report.id" :report="report" />
 </template>

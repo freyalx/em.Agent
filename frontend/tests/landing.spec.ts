@@ -331,9 +331,16 @@ test('算境品牌贯穿官网、登录、工作台与项目侧栏', async ({ pa
   expect(iconWidth).toBeGreaterThan(0);
   await brand('.lp-nav .lp-logo');
   await brand('footer .lp-logo');
-  await expect(page.locator('footer')).toContainText(
-    title + ' · em.Agent · 基于 openJiuwen 与 AgentSociety 2 构建',
+  await expect(page.locator('.lp-eyebrow')).toHaveText(
+    '多智能体企业仿真决策平台 · openJiuwen × em.Sim',
   );
+  const engine = page.locator('.lp-pillars article').nth(1);
+  await expect(engine.locator('h3')).toHaveText('em.Sim');
+  await expect(engine.locator('b')).toHaveText('组织级仿真引擎');
+  await expect(page.locator('footer')).toContainText(
+    title + ' · em.Agent · 基于 openJiuwen 与 em.Sim 构建',
+  );
+  await expect(page.locator('body')).not.toContainText(/agentsociety|2\.9\.3/i);
   await checkWidths('.landing-page,.lp-nav,footer', '01_landing_brand');
   await page.setViewportSize({ width: 600, height: 800 });
   await expect(page.locator('.lp-nav .lp-logo small')).toBeHidden();

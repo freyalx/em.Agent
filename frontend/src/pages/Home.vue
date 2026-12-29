@@ -33,6 +33,7 @@ import { useApp } from '../store';
 import Header from '../components/Header.vue';
 import Modal from '../components/Modal.vue';
 import ReportView from '../components/ReportView.vue';
+import { sanitizeEngineText } from '../domain/metrics';
 import { isSample } from '../domain/navigation';
 import { createExample, createWarehouseExample } from '../domain/example';
 const app = useApp(),
@@ -246,7 +247,8 @@ async function logout() {
         <p v-else-if="!reports.length" class="muted">在追因复盘页保存的报告会出现在这里。</p>
         <p v-if="detailStatus" role="status">{{ detailStatus }}</p>
         <button v-for="r in reports" :key="r.id" @click="selected = r.id" class="row">
-          <FileText />{{ r.title }}<small class="ml">{{ date(r.created_at) }}</small
+          <FileText />{{ sanitizeEngineText(r.title)
+          }}<small class="ml">{{ date(r.created_at) }}</small
           ><ChevronRight />
         </button></div
     ></template>

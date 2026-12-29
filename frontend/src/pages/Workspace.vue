@@ -3,6 +3,7 @@ import { computed, ref, watch, onUnmounted, nextTick, provide } from 'vue';
 import { onBeforeRouteUpdate, onBeforeRouteLeave, useRouter, useRoute } from 'vue-router';
 import { Sparkles, ArrowRight, ArrowLeft, BookmarkCheck, Trash2, PanelLeft } from '@lucide/vue';
 import { steps, date } from '../api';
+import { sanitizeEngineText } from '../domain/metrics';
 import { useApp, useWorkspace } from '../store';
 import Header from '../components/Header.vue';
 import Topic from '../workspace/details/Topic.vue';
@@ -188,7 +189,7 @@ async function next() {
           if (
             window.confirm(
               (ws.trial?.runs
-                .map((r) => r.failure_reason)
+                .map((r) => sanitizeEngineText(r.failure_reason || ''))
                 .filter(Boolean)
                 .join('；') || '本次仿真未全部成功') + '。是否使用原输入重试？',
             )

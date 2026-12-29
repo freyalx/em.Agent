@@ -7,7 +7,7 @@ import { Maximize2, Layers } from '@lucide/vue';
 import { api, type Run } from '../api';
 import type { Frame, Timeline } from '../domain/timeline';
 import ReplayCanvas from './ReplayCanvas.vue';
-import { stageName, executionSource } from '../domain/metrics';
+import { ENGINE_NAME, stageName, executionSource, sanitizeEngineText } from '../domain/metrics';
 const props = defineProps<{ runs: Run[] }>();
 const ws = useWorkspace(),
   app = useApp();
@@ -31,7 +31,7 @@ function status(r: Run) {
   if (r.status === 'failed') return '运行失败';
   const start = r.started_at ? Date.parse(r.started_at) : NaN;
   const engine =
-    app.engine === 'agentsociety' ? 'AgentSociety 2.9.3' : app.engine === 'mock' ? '演示数据' : '';
+    app.engine === 'agentsociety' ? ENGINE_NAME : app.engine === 'mock' ? '演示数据' : '';
   return (
     engine +
     ' 推演中' +
@@ -262,7 +262,7 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
           </div>
         </div>
         <small v-else>{{
-          p.run.failure_reason ||
+          sanitizeEngineText(p.run.failure_reason || '') ||
           (p.run.status === 'completed' ? '正在读取业务事件…' : '完成后将自动回放实际业务事件')
         }}</small>
       </article>

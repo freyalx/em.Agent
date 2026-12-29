@@ -17,6 +17,7 @@ import {
 } from '@lucide/vue';
 import { useApp } from '../store';
 import { createExample, createWarehouseExample } from '../domain/example';
+import { ENGINE_NAME } from '../domain/metrics';
 import { isSample } from '../domain/navigation';
 import {
   cases,
@@ -216,7 +217,7 @@ async function start(sample: Scene) {
       <section id="hero" tabindex="-1">
         <div class="lp-wrap">
           <div class="lp-pitch">
-            <div class="lp-eyebrow">多智能体企业仿真决策平台 · openJiuwen × AgentSociety 2</div>
+            <div class="lp-eyebrow">多智能体企业仿真决策平台 · openJiuwen × {{ ENGINE_NAME }}</div>
             <h1>AI 进入企业后，<br />工作会怎样改变？</h1>
             <p>在同一家模拟企业中，对比不同 AI 引入方案对工作效率、交付质量和员工能力的影响。</p>
             <div class="lp-actions">
@@ -413,7 +414,7 @@ async function start(sample: Scene) {
           ><button @click="modal = 'docs'">使用文档</button
           ><RouterLink to="/login">登录 / 注册</RouterLink>
         </div>
-        <small>算境 · AI 入企沙盘 · em.Agent · 基于 openJiuwen 与 AgentSociety 2 构建</small>
+        <small>算境 · AI 入企沙盘 · em.Agent · 基于 openJiuwen 与 {{ ENGINE_NAME }} 构建</small>
       </div>
     </footer>
     <Modal
