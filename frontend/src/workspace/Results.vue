@@ -5,7 +5,8 @@ import ResultViews from '../components/ResultViews.vue';
 import { ref, computed, inject, watch, onUnmounted, toRef } from 'vue';
 import { api, all, post, date, statuses, type Comparison, type Report } from '../api';
 import { useApp, useWorkspace } from '../store';
-import { measures, mins, metricTitle } from '../domain/insights';
+import InsightText from '../components/InsightText.vue';
+import { loadInsights, measures, mins, metricTitle, type Insights } from '../domain/insights';
 import { ENGINE_NAME, stageName, executionLabel, sanitizeEngineText } from '../domain/metrics';
 import InputNote from './InputNote.vue';
 import Modal from '../components/Modal.vue';
@@ -63,6 +64,23 @@ const analysis = computed(() =>
 const featured = computed(() => analysis.value?.top || []);
 const chart = computed(
   () => analysis.value?.series.find((s) => s.key === detail.value) || featured.value[0],
+);
+const evidenceBank = ref<Insights['evidence_bank']>();
+watch(
+  [trial, category, finished],
+  async ([current, scope, ready], _, cleanup) => {
+    evidenceBank.value = undefined;
+    if (!current || !ready) return;
+    let stale = false;
+    cleanup(() => (stale = true));
+    try {
+      const data = await loadInsights(current, scope);
+      if (!stale) evidenceBank.value = data.evidence_bank;
+    } catch {
+      // Keep the analysis readable even if evidence is unavailable.
+    }
+  },
+  { immediate: true },
 );
 const insight = computed(() =>
   [...ws.conversation]
@@ -510,13 +528,20 @@ defineExpose({ next, saveReport });
         </template>
         <div v-if="runs.length" class="next-reading">
           <div class="kicker"><Sparkles />{{ step === 4 ? '目标达成情况' : '原因分析' }}</div>
-          <div class="insight" v-if="insight">
-            {{ sanitizeEngineText(insight.text.replaceAll('**', '')) }}
-          </div>
+          <InsightText
+            v-if="insight"
+            class="insight"
+            :text="sanitizeEngineText(insight.text)"
+            :bank="evidenceBank"
+          />
           <p v-else-if="ws.answering">助手正在核对本轮指标和任务记录…</p>
-          <p v-else>
-            {{ step === 4 ? comparisonText : '可以请助手对照分工与环节数据，解释差异。' }}
-          </p>
+          <InsightText
+            v-else-if="step === 4"
+            class="insight"
+            :text="comparisonText"
+            :bank="evidenceBank"
+          />
+          <p v-else>可以请助手对照分工与环节数据，解释差异。</p>
           <div class="actions row wrap">
             <button class="btn" :disabled="disabled" @click="interpret">
               {{ step === 5 ? 'AI 深度复盘解读' : insight ? '重新分析' : '请 AI 分析' }}
