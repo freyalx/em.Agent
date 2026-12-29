@@ -45,7 +45,7 @@ test('工作台取消和确认删除，刷新后仍可整卡打开保留的项�
     });
     expect(response.ok()).toBeTruthy();
   }
-  await page.goto('/');
+  await page.goto('/workbench');
   const remove = button(page, '删除项目 ' + target);
   const dialog = page.getByRole('dialog');
   const total = count(page, '我的项目');
@@ -56,7 +56,7 @@ test('工作台取消和确认删除，刷新后仍可整卡打开保留的项�
   await expect(remove).toHaveCSS('color', 'rgb(180, 35, 24)');
   await capture(page, '01_home_delete_button');
   await remove.click();
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/workbench');
   await expect(dialog).toContainText('确认删除项目「' + target + '」？');
   await expect(dialog).toContainText('AI 对话与已保存报告，且无法恢复');
   await capture(page, '02_delete_confirm_modal');
@@ -93,7 +93,7 @@ test('工作台取消和确认删除，刷新后仍可整卡打开保留的项�
 test('删除期间无法关闭，项目忙时保留弹窗和错误原因', async ({ page }) => {
   const created = await page.request.post('/api/v1/projects', { data: { name: '模拟中' } });
   const { id } = await created.json();
-  await page.goto('/');
+  await page.goto('/workbench');
   await button(page, '删除项目 模拟中').click();
   const message = '该项目有正在运行的模拟或 AI 生成任务，请等待完成后再删除';
   let release!: () => void;
@@ -118,7 +118,7 @@ test('删除期间无法关闭，项目忙时保留弹窗和错误原因', async
 });
 
 test('我的页面删除含报告的项目后同步刷新两个列表', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/workbench');
   await button(page, '创建客服示例').click();
   await button(page, '模拟对比').click();
   await button(page, '确认条件并启动仿真').click();

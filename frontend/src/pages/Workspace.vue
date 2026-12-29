@@ -228,7 +228,7 @@ function showChat() {
       ><Header compact />
       <div v-if="!ws.ready" class="empty">
         <p>{{ err || '正在打开工作区…' }}</p>
-        <RouterLink v-if="err" class="btn" to="/">返回工作台</RouterLink>
+        <RouterLink v-if="err" class="btn" to="/workbench">返回工作台</RouterLink>
       </div>
       <div v-else class="workspace">
         <section class="stage">

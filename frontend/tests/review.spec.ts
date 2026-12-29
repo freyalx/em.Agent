@@ -11,7 +11,7 @@ async function warehouse(page: Page) {
     data: { email: randomUUID() + '@example.org', password: randomUUID(), nickname: '林主管' },
   });
   expect(account.ok()).toBeTruthy();
-  await page.goto('/');
+  await page.goto('/workbench');
   await button(page, '体验仓储案例（推荐）').click();
   await expect(page.locator('.guide')).toContainText('120 单');
 }

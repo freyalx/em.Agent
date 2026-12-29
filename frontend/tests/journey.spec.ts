@@ -708,7 +708,7 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     });
     expect(account.ok()).toBeTruthy();
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.goto('/');
+    await page.goto('/workbench');
     async function evidence(name: string) {
       const dir = process.env.EM_WORKBENCH_2_EVIDENCE;
       if (!dir) return;
@@ -914,7 +914,7 @@ test('本机 Codex 模式可选择模型和推理强度，测试与启用请求�
           : { ...local, ...body, display_name: body.model, has_override: true },
     });
   });
-  await page.goto('/');
+  await page.goto('/workbench');
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await click('创建客服示例');
   await page.locator('.model-card').click();

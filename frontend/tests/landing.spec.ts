@@ -1,0 +1,276 @@
+import { test, expect, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+
+test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+const enter = (page: Page) => page.locator('.lp-nav').getByRole('link', { name: '进入工作台' });
+const evidence = process.env.EM_WORKBENCH_3_EVIDENCE;
+async function capture(page: Page, name: string, fullPage = false) {
+  if (!evidence) return;
+  await page.mouse.move(2, 4);
+  await page.screenshot({ path: join(evidence, name + '.png'), animations: 'disabled', fullPage });
+}
+async function frame(page: Page, first: string, last = first) {
+  const height = await page.evaluate(
+    ([start, end]) => {
+      const a = document.querySelector(start)!.getBoundingClientRect();
+      const b = document.querySelector(end)!.getBoundingClientRect();
+      return Math.ceil(b.bottom - a.top + 76);
+    },
+    [first, last],
+  );
+  await page.setViewportSize({ width: 1440, height });
+  await page.locator(first).evaluate((node) => node.scrollIntoView());
+  await expect(page.locator('.lp-nav')).toHaveClass(/scrolled/);
+}
+
+test('访客官网、吸顶导航、键盘与部门联动', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await expect(page.locator('h1')).toHaveText('AI 进入企业后，工作会怎样改变？');
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.toast.failure')).toHaveCount(0);
+  const nav = page.locator('.lp-nav');
+  await expect(nav).toHaveCSS('height', '76px');
+  await expect(page.locator('.lp-enterprise [role=button]')).toHaveCount(4);
+  await expect(page.getByRole('img', { name: 'AI 中枢已接入' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await capture(page, '01_landing_hero_1440');
+  const trigger = button(page, '沙盘场景');
+  await trigger.click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  if (evidence)
+    await page.screenshot({
+      path: join(evidence, '02_landing_nav_dropdown.png'),
+      animations: 'disabled',
+    });
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(tab(page, '电商仓储 · 出库审核')).toHaveAttribute('aria-selected', 'true');
+  await expect(nav).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(nav).toHaveCSS('position', 'sticky');
+  await nav.getByText('首页', { exact: true }).click();
+  await trigger.hover();
+  await expect(menu).toBeVisible();
+  await page.locator('h1').click();
+  await expect(menu).toBeHidden();
+  await tab(page, '纯人工基线').click();
+  await expect(page.getByRole('img', { name: 'AI 中枢休眠' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('img', { name: 'AI 中枢已接入' })).toBeVisible();
+  await button(page, '仓储出库部').hover();
+  await expect(page.locator('.lp-info')).toContainText('单证分拣');
+  await button(page, '客户服务部').click();
+  await expect(tab(page, '客户服务场景')).toHaveAttribute('aria-selected', 'true');
+  await button(page, '研发交付部').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.lp-card.highlighted')).toContainText('研发与人才');
+  await tab(page, '团队视角').click();
+  await button(page, '组织与人才部').press('Space');
+  await expect(tab(page, '员工视角')).toHaveAttribute('aria-selected', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('两类企业的任务路径、岗位压力和四项指标随方案联动', async ({ page }) => {
+  await page.goto('/');
+  await button(page, '查看推演流程').click();
+  const metrics = page.locator('.lp-metrics b');
+  const ai = page.locator('.lp-simulation [aria-label^="AI 处理节点"]');
+  await expect(page.locator('.lp-division')).toContainText('人工阅读工单');
+  await expect(ai).toContainText('未启用');
+  await expect(metrics).toHaveText(['17.26 分', '93.06%', '0.51 分', '¥2400.00']);
+  await frame(page, '#scenarios');
+  await capture(page, '03_landing_scenarios_1440');
+  await button(page, '在线试推演').first().click();
+  await tab(page, 'AI 辅助').click();
+  await expect(page.locator('.lp-division')).toContainText('AI 生成草稿');
+  await expect(ai).toContainText('89 单');
+  await expect(metrics).toHaveText(['9.16 分', '45.00%', '1.42 分', '¥2410.68']);
+  await frame(page, '#schemes');
+  await capture(page, '04_landing_scheme_service_ai');
+  await tab(page, 'AI 主办').click();
+  await expect(page.locator('.lp-division')).toContainText('人工处理异常情况');
+  await expect(ai).toContainText('主办');
+  await expect(metrics).toHaveText(['9.88 分', '25.83%', '2.97 分', '¥2414.52']);
+  await tab(page, '电商仓储 · 出库审核').click();
+  await expect(ai).toContainText('未启用');
+  await tab(page, 'AI 辅助（50% 预审）').click();
+  await expect(metrics.first()).toContainText('8.34');
+  await tab(page, 'AI 主办（100% 全量预审）').click();
+  await expect(page.getByRole('img', { name: '复核员 · 排队瓶颈' })).toContainText('峰值 9 件');
+  await expect(page.locator('.lp-simulation')).toContainText('96 单集中复核');
+  await expect(metrics).toHaveText(['10.19 分', '10.00%', '5.79 分', '¥1219.20']);
+  await frame(page, '#schemes');
+  await capture(page, '05_landing_scheme_warehouse_bottleneck');
+});
+
+test('组织视角、两组实测图表、只读报告及使用文档', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.lp-list')).toContainText('新人成长路径');
+  await tab(page, '团队视角').click();
+  await expect(page.locator('.lp-list')).toContainText('复核闸口');
+  await tab(page, '企业视角').click();
+  await expect(page.locator('.lp-list')).toContainText('整班综合预算');
+  await tab(page, '员工视角').click();
+  await expect(page.locator('.lp-chart')).toContainText('35.45');
+  await frame(page, '#impacts', '#cases');
+  await capture(page, '06_landing_impacts_and_cases');
+  await tab(page, '班次排队趋势').click();
+  await page.locator('.lp-point').nth(7).hover();
+  await expect(page.getByRole('tooltip')).toContainText('49.40 分钟');
+  await tab(page, '核心指标对照').click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('.lp-nav').getByText('示例报告').click();
+  const open = button(page, '预览示例决策报告'),
+    dialog = page.getByRole('dialog');
+  await open.click();
+  await expect(dialog).toContainText('¥668.10');
+  await expect(dialog).toContainText('task-50');
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await capture(page, '07_landing_report_modal');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await tab(page, '案例 B · 门店技术支持').click();
+  await expect(page.locator('.lp-case')).toContainText('94.2%');
+  await tab(page, '班次排队趋势').click();
+  await page.locator('.lp-point').first().focus();
+  await expect(page.getByRole('tooltip')).toContainText('0.00 分钟');
+  await open.click();
+  await expect(dialog).toContainText('13.14 分钟');
+  await expect(dialog).toContainText('task-39');
+  await button(page, '关闭').click();
+  await frame(page, '#methodology', 'footer');
+  await capture(page, '08_landing_tech_and_footer');
+  await button(page, '查看使用文档').click();
+  await expect(dialog).toContainText('CSV');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  await expect(page.locator('#hero')).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator('.lp-nav')).not.toHaveClass(/scrolled/);
+  await capture(page, '09_landing_fullpage_1440', true);
+});
+
+async function register(page: Page) {
+  await button(page, '立即注册').click();
+  await page.getByPlaceholder('怎么称呼你？').fill('沈经理');
+  await page.getByPlaceholder('输入邮箱地址').fill(randomUUID() + '@example.org');
+  await page.getByPlaceholder('至少 8 位字符').fill(randomUUID());
+  await button(page, '注册并进入').click();
+}
+
+test('登录后进入工作台，官网昵称、工作台链接与已登录示例直达', async ({ page }) => {
+  await page.goto('/');
+  await enter(page).click();
+  await expect(page).toHaveURL('/login?redirect=%2Fworkbench');
+  await register(page);
+  await expect(page).toHaveURL('/workbench');
+  await page.locator('.tabs').getByText('官网首页').click();
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.lp-user')).toHaveText('沈经理');
+  await enter(page).click();
+  await expect(page).toHaveURL('/workbench');
+  await page.locator('.brand').click();
+  await button(page, '体验示例沙盘').click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/4$/);
+  await page.getByRole('link', { name: '全部项目' }).click();
+  await expect(page).toHaveURL('/workbench');
+  await expect(page.locator('.project-card')).toHaveCount(1);
+  await page.goto('/');
+  await button(page, '启动真实项目').first().click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/1$/);
+});
+
+for (const [sample, step] of [
+  ['service', 1],
+  ['warehouse', 4],
+] as const) {
+  test('访客注册后一次性创建示例 · ' + sample, async ({ page }) => {
+    await page.goto('/');
+    if (sample === 'warehouse') await button(page, '体验示例沙盘').click();
+    else await button(page, '启动真实项目').first().click();
+    await expect(page).toHaveURL('/login?redirect=%2Fworkbench&sample=' + sample);
+    await register(page);
+    await expect(page).toHaveURL(new RegExp('/projects/[^/]+/' + step + '$'));
+    await page.goBack();
+    await expect(page).toHaveURL('/workbench');
+    await page.reload();
+    await expect(page.locator('.project-card')).toHaveCount(1);
+  });
+}
+
+test('受保护页面回跳、登录品牌入口与非法 redirect 和 sample', async ({ page }) => {
+  await page.goto('/me');
+  await expect(page).toHaveURL('/login?redirect=%2Fme');
+  await page.locator('.brand').click();
+  await expect(page).toHaveURL('/');
+  await page.goto('/me');
+  await register(page);
+  await expect(page).toHaveURL('/me');
+  for (const url of [
+    '//outside.invalid',
+    'https://outside.invalid',
+    '/login',
+    '/\\outside.invalid',
+  ]) {
+    await page.goto('/login?redirect=' + encodeURIComponent(url));
+    await expect(page).toHaveURL('/workbench');
+  }
+  await page.goto('/login?redirect=%2Fme');
+  await expect(page).toHaveURL('/me');
+  await page.goto('/workbench?sample=invalid');
+  await expect(page.locator('.home')).toBeVisible();
+  await expect(page.locator('.project-card')).toHaveCount(0);
+});
+
+test('三档桌面屏宽全页、各区块及切换后的沙盘零横向溢出', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('h1')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [
+    [1280, 800],
+    [1440, 900],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const scene of ['客户服务场景', '电商仓储 · 出库审核']) {
+      await tab(page, scene).click();
+      await page.getByRole('tablist', { name: '引入方案' }).getByRole('tab').last().click();
+      const overflows = await page
+        .locator(
+          'html,body,.landing-page,.lp-nav,.lp-wrap,main,main section,.lp-panel,.lp-enterprise,.lp-impacts,.lp-simulation,.lp-chart,.lp-pillars,footer',
+        )
+        .evaluateAll((nodes) =>
+          nodes
+            .filter((n) => n.scrollWidth !== n.clientWidth)
+            .map((n) => [n.id || n.className || n.tagName, n.scrollWidth - n.clientWidth]),
+        );
+      expect(overflows, width + '×' + height + ' · ' + scene).toEqual([]);
+    }
+  }
+});
+
+test('默认动效启用时管线持续流转，滚动后可切换行业案例', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const particle = page.locator('#hero .lp-particle').first();
+  await expect(particle).toHaveCSS('animation-name', 'lp-travel');
+  const position = () => particle.evaluate((n) => getComputedStyle(n).offsetDistance);
+  const initial = await position();
+  await expect.poll(position).not.toBe(initial);
+  await button(page, '沙盘场景').click();
+  await page.getByRole('menuitem', { name: '门店技术支持' }).click();
+  await expect(page.locator('#cases')).toHaveClass(/lp-revealed/);
+  await expect(tab(page, '案例 B · 门店技术支持')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('menu')).toBeHidden();
+});

@@ -8,6 +8,7 @@ import {
   ChevronDown,
   UserRound,
   LogOut,
+  Globe,
   LayoutGrid,
 } from '@lucide/vue';
 import { all, post, type Trial } from '../api';
@@ -28,7 +29,7 @@ async function logout() {
 function switchTo(e: Event) {
   const id = (e.target as HTMLSelectElement).value,
     p = app.projects.find((v) => v.id === id);
-  void router.push(p ? '/projects/' + p.id + '/' + p.step : '/');
+  void router.push(p ? '/projects/' + p.id + '/' + p.step : '/workbench');
 }
 async function tasks() {
   jobs.value = await all<Trial>('experiments?status=running');
@@ -52,7 +53,8 @@ onMounted(tasks);
       /></label>
     </div>
     <div v-if="!compact" class="tabs">
-      <RouterLink to="/">工作台</RouterLink><RouterLink to="/me">我的</RouterLink>
+      <RouterLink to="/">官网首页</RouterLink><RouterLink to="/workbench">工作台</RouterLink
+      ><RouterLink to="/me">我的</RouterLink>
     </div>
     <div class="row ml tools">
       <button
@@ -76,7 +78,8 @@ onMounted(tasks);
     <template v-if="panel === 'user'"
       ><div class="veil" @click="panel = ''"></div>
       <div class="drop">
-        <RouterLink to="/" @click="panel = ''"><LayoutGrid />工作台</RouterLink
+        <RouterLink to="/" @click="panel = ''"><Globe />官网首页</RouterLink
+        ><RouterLink to="/workbench" @click="panel = ''"><LayoutGrid />工作台</RouterLink
         ><RouterLink to="/me" @click="panel = ''"><UserRound />我的</RouterLink
         ><button @click="logout"><LogOut />退出登录</button>
       </div></template

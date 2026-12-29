@@ -33,6 +33,7 @@ import { useApp } from '../store';
 import Header from '../components/Header.vue';
 import Modal from '../components/Modal.vue';
 import ReportView from '../components/ReportView.vue';
+import { isSample } from '../domain/navigation';
 import { createExample, createWarehouseExample } from '../domain/example';
 const app = useApp(),
   route = useRoute(),
@@ -150,6 +151,16 @@ function create(sample?: 'service' | 'warehouse') {
     await router.push('/projects/' + project.id + (sample === 'warehouse' ? '/4' : '/1'));
   });
 }
+watch(
+  () => [route.path, route.query.sample] as const,
+  async ([path, sample]) => {
+    if (path === '/workbench' && isSample(sample)) {
+      // Consume the intent before making any requests so reload/back cannot replay it.
+      if (!(await router.replace('/workbench'))) await create(sample);
+    }
+  },
+  { immediate: true },
+);
 watch(selected, async (id, _, onCleanup) => {
   detailStatus.value = '';
   if (!id) return;

@@ -53,7 +53,7 @@ const modelTitle = computed(
 <template>
   <aside class="rail" aria-label="项目资产" :class="{ compact: collapsed }">
     <div class="rail-head">
-      <RouterLink to="/" class="brand" title="AI 入企沙盘" aria-label="AI 入企沙盘">
+      <RouterLink to="/workbench" class="brand" title="AI 入企沙盘" aria-label="AI 入企沙盘">
         <img src="/mark.svg" alt="" /><b>AI 入企沙盘</b>
       </RouterLink>
       <button
@@ -68,7 +68,7 @@ const modelTitle = computed(
     </div>
     <div class="assets">
       <nav aria-label="全局导航">
-        <RouterLink to="/" title="全部项目" aria-label="全部项目"
+        <RouterLink to="/workbench" title="全部项目" aria-label="全部项目"
           ><FolderKanban /><span>全部项目</span></RouterLink
         >
         <RouterLink to="/me" title="我的报告" aria-label="我的报告"
