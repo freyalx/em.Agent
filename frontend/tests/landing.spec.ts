@@ -334,12 +334,20 @@ test('算境品牌贯穿官网、登录、工作台与项目侧栏', async ({ pa
   await expect(page.locator('.lp-eyebrow')).toHaveText(
     '多智能体企业仿真决策平台 · openJiuwen × em.Sim',
   );
-  const engine = page.locator('.lp-pillars article').nth(1);
-  await expect(engine.locator('h3')).toHaveText('em.Sim');
-  await expect(engine.locator('b')).toHaveText('组织级仿真引擎');
-  await expect(page.locator('footer')).toContainText(
-    title + ' · em.Agent · 基于 openJiuwen 与 em.Sim 构建',
-  );
+  const pillars = page.locator('.lp-pillars article');
+  await expect(pillars.locator('h3')).toHaveText([
+    '多智能体专家团',
+    '组织级仿真引擎',
+    '全流程可信验证与增量演进',
+  ]);
+  await expect(pillars.nth(1).locator('b')).toHaveText('em.Sim');
+  const subtitle = page.locator('footer .lp-logo small');
+  await expect(subtitle).toHaveCSS('padding-top', '0px');
+  await expect(subtitle).toHaveCSS('border-top-width', '0px');
+  const copyright = page.locator('footer .lp-wrap > small');
+  await expect(copyright).toHaveCSS('border-top-width', '1px');
+  await expect(copyright).toHaveCSS('padding-top', '22px');
+  await expect(copyright).toHaveText(title + ' · em.Agent · 基于 openJiuwen 与 em.Sim 构建');
   await expect(page.locator('body')).not.toContainText(/agentsociety|2\.9\.3/i);
   await checkWidths('.landing-page,.lp-nav,footer', '01_landing_brand');
   await page.setViewportSize({ width: 600, height: 800 });
