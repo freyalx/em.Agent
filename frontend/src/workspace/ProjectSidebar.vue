@@ -15,7 +15,7 @@ import {
   ChevronRight,
 } from '@lucide/vue';
 import { useApp, useWorkspace } from '../store';
-import { statuses, type Doc } from '../api';
+import { effortLabel, statuses, type Doc } from '../api';
 import ModelBrandIcon from '../components/ModelBrandIcon.vue';
 import DocPreview from '../components/DocPreview.vue';
 
@@ -40,7 +40,14 @@ const staffing = computed(() => {
 const history = computed(() =>
   [...ws.trials].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4),
 );
-const modelTitle = computed(() => '当前模型：' + app.activeModelLabel + '（点击切换模型）');
+const effort = computed(() => effortLabel(app.activeModel?.reasoning_effort));
+const modelTitle = computed(
+  () =>
+    '当前模型：' +
+    app.activeModelLabel +
+    (effort.value ? ' · 推理：' + effort.value : '') +
+    '（点击切换模型）',
+);
 </script>
 
 <template>
@@ -189,6 +196,7 @@ const modelTitle = computed(() => '当前模型：' + app.activeModelLabel + '�
       <span class="current-model">
         <ModelBrandIcon :family="app.activeModel?.family" />
         <b class="truncate">{{ app.activeModelLabel }}</b>
+        <span v-if="effort && !collapsed" class="effort-badge">{{ effort }}</span>
         <i class="dot" :class="{ completed: app.provider !== 'offline' }" />
         <small>{{
           app.provider === 'offline' ? '离线' : app.provider === 'codex_cli' ? '本机' : 'API'
@@ -426,6 +434,14 @@ p {
 .rail .vendors svg:not(.waves) {
   width: 0.86rem;
   height: 0.86rem;
+}
+.current-model:has(.effort-badge) {
+  gap: 0.23rem;
+  font-size: 0.79rem;
+  --badge-size: 1.2rem;
+}
+.current-model .effort-badge {
+  padding-inline: 0.31rem;
 }
 .current-model .dot {
   width: 0.4rem;

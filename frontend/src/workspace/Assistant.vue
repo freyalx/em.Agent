@@ -24,6 +24,7 @@ import {
 } from '@lucide/vue';
 import {
   api,
+  effortLabel,
   all,
   post,
   patch,
@@ -41,6 +42,7 @@ const app = useApp(),
   ws = useWorkspace(),
   flush = inject<() => Promise<void>>('flush')!;
 const prepareChat = inject<() => Promise<boolean>>('prepareChat')!;
+const effort = computed(() => effortLabel(app.activeModel?.reasoning_effort));
 const entry = ref<HTMLTextAreaElement>();
 function focus() {
   entry.value?.focus();
@@ -820,7 +822,11 @@ async function apply(c: Card, skip = false) {
         @click="app.modelPicker = true"
       >
         <ModelBrandIcon :family="app.activeModel?.family" />
-        <span class="truncate">{{ app.activeModelLabel }}</span><ChevronDown /></button
+        <span class="truncate">{{ app.activeModelLabel }}</span>
+        <span v-if="effort" class="effort-badge" :aria-label="'推理强度：' + effort">{{
+          effort
+        }}</span>
+        <ChevronDown /></button
       ><button class="icon ml" aria-label="收起 AI 助手" @click="emit('close')">
         <ChevronsRight />
       </button>

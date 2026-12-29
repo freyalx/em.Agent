@@ -73,9 +73,9 @@ def _safe_text(chunks, key):
 
 def _http(settings, system, context, stream, choice, timeout):
     path = urlsplit(settings.llm_url).path.rstrip("/")
+    family = getattr(settings, "llm_family", "")
     anthropic = path.endswith("/v1/messages") or (
-        getattr(settings, "llm_family", "") == "claude"
-        and not path.endswith("/chat/completions")
+        family == "claude" and not path.endswith("/chat/completions")
     )
     payload = {
         "model": settings.llm_model,
@@ -98,6 +98,20 @@ def _http(settings, system, context, stream, choice, timeout):
         if not anthropic:
             payload["response_format"] = {"type": "json_object"}
             if effort := os.getenv("EM_REVIEW_REASONING_EFFORT"):
+                payload["reasoning_effort"] = effort
+    else:
+        effort = getattr(settings, "llm_reasoning_effort", "auto")
+        if effort in ("low", "medium", "high", "xhigh"):
+            if anthropic:
+                payload["output_config"] = {
+                    "effort": "max" if effort == "xhigh" else effort
+                }
+            elif family == "deepseek":
+                payload["thinking"] = {"type": "enabled"}
+                payload["reasoning_effort"] = "max" if effort == "xhigh" else effort
+            else:
+                if family == "qwen":
+                    payload["enable_thinking"] = True
                 payload["reasoning_effort"] = effort
     with httpx.stream(
         "POST",

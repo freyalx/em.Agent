@@ -379,11 +379,24 @@ export function download(data: unknown, name: string) {
 }
 
 export type ModelFamily = 'qwen' | 'deepseek' | 'gpt' | 'gemini' | 'claude' | 'custom';
+export type ReasoningEffort = 'auto' | 'low' | 'medium' | 'high' | 'xhigh';
+export type ModelOption = { id: string; label: string; badge?: string; note?: string };
+export const reasoningEfforts = [
+  { value: 'auto', label: '自动', short: '自动', hint: '沿用模型默认策略' },
+  { value: 'low', label: '低', short: '低', hint: '响应更快、消耗更低' },
+  { value: 'medium', label: '中', short: '中', hint: '速度与推理深度均衡' },
+  { value: 'high', label: '高', short: '高', hint: '适合复杂建模与方案推演' },
+  { value: 'xhigh', label: '超高', short: '超高', hint: '最深思考深度，耗时较长' },
+] as const;
+export function effortLabel(value?: ReasoningEffort) {
+  return value && value !== 'auto' ? reasoningEfforts.find((e) => e.value === value)?.short : '';
+}
 export type ModelPreset = {
   family: ModelFamily;
   name: string;
   default_model: string;
   models: string[];
+  model_options?: ModelOption[];
   api_url: string;
 };
 export type ActiveModel = {
@@ -397,5 +410,7 @@ export type ActiveModel = {
   key_hint: string | null;
   codex_available: boolean;
   codex_model: string;
+  reasoning_effort: ReasoningEffort;
+  has_override: boolean;
   presets: ModelPreset[];
 };

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from app.modules.zpj_contracts import ContractError
 from fastapi import Request
 
-from .runtime import codex_name
+from .runtime import codex_effort, codex_name
 
 _slots = BoundedSemaphore(2)
 _LOCAL = {"127.0.0.1", "::1", "localhost"}
@@ -88,6 +88,9 @@ def _command(settings):
     model = codex_name(settings, default="")
     if model:
         args.extend(["--model", model])
+    effort = codex_effort(settings)
+    if effort != "auto":
+        args.extend(["-c", f'model_reasoning_effort="{effort}"'])
     return [*args, "-"]
 
 

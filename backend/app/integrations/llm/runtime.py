@@ -11,11 +11,18 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
-from app.core.config import Settings
+from app.core.config import ReasoningEffort, Settings, normalize_effort
 from app.modules.zpj_contracts import Schema, ValidationError
 from pydantic import Field, SecretStr
 
 Family = Literal["qwen", "deepseek", "gpt", "gemini", "claude", "custom"]
+
+
+class ModelOption(Schema):
+    id: str
+    label: str
+    badge: str = ""
+    note: str = ""
 
 
 class Preset(Schema):
@@ -23,15 +30,18 @@ class Preset(Schema):
     name: str
     default_model: str
     models: list[str]
+    model_options: list[ModelOption]
     api_url: str
 
 
-def preset(family, name, url, *models):
+def preset(family, name, url, *options: ModelOption):
+    models = [option.id for option in options]
     return Preset(
         family=family,
         name=name,
         api_url=url,
-        models=list(models),
+        models=models,
+        model_options=list(options),
         default_model=models[0] if models else "",
     )
 
@@ -41,36 +51,91 @@ PRESETS = [
         "qwen",
         "Qwen / 通义千问",
         "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-        "qwen4-max",
-        "qwen4-35b-a3b",
+        ModelOption(
+            id="qwen4-max",
+            label="Qwen4 Max",
+            badge="最新",
+            note="旗舰 2.4T MoE · 1M 上下文 · 深度推理",
+        ),
+        ModelOption(
+            id="qwen4-35b-a3b",
+            label="Qwen4 35B-A3B",
+            badge="最新",
+            note="Qwen4 开源稀疏 MoE · 轻快高效",
+        ),
+        ModelOption(
+            id="qwen3.8-max", label="Qwen3.8 Max", note="前代旗舰 · 多模态与复杂推演"
+        ),
+        ModelOption(
+            id="qwen3.8-flash",
+            label="Qwen3.8 Flash",
+            note="稀疏注意力高速主力 · 低成本",
+        ),
+        ModelOption(
+            id="qwen3.7-max", label="Qwen3.7 Max", note="长周期 Agent 推理旗舰"
+        ),
     ),
     preset(
         "deepseek",
         "DeepSeek",
         "https://api.deepseek.com/chat/completions",
-        "deepseek-v4-pro",
-        "deepseek-flash",
+        ModelOption(
+            id="deepseek-v4-pro",
+            label="DeepSeek-V4 Pro",
+            badge="旗舰",
+            note="原生 API 旗舰 · 复杂推理与代码",
+        ),
+        ModelOption(
+            id="deepseek-flash",
+            label="DeepSeek-V4.1 Flash",
+            badge="最新",
+            note="原生 API 主力（底层 V4.1-Flash-1214）",
+        ),
+        ModelOption(
+            id="deepseek-v4-flash",
+            label="DeepSeek-V4 Flash",
+            note="原生 API 兼容路由（自动指向 V4.1 Flash）",
+        ),
+        ModelOption(
+            id="deepseek-v3.2",
+            label="DeepSeek-V3.2",
+            note="思考模式原生工具调用（兼容网关/私有部署）",
+        ),
+        ModelOption(
+            id="deepseek-v3.1",
+            label="DeepSeek-V3.1",
+            note="混合思考架构（兼容网关/私有部署）",
+        ),
     ),
     preset(
         "gpt",
         "GPT / OpenAI",
         "https://api.openai.com/v1/chat/completions",
-        "gpt-6.3-astra",
-        "gpt-6.2-sol",
+        ModelOption(id="gpt-6.3-astra", label="GPT-6.3 Astra", badge="最新"),
+        ModelOption(id="gpt-6.2-astra", label="GPT-6.2 Astra"),
+        ModelOption(id="gpt-6.2-sol", label="GPT-6.2 Sol"),
+        ModelOption(id="gpt-6.1-terra", label="GPT-6.1 Terra"),
+        ModelOption(id="gpt-6.1-sol", label="GPT-6.1 Sol"),
+        ModelOption(id="gpt-6-astra", label="GPT-6 Astra"),
+        ModelOption(id="gpt-6-sol", label="GPT-6 Sol"),
+        ModelOption(id="gpt-6-luna", label="GPT-6 Luna"),
+        ModelOption(id="gpt-5.6-luna", label="GPT-5.6 Luna"),
     ),
     preset(
         "gemini",
         "Gemini",
         "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        "gemini-4-neon",
-        "gemini-4-carbon",
+        ModelOption(id="gemini-4-neon", label="Gemini Neon", badge="最新"),
+        ModelOption(id="gemini-4-carbon", label="Gemini Carbon"),
+        ModelOption(id="gemini-helium", label="Gemini Helium", badge="最新"),
+        ModelOption(id="gemini-4-hydrogen", label="Gemini Hydrogen"),
     ),
     preset(
         "claude",
         "Claude / Claude Code",
         "https://api.anthropic.com/v1/messages",
-        "claude-opus-5-6",
-        "claude-sonnet-5-6",
+        ModelOption(id="claude-opus-5-6", label="Claude Opus 5.6"),
+        ModelOption(id="claude-sonnet-5-6", label="Claude Sonnet 5.6"),
     ),
     preset("custom", "自定义 API", ""),
 ]
@@ -79,6 +144,7 @@ PRESETS = [
 class Selection(Schema):
     mode: Literal["default", "codex_cli", "http"]
     family: Family | None = None
+    reasoning_effort: ReasoningEffort = "auto"
     model: str = Field(default="", max_length=256)
     api_url: str = Field(default="", max_length=2048)
     api_key: SecretStr | None = Field(default=None, max_length=4096, repr=False)
@@ -95,6 +161,8 @@ class ActiveModelView(Schema):
     key_hint: str | None
     codex_available: bool
     codex_model: str
+    reasoning_effort: ReasoningEffort = "auto"
+    has_override: bool = False
     presets: list[Preset] = PRESETS
 
 
@@ -105,6 +173,7 @@ class RuntimeModelConfig:
     model: str
     url: str = ""
     key: str = field(default="", repr=False)
+    reasoning_effort: ReasoningEffort = "auto"
 
     def apply(self, base: Settings) -> Settings:
         return replace(
@@ -114,7 +183,10 @@ class RuntimeModelConfig:
             llm_url=self.url,
             llm_model=self.model,
             llm_key=self.key,
-            codex_model=self.model if self.provider == "codex_cli" else "",
+            llm_reasoning_effort=self.reasoning_effort,
+            codex_model=(self.model or base.codex_model)
+            if self.provider == "codex_cli"
+            else "",
         )
 
 
@@ -124,23 +196,30 @@ def resolve_settings(app_state, user_id) -> Settings:
     return active.apply(app_state.settings) if active else app_state.settings
 
 
-def codex_name(settings, *, default="GPT · Codex 默认"):
-    if settings.codex_model.strip():
-        return settings.codex_model.strip()
+def _codex_setting(name: str) -> str:
     path = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
     try:
         with path.open(encoding="utf-8") as config:
             for line in config:
                 if line.lstrip().startswith("["):
                     break
-                if re.match(r"^\s*model\s*=", line):
-                    value = tomllib.loads(line)["model"]
-                    if isinstance(value, str) and value.strip():
-                        return value.strip()
-                    break
+                if re.match(rf"^\s*{name}\s*=", line):
+                    value = tomllib.loads(line)[name]
+                    return value.strip() if isinstance(value, str) else ""
     except (OSError, ValueError):
         pass
-    return default
+    return ""
+
+
+def codex_name(settings, *, default="GPT · Codex 默认"):
+    return settings.codex_model.strip() or _codex_setting("model") or default
+
+
+def codex_effort(settings) -> ReasoningEffort:
+    effort = normalize_effort(settings.llm_reasoning_effort)
+    if effort == "auto" and settings.provider == "codex_cli":
+        return normalize_effort(_codex_setting("model_reasoning_effort"))
+    return effort
 
 
 def endpoint(raw: str, family: Family) -> str:
@@ -203,7 +282,9 @@ def configure(body: Selection, previous: RuntimeModelConfig | None):
     if model.startswith("-") or any(ord(ch) < 32 for ch in model):
         raise ValidationError(message="请检查模型 ID")
     if body.mode == "codex_cli":
-        return RuntimeModelConfig("codex_cli", "gpt", model)
+        return RuntimeModelConfig(
+            "codex_cli", "gpt", model, reasoning_effort=body.reasoning_effort
+        )
     if not body.family or not model:
         raise ValidationError(message="请选择模型家族并填写模型 ID")
     url = endpoint(body.api_url, body.family)
@@ -220,7 +301,9 @@ def configure(body: Selection, previous: RuntimeModelConfig | None):
         or key == model
     ):
         raise ValidationError(message="请检查 API Key，只能在密钥框中填写")
-    return RuntimeModelConfig("http", body.family, model, url, key)
+    return RuntimeModelConfig(
+        "http", body.family, model, url, key, body.reasoning_effort
+    )
 
 
 def describe(base: Settings, override: RuntimeModelConfig | None) -> ActiveModelView:
@@ -270,4 +353,6 @@ def describe(base: Settings, override: RuntimeModelConfig | None) -> ActiveModel
         key_hint=hint,
         codex_available=local,
         codex_model=codex,
+        has_override=override is not None,
+        reasoning_effort=codex_effort(cfg) if cfg.provider != "offline" else "auto",
     )
