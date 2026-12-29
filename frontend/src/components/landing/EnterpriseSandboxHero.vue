@@ -28,7 +28,7 @@ const routes = [
 <template>
   <div class="lp-enterprise" :class="{ connected: mode }">
     <div class="lp-control">
-      <b><i class="lp-lamp"></i>模拟企业拓扑沙盘</b
+      <b><i class="lp-lamp"></i>企业沙盘</b
       ><LandingTabs v-model="mode" label="沙盘模式" :options="['纯人工基线', 'AI 协同接入']" />
     </div>
     <svg viewBox="0 0 680 490" aria-label="企业部门与 AI 协作管线">
@@ -47,8 +47,8 @@ const routes = [
           />
         </pattern>
         <linearGradient id="tower" x2="0" y2="1">
-          <stop stop-color="#00b8d9" />
-          <stop offset="1" stop-color="#0055ff" />
+          <stop stop-color="#006ea7" />
+          <stop offset="1" stop-color="#0052d9" />
         </linearGradient>
       </defs>
       <g transform="translate(340 48)">
@@ -164,23 +164,77 @@ const routes = [
         <g
           :transform="`translate(${layout[dept.id][0]} ${layout[dept.id][1]}) scale(${dept.id === 'people' ? 0.83 : 1})`"
         >
+          <ellipse
+            class="lp-department-ring"
+            cy="5"
+            rx="106"
+            ry="61"
+            fill="transparent"
+            stroke="#00a4ff"
+            stroke-width="2"
+          />
           <DepartmentScene :kind="dept.id" class="lp-building" />
         </g>
         <g :transform="`translate(${layout[dept.id][2]} ${layout[dept.id][3]})`">
-          <rect x="-63" y="-18" width="126" height="36" rx="8" fill="white" stroke="#c0d7f7" />
-          <circle cx="-51" r="4" fill="#0055ff" />
-          <text x="6" y="6" text-anchor="middle" font-weight="600" font-size="16" fill="#173765">
-            {{ dept.name }}
-          </text>
+          <g class="lp-department-card">
+            <rect x="-63" y="-18" width="126" height="36" rx="8" fill="white" stroke="#c0d7f7" />
+            <circle cx="-51" r="4" fill="#0055ff" />
+            <text x="6" y="6" text-anchor="middle" font-weight="600" font-size="16" fill="#111827">
+              {{ dept.name }}
+            </text>
+          </g>
         </g>
       </g>
     </svg>
     <button class="lp-info" @click="emit('select', current.id)">
       <span aria-live="polite"
         ><b>{{ current.name }}</b> · {{ current.work
-        }}<small>{{ mode ? current.ai : '纯人工流转 · AI 中枢休眠' }}</small></span
+        }}<small>{{ mode ? current.ai : 'AI 中枢休眠' }}</small></span
       >
       <span>{{ current.action }} <ArrowRight /></span>
     </button>
   </div>
 </template>
+
+<style scoped>
+.lp-department-ring {
+  opacity: 0;
+}
+.lp-department:is(:hover, :focus-visible) .lp-department-ring {
+  opacity: 0.65;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lp-department-card {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .lp-building,
+  .lp-department-card {
+    transition: transform 340ms var(--ease-out);
+  }
+  .lp-department:is(:hover, :focus-visible) .lp-building {
+    transform: translateY(-6px);
+  }
+  .lp-department:is(:hover, :focus-visible) .lp-department-card {
+    transform: translateY(-2px) scale(1.04);
+    animation: lp-department-pop 450ms var(--ease-out);
+  }
+  .lp-department:is(:hover, :focus-visible) .lp-department-ring {
+    animation: lp-department-pulse 1.8s var(--ease-out) infinite;
+  }
+}
+@keyframes lp-department-pop {
+  from {
+    transform: none;
+  }
+  50% {
+    transform: translateY(-4px) scale(1.075);
+  }
+}
+@keyframes lp-department-pulse {
+  to {
+    stroke-width: 12;
+    opacity: 0;
+  }
+}
+</style>

@@ -39,6 +39,7 @@ import '../styles/landing.css';
 const app = useApp(),
   router = useRouter();
 const scrolled = ref(false),
+  progress = ref<HTMLDivElement>(),
   menu = ref(false),
   trigger = ref<HTMLButtonElement>(),
   dropdown = ref<HTMLElement>();
@@ -48,6 +49,15 @@ const scene = ref<Scene>('service'),
   highlight = ref('');
 const impact = computed(() => impacts[view.value]),
   experiment = computed(() => cases[caseIndex.value]);
+const step = ref(0);
+const kpis = computed(() => {
+  const { core, extra } = experiment.value;
+  return [
+    core[0].toFixed(2) + ' → ' + core[1].toFixed(2),
+    core[2].toFixed(2),
+    extra[2].replace(/ 分钟$/, ''),
+  ];
+});
 const modal = ref<'report' | 'docs' | null>(null),
   creating = ref<Scene | null>(null);
 const menuGroups = [
@@ -68,6 +78,22 @@ const menuGroups = [
 ] as const;
 function scroll() {
   scrolled.value = window.scrollY > 24;
+  const range = document.documentElement.scrollHeight - window.innerHeight;
+  const ratio = range > 0 ? Math.min(1, Math.max(0, window.scrollY / range)) : 0;
+  if (progress.value) progress.value.style.transform = 'scaleX(' + ratio + ')';
+}
+function moveStep(event: KeyboardEvent, current: number) {
+  const count = workflow.length;
+  const target: Record<string, number> = {
+    ArrowLeft: (current + count - 1) % count,
+    ArrowRight: (current + 1) % count,
+    Home: 0,
+    End: count - 1,
+  };
+  if (!Object.hasOwn(target, event.key)) return;
+  event.preventDefault();
+  const list = (event.currentTarget as HTMLElement).closest('ol')!;
+  list.querySelectorAll('button')[target[event.key]].focus();
 }
 function outside(event: Event) {
   if (!dropdown.value?.contains(event.target as Node)) menu.value = false;
@@ -95,8 +121,12 @@ async function menuKey(direction: number) {
   ].focus();
 }
 let observer: IntersectionObserver | undefined;
+let resize: ResizeObserver | undefined;
 onMounted(() => {
   scroll();
+  resize = new ResizeObserver(scroll);
+  resize.observe(document.documentElement);
+  window.addEventListener('resize', scroll);
   window.addEventListener('scroll', scroll, { passive: true });
   document.addEventListener('pointerdown', outside);
   document.addEventListener('keydown', escape);
@@ -111,6 +141,8 @@ onMounted(() => {
   document.querySelectorAll('.landing-page .lp-section').forEach((node) => observer?.observe(node));
 });
 onUnmounted(() => {
+  resize?.disconnect();
+  window.removeEventListener('resize', scroll);
   window.removeEventListener('scroll', scroll);
   document.removeEventListener('pointerdown', outside);
   document.removeEventListener('keydown', escape);
@@ -212,6 +244,7 @@ async function start(sample: Scene) {
           <RouterLink class="lp-action" to="/workbench">进入工作台 <ArrowRight /></RouterLink>
         </div>
       </div>
+      <div class="lp-progress" ref="progress" aria-hidden="true"></div>
     </header>
     <main>
       <section id="hero" tabindex="-1">
@@ -219,7 +252,7 @@ async function start(sample: Scene) {
           <div class="lp-pitch">
             <div class="lp-eyebrow">多智能体企业仿真决策平台 · openJiuwen × {{ ENGINE_NAME }}</div>
             <h1>AI 进入企业后，<br />工作会怎样改变？</h1>
-            <p>在同一家模拟企业中，对比不同 AI 引入方案对工作效率、交付质量和员工能力的影响。</p>
+            <p>先在沙盘试运行，再决定如何引入 AI。</p>
             <div class="lp-actions">
               <button class="lp-action" :disabled="!!creating" @click="start('warehouse')">
                 {{ creating === 'warehouse' ? '创建中…' : '体验示例沙盘' }} <ArrowRight />
@@ -229,9 +262,9 @@ async function start(sample: Scene) {
               </button>
             </div>
             <div class="lp-facts">
-              <div><b>5</b> 个专家智能体协作<small>Swarm 闭环</small></div>
-              <div><b>3</b> 套方案同快照对照<small>固定种子公平比较</small></div>
-              <div><b>100%</b> 规则与日志溯源<small>逐单事件可查因</small></div>
+              <div><b>5</b>专家智能体</div>
+              <div><b>3</b>方案对照</div>
+              <div><b>100%</b>事件可溯源</div>
             </div>
           </div>
           <EnterpriseSandboxHero @select="select" />
@@ -242,12 +275,12 @@ async function start(sample: Scene) {
           <div class="lp-heading">
             <span>业务场景</span>
             <h2>聚焦真实企业业务场景</h2>
-            <p>把模糊的“引入 AI”拆解为具体岗位、制度红线与高峰排队，从真实日常工作开始推演。</p>
           </div>
           <div class="lp-grid">
             <article
-              v-for="item in scenarios"
+              v-for="(item, i) in scenarios"
               :key="item.id"
+              :style="{ '--order': i }"
               class="lp-panel lp-card"
               :class="{ highlighted: highlight === item.id }"
             >
@@ -257,6 +290,7 @@ async function start(sample: Scene) {
                     <DepartmentScene :kind="item.id" />
                   </g>
                   <path
+                    class="lp-track"
                     d="M55 82l67 39 87 -50M380 76l77 45 69 -40"
                     fill="none"
                     stroke="#8fbef9"
@@ -269,8 +303,10 @@ async function start(sample: Scene) {
               </div>
               <div class="lp-copy">
                 <h3>{{ item.name }}</h3>
-                <b>{{ item.question }}</b>
-                <p>{{ item.description }}</p>
+                <p>{{ item.question }}</p>
+                <div class="lp-chips">
+                  <span v-for="chip in item.chips" :key="chip">{{ chip }}</span>
+                </div>
                 <div class="lp-actions">
                   <button
                     class="lp-link"
@@ -294,23 +330,33 @@ async function start(sample: Scene) {
       <HomepageSchemeSandbox v-model="scene" />
       <section id="impacts" class="lp-section" tabindex="-1">
         <div class="lp-wrap">
-          <div class="lp-heading">
-            <span>多层次组织影响</span>
-            <h2>从员工、团队到企业，看见 AI 入企的完整切面</h2>
-            <p>效率提升只是起点，沙盘帮助你同时审视员工成长、团队交接与企业经营边界。</p>
+          <div class="lp-section-head">
+            <div class="lp-heading">
+              <span>组织影响</span>
+              <h2>谁减负，谁承压？</h2>
+            </div>
+            <LandingTabs v-model="view" label="组织视角" :options="impacts.map((i) => i.title)" />
           </div>
-          <LandingTabs v-model="view" label="组织视角" :options="impacts.map((i) => i.title)" />
-          <div :key="view" class="lp-impacts lp-change">
+          <div :key="view" class="lp-impacts" aria-live="polite">
             <div class="lp-insight">
               <small>{{ impact.source }}</small>
               <h3>{{ impact.headline }}</h3>
-              <div v-for="[label, value] in impact.bars" :key="label">
+              <div
+                v-for="([label, value], i) in impact.bars"
+                :key="label"
+                :style="{ '--order': i }"
+              >
                 {{ label }}<b>{{ value }}%</b>
                 <div><i :style="{ width: value + '%' }" /></div>
               </div>
             </div>
             <div class="lp-list">
-              <article v-for="([title, detail], i) in impact.cards" :key="title" class="lp-panel">
+              <article
+                v-for="([title, detail], i) in impact.cards"
+                :key="title"
+                class="lp-panel"
+                :style="{ '--order': i + 1 }"
+              >
                 <span>0{{ i + 1 }}</span>
                 <div>
                   <h4>{{ title }}</h4>
@@ -321,31 +367,30 @@ async function start(sample: Scene) {
           </div>
         </div>
       </section>
-      <section id="cases" class="lp-section lp-pale" tabindex="-1">
+      <section id="cases" class="lp-section" tabindex="-1">
         <div class="lp-wrap">
-          <div class="lp-heading">
-            <span>实测实验案例</span>
-            <h2>先做对照实验与单因素复验，再拍板部署方案</h2>
-            <p>
-              以下案例源自本平台真实复现基线（统一快照、固定随机种子
-              seed=42），展示组织级仿真的反直觉决策价值。
-            </p>
+          <div class="lp-section-head">
+            <div class="lp-heading">
+              <span>实测案例</span>
+              <h2>用数据验证决策</h2>
+            </div>
+            <LandingTabs
+              v-model="caseIndex"
+              label="实测案例"
+              :options="cases.map((c, i) => '案例 ' + 'AB'[i] + ' · ' + c.title)"
+            />
           </div>
-          <LandingTabs
-            v-model="caseIndex"
-            label="实测案例"
-            :options="cases.map((c, i) => '案例 ' + 'AB'[i] + ' · ' + c.title)"
-          />
           <div class="lp-panel lp-case">
             <ExperimentChart :experiment="experiment" />
             <article :key="caseIndex" class="lp-change">
-              <h3>{{ experiment.question }}</h3>
-              <h4>实验设定</h4>
-              <p>{{ experiment.setup }}</p>
-              <h4>反直觉发现</h4>
-              <p>{{ experiment.finding }}</p>
-              <h4>试点建议</h4>
-              <p>{{ experiment.advice }}</p>
+              <h3>{{ experiment.headline }}</h3>
+              <div class="lp-kpis">
+                <div v-for="(label, i) in experiment.kpiLabels" :key="label">
+                  <strong>{{ kpis[i] }}</strong><small>{{ label }}</small>
+                </div>
+              </div>
+              <p><b>发现</b>{{ experiment.takeaway }}</p>
+              <p><b>建议</b>{{ experiment.pilot }}</p>
               <button class="lp-action" @click="modal = 'report'">
                 <FileText />预览示例决策报告
               </button>
@@ -356,32 +401,46 @@ async function start(sample: Scene) {
       <section id="methodology" class="lp-section" tabindex="-1">
         <div class="lp-wrap">
           <div class="lp-heading">
-            <span>技术与研究方法</span>
-            <h2>可推演、可复核、可演进的企业仿真架构</h2>
-            <p>从制度原文到每一笔任务，保留可回看的决策依据。</p>
+            <span>技术架构</span>
+            <h2>推演如何运转？</h2>
           </div>
           <div class="lp-pillars">
-            <article v-for="([name, engine, body], i) in pillars" :key="name">
+            <article
+              v-for="([name, engine, body], i) in pillars"
+              :key="name"
+              :style="{ '--order': i }"
+            >
               <component :is="[Network, Boxes, ShieldCheck][i]" />
               <h3>{{ name }}</h3>
               <b>{{ engine }}</b>
               <p>{{ body }}</p>
             </article>
           </div>
-          <h3>5 步沙盘推演闭环</h3>
-          <ol>
-            <li v-for="([step], i) in workflow" :key="step">
-              <b>0{{ i + 1 }}</b
-              >{{ step }}
+          <ol class="lp-steps" aria-label="5 步沙盘推演闭环">
+            <li v-for="([name], i) in workflow" :key="name" :style="{ '--order': i }">
+              <button
+                :aria-pressed="step === i"
+                aria-controls="step-detail"
+                @mouseenter="step = i"
+                @focus="step = i"
+                @click="step = i"
+                @keydown="moveStep($event, i)"
+              >
+                <b>0{{ i + 1 }}</b
+                >{{ name }}
+              </button>
+              <i v-if="i < workflow.length - 1" aria-hidden="true"></i>
             </li>
           </ol>
+          <p id="step-detail" aria-live="polite">
+            <span :key="step">{{ workflow[step][2] }}</span>
+          </p>
         </div>
       </section>
-      <section class="lp-pale lp-end">
-        <h2>在真正变革组织之前，先让 AI 在沙盘里试运行一次</h2>
+      <section class="lp-end">
+        <h2>试推演你的方案</h2>
         <div class="lp-actions">
-          <RouterLink class="lp-action" to="/workbench"
-            >开始模拟 · 进入工作台 <ArrowRight /></RouterLink
+          <RouterLink class="lp-action" to="/workbench">进入工作台 <ArrowRight /></RouterLink
           ><button class="lp-action secondary" @click="modal = 'docs'">查看使用文档</button>
         </div>
       </section>
@@ -392,7 +451,6 @@ async function start(sample: Scene) {
           <a class="lp-logo" href="#hero" @click.prevent="go('hero')"
             ><img src="/mark.svg" alt="" />算境 <small>AI 入企沙盘</small></a
           >
-          <p>在同一家模拟企业中验证 AI 引入方案。</p>
         </div>
         <div>
           <b>探索沙盘</b>
@@ -442,6 +500,7 @@ async function start(sample: Scene) {
         <div>
           <small>只读预览 · 同输入快照 · seed=42</small>
           <h3>{{ experiment.question }}</h3>
+          <p>{{ experiment.setup }}</p>
         </div>
         <div>
           <h4>摘要结论</h4>

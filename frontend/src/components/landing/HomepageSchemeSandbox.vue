@@ -22,15 +22,14 @@ const warehouse = computed(() => scene.value === 'warehouse');
 const plan = ref(0);
 watch(scene, () => (plan.value = 0));
 const data = computed(() => schemes[scene.value][plan.value]);
-const labels = ['平均办结时长', '一线人工负荷', '审核/异常排队', '整班参考成本'];
+const labels = ['平均办结时长', '一线负荷', '复核等待', '整班预算'];
 function delta(i: number) {
   const base = schemes[scene.value][0].metrics[i];
   const diff = (data.value.metrics[i] / base - 1) * 100;
-  return plan.value ? (diff > 0 ? '+' : '') + diff.toFixed(1) + '%' : '人工基线';
+  return (diff > 0 ? '+' : '') + diff.toFixed(1) + '%';
 }
-const blue = '#0055ff',
-  cyan = '#00b8d9';
-const aiColor = computed(() => ['#98a2b3', cyan, blue][plan.value]);
+const blue = '#0055ff';
+const aiColor = computed(() => ['#5d6b80', '#007785', blue][plan.value]);
 const split = computed(() => (warehouse.value ? [0, 50, 100] : [0, 65, 90])[plan.value]);
 const roles = computed(() => [
   {
@@ -52,22 +51,18 @@ const roles = computed(() => [
 ]);
 function status(peak: number) {
   return peak >= 9
-    ? { color: '#dc2626', label: '排队瓶颈' }
+    ? { color: '#b42318', label: '排队瓶颈' }
     : peak >= 4
-      ? { color: '#d97706', label: '繁忙' }
-      : { color: '#059669', label: '流畅' };
+      ? { color: '#945005', label: '繁忙' }
+      : { color: '#047452', label: '流畅' };
 }
 </script>
 <template>
   <section id="schemes" class="lp-section lp-pale" tabindex="-1">
     <div class="lp-wrap">
       <div class="lp-heading">
-        <span>交互式推演体验</span>
-        <h2>在同一家企业里，即时对比三种 AI 引入方案</h2>
-        <p>
-          无需配置复杂参数，现在就切换不同的人机分工方案，直观看到 AI
-          如何改变企业内部的任务流转与排队瓶颈。
-        </p>
+        <span>方案推演</span>
+        <h2>AI 分担多少？</h2>
       </div>
       <div class="lp-scheme-controls">
         <LandingTabs
@@ -88,26 +83,27 @@ function status(peak: number) {
             <li v-for="([step, tag], i) in data.steps" :key="step">
               <i>0{{ i + 1 }}</i>
               <div>
-                <b>{{ step }}</b><small :class="{ warning: tag.includes('过载') }">{{ tag }}</small>
+                <b>{{ step }}</b>
+                <small v-if="plan" :class="{ warning: tag.includes('过载') }">{{ tag }}</small>
               </div>
             </li>
           </ol>
           <div class="lp-note">
-            <b><Lightbulb />沙盘即时观察</b>
+            <b><Lightbulb />发现</b>
             <p>{{ data.observation }}</p>
           </div>
         </div>
         <div class="lp-simulation">
           <div class="lp-control">
             <h3>任务流转</h3>
-            <small>8 小时班次 · seed=42 · {{ warehouse ? 120 : 160 }} 件任务</small>
+            <small>8 小时 · {{ warehouse ? 120 : 160 }} 件 · 种子 42</small>
           </div>
           <svg viewBox="0 0 580 280" aria-label="任务分流、岗位负荷与排队峰值">
             <g :key="data.title" class="lp-change">
               <FlowPath
                 v-if="split"
                 d="M49 132V51H202L392 51V126"
-                :color="aiColor"
+                :color="plan === 1 ? '#00b8d9' : blue"
                 :width="3 + split / 12"
               />
               <FlowPath
@@ -130,7 +126,9 @@ function status(peak: number) {
                 <text v-if="split" x="212" y="115" text-anchor="start">
                   {{ data.handoffs }} 单转人工
                 </text>
-                <text x="283" y="131">{{ warehouse ? '易碎品' : '高额赔付' }}</text>
+                <text x="283" y="131">
+                  {{ warehouse ? '易碎品' : '高额赔付' }}
+                </text>
                 <text v-if="split < 100" x="413" y="237">人工直办</text>
               </g>
             </g>
@@ -149,7 +147,9 @@ function status(peak: number) {
                 stroke="#ccddff"
               />
               <component :is="i ? CircleCheckBig : Inbox" x="-12" y="-24" color="#0055ff" />
-              <text text-anchor="middle" y="21" font-size="15" font-weight="600">{{ name }}</text>
+              <text text-anchor="middle" y="21" font-size="15" font-weight="600">
+                {{ name }}
+              </text>
             </g>
             <g
               transform="translate(133 17)"
@@ -165,7 +165,8 @@ function status(peak: number) {
             </g>
             <g
               v-for="role in roles"
-              :key="role.name"
+              :key="role.x"
+              class="lp-role"
               :transform="`translate(${role.x} ${role.y})`"
               :color="status(role.peak).color"
               role="img"
@@ -173,7 +174,9 @@ function status(peak: number) {
             >
               <rect width="140" height="88" rx="10" fill="white" stroke="currentColor" />
               <component :is="role.icon" x="10" y="9" />
-              <text x="37" y="26" font-weight="600" font-size="15">{{ role.name }}</text>
+              <text x="37" y="26" font-weight="600" font-size="15">
+                {{ role.name }}
+              </text>
               <rect x="11" y="39" width="118" height="7" rx="3.5" fill="#eef3fc" />
               <rect
                 class="lp-load"
@@ -187,40 +190,73 @@ function status(peak: number) {
               <text x="129" y="26" font-size="12" text-anchor="end">
                 {{ Math.round(role.load) }}%
               </text>
-              <rect
-                x="8"
-                y="55"
-                :width="role.peak >= 9 ? 61 : 37"
-                height="24"
-                rx="6"
-                fill="currentColor"
-                opacity=".11"
-              />
-              <text x="14" y="72" font-size="12" fill="currentColor">
-                {{ status(role.peak).label }}
-              </text>
+              <g class="lp-queue" fill="currentColor">
+                <rect
+                  x="8"
+                  y="55"
+                  :width="role.peak >= 9 ? 61 : 37"
+                  height="24"
+                  rx="6"
+                  opacity=".1"
+                />
+                <text :key="data.title" x="14" y="72" font-size="12">
+                  {{ status(role.peak).label }}
+                </text>
+              </g>
               <text x="129" y="72" font-size="12" text-anchor="end">峰值 {{ role.peak }} 件</text>
             </g>
           </svg>
           <div class="lp-metrics" role="group" aria-live="polite" aria-label="指标与相对纯人工变化">
             <div v-for="(value, i) in data.metrics" :key="labels[i]">
               <small>{{ labels[i] }}</small>
-              <b
+              <b :key="data.title"
                 >{{ i === 3 ? '¥' : '' }}{{ value.toFixed(2)
                 }}<span>{{ [' 分', '%', ' 分', ''][i] }}</span></b
               >
-              <small :class="{ saving: delta(i).startsWith('-') }"
-                >{{ plan ? '较基线 ' : '' }}{{ delta(i) }}</small
+              <small v-if="plan" :class="{ saving: delta(i).startsWith('-') }"
+                >较基线 {{ delta(i) }}</small
               >
             </div>
           </div>
-          <small>峰值排队 4 件起标为繁忙，9 件起标为瓶颈。审核等待含人工专办件。</small>
+          <small>排队 ≥4 件繁忙，≥9 件为瓶颈。复核含人工专办件。</small>
         </div>
       </div>
       <div class="lp-convert">
-        想上传自己的企业制度和业务量表，跑一轮真实多智能体仿真？
-        <RouterLink class="lp-action" to="/workbench">进入工作台定制推演 <ArrowRight /></RouterLink>
+        试用你的数据
+        <RouterLink class="lp-action" to="/workbench">进入工作台 <ArrowRight /></RouterLink>
       </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+.lp-note {
+  align-self: stretch;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lp-role {
+    transition: color 320ms var(--ease-out);
+  }
+  .lp-load,
+  .lp-queue rect {
+    transition: width 480ms var(--ease-out);
+  }
+  .lp-metrics b,
+  .lp-queue text {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: lp-refresh 400ms var(--ease-out);
+  }
+}
+@keyframes lp-refresh {
+  from {
+    transform: translateY(4px) scale(0.92);
+  }
+  50% {
+    transform: translateY(-1px) scale(1.025);
+  }
+  to {
+    transform: none;
+  }
+}
+</style>

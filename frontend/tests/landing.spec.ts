@@ -121,6 +121,8 @@ test('组织视角、两组实测图表、只读报告及使用文档', async ({
   await expect(page.locator('.lp-list')).toContainText('整班综合预算');
   await tab(page, '员工视角').click();
   await expect(page.locator('.lp-chart')).toContainText('35.45');
+  const kpis = page.locator('.lp-kpis strong');
+  await expect(kpis).toHaveText(['11.43 → 35.45', '6.59', '¥668.10']);
   await frame(page, '#impacts', '#cases');
   await capture(page, '06_landing_impacts_and_cases');
   await tab(page, '班次排队趋势').click();
@@ -140,6 +142,7 @@ test('组织视角、两组实测图表、只读报告及使用文档', async ({
   await expect(dialog).toHaveCount(0);
   await tab(page, '案例 B · 门店技术支持').click();
   await expect(page.locator('.lp-case')).toContainText('94.2%');
+  await expect(kpis).toHaveText(['4.14 → 0.24', '0.00', '9.00']);
   await tab(page, '班次排队趋势').click();
   await page.locator('.lp-point').first().focus();
   await expect(page.getByRole('tooltip')).toContainText('0.00 分钟');
@@ -248,7 +251,7 @@ test('三档桌面屏宽全页、各区块及切换后的沙盘零横向溢出',
       await page.getByRole('tablist', { name: '引入方案' }).getByRole('tab').last().click();
       const overflows = await page
         .locator(
-          'html,body,.landing-page,.lp-nav,.lp-wrap,main,main section,.lp-panel,.lp-enterprise,.lp-impacts,.lp-simulation,.lp-chart,.lp-pillars,footer',
+          'html,body,.landing-page,.lp-nav,.lp-wrap,main,main section,.lp-panel,.lp-enterprise,.lp-tabs,.lp-copy,.lp-chips,.lp-impacts,.lp-insight,.lp-list,.lp-simulation,.lp-chart,.lp-kpis,.lp-pillars,.lp-steps,footer',
         )
         .evaluateAll((nodes) =>
           nodes
@@ -273,6 +276,119 @@ test('默认动效启用时管线持续流转，滚动后可切换行业案例',
   await expect(page.locator('#cases')).toHaveClass(/lp-revealed/);
   await expect(tab(page, '案例 B · 门店技术支持')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('menu')).toBeHidden();
+});
+
+test('亮色官网、精简场景与减少动态效果下的静态直显', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.landing-page')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.locator('.lp-insight')).toHaveCSS('background-color', 'rgb(240, 246, 255)');
+  await expect(page.locator('.lp-insight')).toHaveCSS(
+    'background-image',
+    /linear-gradient.*255, 255, 255/,
+  );
+  await expect(page.locator('#methodology')).toHaveCSS('background-color', 'rgb(245, 247, 250)');
+  await expect(page.locator('.lp-insight h3')).toHaveCSS('color', 'rgb(17, 24, 39)');
+  for (const pillar of await page.locator('.lp-pillars article').all()) {
+    await expect(pillar).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(pillar.locator('p')).toHaveCSS('color', 'rgb(75, 85, 99)');
+  }
+  await expect(page.locator('.lp-facts b')).toHaveText(['5', '3', '100%']);
+  await expect(page.locator('.lp-card')).toHaveCount(4);
+  for (const card of await page.locator('.lp-card').all()) {
+    await expect(card.locator('p')).toHaveText(/^.{1,17}？$/);
+    await expect(card.locator('.lp-chips span')).toHaveCount(2);
+  }
+  for (const section of await page.locator('main > section').all()) {
+    await section.scrollIntoViewIfNeeded();
+    await expect(section).toBeInViewport();
+    await expect(section).toHaveCSS('opacity', '1');
+  }
+  await page.locator('.lp-steps button').last().click();
+  await expect(page.locator('#step-detail')).toContainText('调整一个条件复验');
+  expect(
+    await page.locator('.landing-page').evaluate((n) => n.getAnimations({ subtree: true }).length),
+  ).toBe(0);
+});
+
+test('阅读进度、场景悬停、滑动胶囊与指标刷新', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const progress = page.locator('.lp-progress');
+  const ratio = () => progress.evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).a);
+  await expect(progress).toHaveCSS('height', '2px');
+  await expect.poll(ratio).toBe(0);
+  await page.locator('#scenarios').evaluate((n) => n.scrollIntoView());
+  await expect.poll(ratio).toBeGreaterThan(0);
+  await expect(page.locator('#scenarios')).toHaveClass(/lp-revealed/);
+  const cards = page.locator('.lp-card');
+  expect(
+    await cards.evaluateAll((ns) => ns.map((n) => getComputedStyle(n).animationDelay)),
+  ).toEqual(['0s', '0.07s', '0.14s', '0.21s']);
+  const card = cards.first();
+  await card.hover();
+  await expect(card).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, -4)');
+  await expect(card.locator('.lp-picture svg')).toHaveCSS('transform', /matrix\(1\.045,/);
+  await expect(card.locator('.lp-link svg')).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 4, 0)');
+  const dash = () =>
+    card.locator('.lp-track').evaluate((n) => getComputedStyle(n).strokeDashoffset);
+  const offset = await dash();
+  await expect.poll(dash).not.toBe(offset);
+
+  const list = page.getByRole('tablist', { name: '引入方案' });
+  const indicator = list.locator('.lp-tab-indicator');
+  const start = await indicator.evaluate((n) => getComputedStyle(n).transform);
+  await tab(page, 'AI 主办').click();
+  await expect(indicator).toHaveCSS('transition-property', /transform/);
+  await expect(indicator).not.toHaveCSS('transform', start);
+  const aligned = () =>
+    list.evaluate((n) => {
+      const active = n.querySelector('[aria-selected=true]')!.getBoundingClientRect();
+      const pill = n.querySelector('.lp-tab-indicator')!.getBoundingClientRect();
+      return Math.max(Math.abs(pill.left - active.left), Math.abs(pill.width - active.width));
+    });
+  await expect.poll(aligned).toBeLessThan(1);
+  await expect(page.locator('.lp-load').first()).toHaveCSS('transition-property', 'width');
+  await expect(page.locator('.lp-metrics b').first()).toHaveCSS('animation-name', /lp-refresh/);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(aligned).toBeLessThan(1);
+  await tab(page, '团队视角').click();
+  await expect(page.locator('.lp-insight i').first()).toHaveCSS('animation-name', 'lp-grow');
+  await expect(page.locator('.lp-insight b')).toHaveText(['51.67%', '70%']);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(ratio).toBe(1);
+});
+
+test('实测图表入场与五步闭环的悬停、点击和键盘操作', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await page.locator('#cases').evaluate((n) => n.scrollIntoView());
+  const bar = page.locator('.lp-bar').first();
+  await expect(bar).toHaveCSS('animation-name', /lp-bar-rise/);
+  await tab(page, '案例 B · 门店技术支持').click();
+  await expect(bar).toHaveCSS('animation-name', /lp-bar-rise/);
+  await tab(page, '班次排队趋势').click();
+  await expect(page.locator('.lp-line').first()).toHaveCSS('animation-name', /lp-line-draw/);
+  const point = page.locator('.lp-point').nth(1);
+  await point.hover();
+  await expect(point.locator('.lp-ripple')).toHaveCSS('animation-name', /lp-chart-ripple/);
+  await expect(page.getByRole('tooltip')).toContainText('2.77 分钟');
+  const steps = page.locator('.lp-steps button');
+  const detail = page.locator('#step-detail');
+  await expect(steps).toHaveCount(5);
+  await expect(steps.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(detail).toContainText('明确目标');
+  await steps.nth(1).hover();
+  await expect(detail).toContainText('核对岗位');
+  await steps.nth(2).click();
+  await expect(detail).toContainText('确定 AI 分工');
+  await page.keyboard.press('ArrowRight');
+  await expect(steps.nth(3)).toBeFocused();
+  await expect(detail).toContainText('比较耗时与成本');
+  await page.keyboard.press('End');
+  await expect(detail).toContainText('调整一个条件复验');
+  await page.keyboard.press('Home');
+  await expect(steps.first()).toBeFocused();
+  await expect(detail).toContainText('明确目标');
 });
 
 test('算境品牌贯穿官网、登录、工作台与项目侧栏', async ({ page }) => {
@@ -340,7 +456,11 @@ test('算境品牌贯穿官网、登录、工作台与项目侧栏', async ({ pa
     '组织级仿真引擎',
     '全流程可信验证与增量演进',
   ]);
-  await expect(pillars.nth(1).locator('b')).toHaveText('em.Sim');
+  await expect(pillars.locator('b')).toHaveText([
+    'openJiuwen Swarm',
+    'em.Sim',
+    '证据溯源与单因素复验',
+  ]);
   const subtitle = page.locator('footer .lp-logo small');
   await expect(subtitle).toHaveCSS('padding-top', '0px');
   await expect(subtitle).toHaveCSS('border-top-width', '0px');
