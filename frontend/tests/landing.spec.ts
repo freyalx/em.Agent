@@ -26,6 +26,21 @@ async function frame(page: Page, first: string, last = first) {
   await expect(page.locator('.lp-nav')).toHaveClass(/scrolled/);
 }
 
+const cinemaActs = [
+  ['AI 进入企业后，工作会怎样改变？', 'act1-enterprise'],
+  ['全量 AI 预审，为何反而排起长队？', 'act2-warehouse'],
+  ['先做多方案对照，再决定如何引入 AI', 'act3-compare'],
+];
+
+async function expectAct(page: Page, number: number) {
+  const [title, photo] = cinemaActs[number - 1];
+  await expect(page.locator('#hero h1')).toHaveText(title);
+  await expect(page.locator('#hero .lp-cinema-image.active')).toHaveAttribute(
+    'src',
+    '/hero/' + photo + '.jpg',
+  );
+}
+
 async function openCinema(page: Page, reducedMotion: 'reduce' | 'no-preference' = 'no-preference') {
   await page.emulateMedia({ reducedMotion });
   await page.clock.install();
@@ -33,102 +48,81 @@ async function openCinema(page: Page, reducedMotion: 'reduce' | 'no-preference' 
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
   await page.goto('/');
   const hero = page.locator('#hero');
-  const count = hero.locator('.lp-act-count');
-  const fill = hero.locator('[aria-pressed=true] .lp-act-fill');
+  const live = hero.locator('[aria-live]');
   const background = () => page.mouse.move(720, 450);
   await background();
-  await expect(count).toHaveText('01 / 03');
-  if (reducedMotion === 'no-preference')
-    await expect(fill).toHaveCSS('animation-play-state', 'running');
-  return { hero, count, fill, background };
+  await expectAct(page, 1);
+  await expect(live).toHaveAttribute('aria-live', reducedMotion === 'reduce' ? 'polite' : 'off');
+  return { hero, live, background };
 }
 
-test('首屏轮播在背景悬停时每六秒循环一幕，白条匀速填充', async ({ page }) => {
-  const { hero, count, fill } = await openCinema(page);
-  await expect(fill).toHaveCSS('animation-name', 'lp-act-progress');
-  await expect(fill).toHaveCSS('animation-duration', '6s');
-  await expect(fill).toHaveCSS('animation-timing-function', 'linear');
-  for (const [number, title] of [
-    ['02', '全量 AI 预审，为何反而排起长队？'],
-    ['03', '先做多方案对照，再决定如何引入 AI'],
-    ['01', 'AI 进入企业后，工作会怎样改变？'],
-  ]) {
-    await page.clock.runFor(6000);
-    await expect(count).toHaveText(number + ' / 03');
-    await expect(hero.locator('h1')).toHaveText(title);
+test('首屏轮播在背景悬停时每 2.5 秒循环一幕', async ({ page }) => {
+  await openCinema(page);
+  for (const number of [2, 3, 1]) {
+    await page.clock.runFor(2500);
+    await expectAct(page, number);
   }
 });
 
-test('首屏轮播在手动切幕和重选当前幕时重新计时，键盘聚焦暂停', async ({ page }) => {
-  const { hero, count, fill, background } = await openCinema(page);
-  await page.clock.runFor(4000);
+test('首屏轮播手动切幕后重新计时，键盘聚焦暂停', async ({ page }) => {
+  const { hero, background } = await openCinema(page);
+  await page.clock.runFor(1500);
   await button(page, '切换下一幕').click();
   await background();
-  await expect(count).toHaveText('02 / 03');
-  await page.clock.runFor(4000);
-  await expect(count).toHaveText('02 / 03');
-  await page.clock.runFor(2500);
-  await expect(count).toHaveText('03 / 03');
+  await expectAct(page, 2);
+  await page.clock.runFor(1500);
+  await expectAct(page, 2);
+  await page.clock.runFor(1100);
+  await expectAct(page, 3);
 
-  const bars = hero.locator('.lp-act-bars button');
-  await bars.last().click();
-  await background();
-  await page.clock.runFor(5999);
-  await expect(count).toHaveText('03 / 03');
   await hero.focus();
   await page.keyboard.press('Tab');
-  await expect(bars.first()).toBeFocused();
-  await expect(fill).toHaveCSS('animation-play-state', 'paused');
+  const start = button(page, '体验示例沙盘');
+  await expect(start).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await page.clock.runFor(8000);
-  await expect(count).toHaveText('02 / 03');
-  await bars.first().blur();
-  await page.clock.runFor(5999);
-  await expect(count).toHaveText('02 / 03');
+  await page.clock.runFor(4000);
+  await expectAct(page, 2);
+  await start.blur();
+  await page.clock.runFor(2499);
+  await expectAct(page, 2);
   await page.clock.runFor(1);
-  await expect(count).toHaveText('03 / 03');
+  await expectAct(page, 3);
 });
 
 test('首屏轮播在控件悬停和离屏期间暂停，恢复后只播放剩余时间', async ({ page }) => {
-  const { hero, count, fill, background } = await openCinema(page);
-  await page.clock.runFor(4000);
-  for (const selector of ['.lp-next', '.lp-act-bars', '.lp-actions']) {
+  const { hero, live, background } = await openCinema(page);
+  await page.clock.runFor(1500);
+  for (const selector of ['.lp-next', '.lp-actions']) {
     await hero.locator(selector).hover();
-    await expect(fill).toHaveCSS('animation-play-state', 'paused');
-    await page.clock.runFor(8000);
-    await expect(count).toHaveText('01 / 03');
+    await page.clock.runFor(4000);
+    await expectAct(page, 1);
     await background();
-    await expect(fill).toHaveCSS('animation-play-state', 'running');
   }
-  await page.clock.runFor(2000);
-  await expect(count).toHaveText('02 / 03');
+  await page.clock.runFor(1000);
+  await expectAct(page, 2);
   await page.locator('#scenarios').evaluate((n) => n.scrollIntoView());
-  await expect(fill).toHaveCSS('animation-play-state', 'paused');
-  await page.clock.runFor(8000);
-  await expect(count).toHaveText('02 / 03');
+  await expect(live).toHaveAttribute('aria-live', 'polite');
+  await page.clock.runFor(4000);
+  await expectAct(page, 2);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(fill).toHaveCSS('animation-play-state', 'running');
-  await page.clock.runFor(6000);
-  await expect(count).toHaveText('03 / 03');
+  await expect(live).toHaveAttribute('aria-live', 'off');
+  await page.clock.runFor(2500);
+  await expectAct(page, 3);
 });
 
 test('首屏轮播在减少动态效果时保持静态，偏好变化即时生效', async ({ page }) => {
-  const { hero, count, fill } = await openCinema(page, 'reduce');
-  const bars = hero.locator('.lp-act-bars');
-  await page.clock.runFor(10000);
-  await expect(count).toHaveText('01 / 03');
-  expect(await fill.evaluate((n) => n.getBoundingClientRect().width)).toBeGreaterThanOrEqual(36);
+  const { live } = await openCinema(page, 'reduce');
+  await page.clock.runFor(6000);
+  await expectAct(page, 1);
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await expect(bars).not.toHaveClass(/is-paused/);
-  await expect(fill).toHaveCSS('animation-play-state', 'running');
-  await page.clock.runFor(6000);
-  await expect(count).toHaveText('02 / 03');
+  await expect(live).toHaveAttribute('aria-live', 'off');
+  await page.clock.runFor(2500);
+  await expectAct(page, 2);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(bars).toHaveClass(/is-paused/);
-  await expect(fill).toHaveCSS('animation-name', 'none');
-  await page.clock.runFor(10000);
-  await expect(count).toHaveText('02 / 03');
+  await expect(live).toHaveAttribute('aria-live', 'polite');
+  await page.clock.runFor(6000);
+  await expectAct(page, 2);
 });
 
 test('实体沙盘三幕实景、鼠标与键盘切幕、透明导航和第二屏衔接', async ({ page }) => {
@@ -166,31 +160,28 @@ test('实体沙盘三幕实景、鼠标与键盘切幕、透明导航和第二�
     )
     .toBe(true);
 
-  const bars = hero.locator('.lp-act-bars button');
-  await expect(bars).toHaveCount(3);
-  async function act(index: number, title: string, photo: string) {
-    await expect(hero.locator('h1')).toHaveText(title);
-    await expect(hero.locator('.lp-act-count')).toHaveText('0' + index + ' / 03');
-    await expect(bars.nth(index - 1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#hero .lp-act-count, #hero .lp-act-bars')).toHaveCount(0);
+  await expect(hero.locator('.lp-act-selector img')).toHaveCSS('width', '46px');
+  async function act(index: number) {
+    await expectAct(page, index);
     const active = hero.locator('.lp-cinema-image.active');
-    await expect(active).toHaveAttribute('src', '/hero/' + photo + '.jpg');
     await expect(active).toHaveCSS('opacity', '1');
     await expect(active).toHaveCSS('transition-duration', '0.65s, 14s');
     const backdrop = hero.locator('.lp-cinema-backdrop');
     expect(await backdrop.evaluate((n) => n.scrollWidth - n.clientWidth)).toBe(0);
   }
-  await act(1, 'AI 进入企业后，工作会怎样改变？', 'act1-enterprise');
+  await act(1);
   const scale = () =>
     images.first().evaluate((img) => new DOMMatrix(getComputedStyle(img).transform).a);
   await expect.poll(scale).toBeGreaterThan(await scale());
   await button(page, '切换下一幕').click();
-  await act(2, '全量 AI 预审，为何反而排起长队？', 'act2-warehouse');
+  await act(2);
   await page.keyboard.press('ArrowRight');
-  await act(3, '先做多方案对照，再决定如何引入 AI', 'act3-compare');
-  await bars.first().click();
-  await act(1, 'AI 进入企业后，工作会怎样改变？', 'act1-enterprise');
+  await act(3);
+  await button(page, '切换下一幕').click();
+  await act(1);
   await page.keyboard.press('ArrowLeft');
-  await expect(hero.locator('.lp-act-count')).toHaveText('03 / 03');
+  await expectAct(page, 3);
 
   await page.evaluate(() => window.scrollTo(0, 41));
   await expect(nav).toHaveClass(/scrolled/);
@@ -254,7 +245,7 @@ test('访客官网、吸顶导航、键盘与部门联动', async ({ page }) => 
   await expect(page.getByRole('img', { name: 'AI 中枢休眠' })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('img', { name: 'AI 中枢已接入' })).toBeVisible();
-  await expect(page.locator('#hero .lp-act-count')).toHaveText('01 / 03');
+  await expectAct(page, 1);
   await button(page, '仓储出库部').hover();
   await expect(page.locator('.lp-info')).toContainText('单证分拣');
   await button(page, '客户服务部').click();
@@ -437,8 +428,9 @@ test('三档桌面与窄屏全页、各区块及切换后的沙盘零横向溢�
   ]) {
     await page.setViewportSize({ width, height });
     await expect(page.locator('#hero')).toHaveCSS('height', height + 'px');
-    for (const bar of await page.locator('#hero .lp-act-bars button').all()) {
-      await bar.click();
+    for (const number of [2, 3, 1]) {
+      await button(page, '切换下一幕').click();
+      await expectAct(page, number);
       const overflow = await page
         .locator('#hero')
         .evaluate((hero) => hero.scrollWidth - hero.clientWidth);
@@ -449,7 +441,7 @@ test('三档桌面与窄屏全页、各区块及切换后的沙盘零横向溢�
       await page.getByRole('tablist', { name: '引入方案' }).getByRole('tab').last().click();
       const overflows = await page
         .locator(
-          'html,body,.landing-page,.lp-nav,.lp-wrap,main,main section,.lp-cinema-backdrop,.lp-act-bars,.lp-facts,.lp-panel,.lp-enterprise,.lp-tabs,.lp-copy,.lp-chips,.lp-impacts,.lp-insight,.lp-list,.lp-simulation,.lp-chart,.lp-kpis,.lp-pillars,.lp-steps,footer',
+          'html,body,.landing-page,.lp-nav,.lp-wrap,main,main section,.lp-cinema-backdrop,.lp-facts,.lp-panel,.lp-enterprise,.lp-tabs,.lp-copy,.lp-chips,.lp-impacts,.lp-insight,.lp-list,.lp-simulation,.lp-chart,.lp-kpis,.lp-pillars,.lp-steps,footer',
         )
         .evaluateAll((nodes) =>
           nodes

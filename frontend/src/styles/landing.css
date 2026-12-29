@@ -354,40 +354,9 @@
 .landing-page .lp-pitch {
   padding-bottom: max(104px, 14dvh);
 }
-.landing-page .lp-act-selector,
-.landing-page .lp-act-bars {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
 .landing-page .lp-act-selector {
+  display: flex;
   margin: 0 0 20px -5px;
-  font-size: 14px;
-  letter-spacing: 0.07em;
-}
-.landing-page .lp-act-bars {
-  gap: 8px;
-}
-.landing-page .lp-act-bars button {
-  width: 36px;
-  height: 36px;
-}
-.landing-page .lp-act-track {
-  display: block;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.28);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.landing-page .lp-act-bars button:hover .lp-act-track {
-  background: rgba(255, 255, 255, 0.55);
-}
-.landing-page .lp-act-fill {
-  display: block;
-  height: 100%;
-  background: white;
-  transform-origin: left center;
-  transform: scaleX(1);
 }
 .landing-page .lp-eyebrow {
   color: rgba(186, 224, 255, 0.88);
@@ -1156,14 +1125,6 @@
     opacity: 0;
   }
 }
-@keyframes lp-act-progress {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
 @keyframes lp-breathe {
   50% {
     transform: translateY(3px);
@@ -1216,12 +1177,6 @@
   offset-distance: 75%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .landing-page .lp-act-fill {
-    animation: lp-act-progress var(--act-duration) linear forwards;
-  }
-  .landing-page .lp-act-bars.is-paused .lp-act-fill {
-    animation-play-state: paused;
-  }
   /* Keep the outgoing frame in place until the new image fully covers it. */
   .landing-page .lp-cinema-image {
     transition:

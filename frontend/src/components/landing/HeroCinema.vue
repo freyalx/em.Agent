@@ -27,12 +27,11 @@ const acts = [
     description: '锁定同一批来单与制度红线，量化人机协作的真实收益与代价。',
   },
 ];
-const AUTOPLAY_MS = 6000;
+const AUTOPLAY_MS = 2500;
 const MIN_VISIBLE = 0.25;
 const hero = ref<HTMLElement>();
 const index = ref(0);
 const act = computed(() => acts[index.value]);
-const cycleKey = ref(0);
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reduced = ref(motion.matches);
 const hidden = ref(document.hidden);
@@ -51,16 +50,11 @@ const playing = computed(
 
 function selectAct(next: number) {
   index.value = (next + acts.length) % acts.length;
-  cycleKey.value++;
 }
 
 let remaining = AUTOPLAY_MS;
-const progressDelay = ref(0);
-watch([playing, cycleKey], ([running, cycle], [, previousCycle], onCleanup) => {
-  if (cycle !== previousCycle) {
-    remaining = AUTOPLAY_MS;
-    progressDelay.value = 0;
-  }
+watch([playing, index], ([running, current], [, previous], onCleanup) => {
+  if (current !== previous) remaining = AUTOPLAY_MS;
   if (!running) return;
   const deadline = performance.now() + remaining;
   const timer = window.setTimeout(() => selectAct(index.value + 1), remaining);
@@ -73,8 +67,6 @@ watch([playing, cycleKey], ([running, cycle], [, previousCycle], onCleanup) => {
 
 function syncMotion() {
   reduced.value = motion.matches;
-  // Reduced motion removes the CSS animation. Recreate it at the saved position.
-  if (!reduced.value) progressDelay.value = remaining - AUTOPLAY_MS;
 }
 function syncVisibility() {
   hidden.value = document.hidden;
@@ -137,33 +129,6 @@ onUnmounted(() => {
     <div class="lp-wrap lp-pitch">
       <div class="lp-act-selector">
         <img src="/mark.svg" alt="" width="46" height="46" />
-        <span class="lp-act-count">0{{ index + 1 }} / 0{{ acts.length }}</span>
-        <div
-          class="lp-act-bars"
-          :class="{ 'is-paused': !playing }"
-          :style="{ '--act-duration': AUTOPLAY_MS + 'ms' }"
-          role="group"
-          aria-label="选择幕次"
-          @pointerenter="onHover"
-          @pointerleave="hovering = false"
-        >
-          <button
-            v-for="(item, i) in acts"
-            :key="item.image"
-            :aria-label="`第 ${i + 1} 幕 · ${item.title.join('')}`"
-            :aria-pressed="index === i"
-            @click="selectAct(i)"
-          >
-            <span class="lp-act-track" aria-hidden="true">
-              <i
-                v-if="index === i"
-                :key="cycleKey"
-                class="lp-act-fill"
-                :style="{ animationDelay: progressDelay + 'ms' }"
-              />
-            </span>
-          </button>
-        </div>
       </div>
       <div class="lp-eyebrow">多智能体企业仿真决策平台 · openJiuwen × {{ ENGINE_NAME }}</div>
       <div :aria-live="playing ? 'off' : 'polite'" aria-atomic="true">
