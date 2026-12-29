@@ -709,8 +709,7 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     expect(account.ok()).toBeTruthy();
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto('/workbench');
-    async function evidence(name: string) {
-      const dir = process.env.EM_WORKBENCH_2_EVIDENCE;
+    async function evidence(name: string, dir = process.env.EM_WORKBENCH_2_EVIDENCE) {
       if (!dir) return;
       await page.locator('.toast').waitFor({ state: 'hidden' });
       await page.mouse.move(0, 0);
@@ -733,7 +732,16 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
       'claude-opus-5-6 · claude-sonnet-5-6',
     );
     await dialog.locator('.provider').filter({ hasText: '自定义 API' }).click();
-    await expect(dialog.getByLabel('模型 ID')).toHaveValue('');
+    const cleanupDir = process.env.EM_WORKBENCH_2B_EVIDENCE;
+    const modelId = dialog.getByLabel('模型 ID');
+    const reset = dialog.getByRole('button', { name: '恢复默认' });
+    await expect(modelId).toBeVisible();
+    await expect(modelId).toHaveValue('');
+    await modelId.fill('qwen3.7-max-2026-05-20');
+    await expect(modelId).toHaveValue('qwen3.7-max-2026-05-20');
+    await expect(reset).toHaveCount(0);
+    await modelId.blur();
+    if (cleanupDir) await evidence('03_custom_api_input', cleanupDir);
     const trigger = dialog.locator('[aria-haspopup=listbox]');
     const list = dialog.getByRole('listbox', { name: '选择模型' });
     const slider = dialog.getByRole('slider', { name: '推理强度' });
@@ -764,7 +772,10 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     };
     for (const [provider, labels] of Object.entries(catalogs)) {
       await dialog.locator('.provider').filter({ hasText: provider }).click();
+      await expect(modelId).toHaveCount(0);
+      await expect(trigger.locator('b')).toHaveText(labels[0]);
       await expect(slider).toHaveAttribute('aria-valuetext', '自动');
+      if (provider === 'GPT' && cleanupDir) await evidence('01_gpt_clean', cleanupDir);
       await trigger.click();
       await expect(list.getByRole('option').locator('b')).toHaveText(labels);
       await expect(list.getByRole('option', { selected: true })).toContainText(labels[0]);
@@ -778,12 +789,13 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
       const id = await option.locator('code').innerText();
       await option.click();
       await expect(trigger).toContainText(labels[1]);
-      await expect(dialog.getByLabel('模型 ID')).toHaveValue(id);
+      await expect(trigger.locator('code')).toHaveText(id);
       if (provider === 'Gemini') {
         await trigger.click();
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
-        await expect(dialog.getByLabel('模型 ID')).toHaveValue('gemini-helium');
+        await expect(trigger.locator('b')).toHaveText('Gemini Helium');
+        await expect(trigger.locator('code')).toHaveText('gemini-helium');
         const box = (await slider.boundingBox())!;
         const y = box.y + box.height / 2;
         await page.mouse.move(box.x + 13, y);
@@ -792,6 +804,9 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
         await page.mouse.up();
         await expect(slider).toHaveAttribute('aria-valuetext', '高');
         await expect(dialog).toContainText('适合复杂建模与方案推演');
+        await expect(dialog.locator('.status')).toContainText('离线模式');
+        await expect(reset).toHaveCount(0);
+        if (cleanupDir) await evidence('02_gemini_clean', cleanupDir);
         await evidence('02_gemini_slider_high');
         await slider.press('ArrowRight');
         await expect(slider).toHaveAttribute('aria-valuetext', '超高');
@@ -799,16 +814,12 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
         await slider.click({ position: { x: box.width / 2, y: 13 } });
         await expect(slider).toHaveValue('2');
       }
-      if (provider === 'Qwen') {
-        await dialog.getByLabel('模型 ID').fill('qwen3.7-max-2026-05-20');
-        await expect(trigger).toContainText('qwen3.7-max-2026-05-20');
-      }
     }
     await dialog.locator('.provider').filter({ hasText: 'DeepSeek' }).click();
     await trigger.click();
-    await dialog.getByLabel('模型 ID').click();
+    await dialog.locator('.status').click();
     await expect(list).toHaveCount(0);
-    await expect(dialog.getByLabel('模型 ID')).toHaveValue('deepseek-v4-pro');
+    await expect(trigger.locator('code')).toHaveText('deepseek-v4-pro');
     await click('高');
     await dialog.getByLabel('API Endpoint').fill('http://127.0.0.1:' + addr.port + '/v1');
     await dialog.getByLabel('API Key', { exact: true }).fill(key);
@@ -828,6 +839,7 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     }
     await evidence('04_sidebar_pill_with_effort');
     await pill.click();
+    await expect(reset).toBeVisible();
     await expect(dialog.locator('.status')).toContainText('推理：高');
     await expect(slider).toHaveValue('3');
     await dialog.locator('.provider').filter({ hasText: 'Qwen' }).click();
@@ -876,10 +888,13 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
       }
     }
     await pill.click();
-    await click('恢复默认');
+    await reset.click();
     await expect(pill).toContainText('离线模式');
     await expect(card).toContainText('离线模式');
     await expect(pill.locator('.effort-badge')).toHaveCount(0);
+    await pill.click();
+    await expect(dialog).toBeVisible();
+    await expect(reset).toHaveCount(0);
   } finally {
     server.close();
   }
@@ -920,7 +935,9 @@ test('本机 Codex 模式可选择模型和推理强度，测试与启用请求�
   await page.locator('.model-card').click();
   const dialog = page.locator('dialog.model-picker');
   await click('使用自定义 OpenAI API Key');
-  await expect(dialog.getByLabel('模型 ID')).toBeVisible();
+  await expect(dialog.getByLabel('模型 ID')).toHaveCount(0);
+  await expect(dialog.getByLabel('API Key', { exact: true })).toBeVisible();
+  await expect(dialog.locator('.model-trigger code')).toHaveText('gpt-6.3-astra');
   await click('使用本机 Codex 额度');
   await expect(dialog.locator('input[type=password],#model-id')).toHaveCount(0);
   await dialog.locator('[aria-haspopup=listbox]').click();

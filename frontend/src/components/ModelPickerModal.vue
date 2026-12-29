@@ -173,12 +173,7 @@ async function run(action: 'test' | 'save' | 'default') {
         >
       </div>
       <button
-        v-if="
-          active.has_override ||
-          active.source === 'user_api' ||
-          model !== selected.default_model ||
-          effortIndex !== 0
-        "
+        v-if="active.has_override || active.source === 'user_api'"
         class="textbutton ml"
         :disabled="!!pending"
         @click="run('default')"
@@ -269,7 +264,7 @@ async function run(action: 'test' | 'save' | 'default') {
             </button>
           </div>
         </div>
-        <div v-if="!local" class="model-id row">
+        <div v-if="!local && !options.length" class="model-id row">
           <label for="model-id">模型 ID</label>
           <input id="model-id" v-model="model" autocomplete="off" placeholder="输入模型 ID" />
         </div>
