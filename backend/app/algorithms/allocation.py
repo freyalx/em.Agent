@@ -180,9 +180,16 @@ def staffed_minutes(calendar, capacity, horizon):
 
 def screen(model, scenario):
     """Compare task-specific allocations under shared staff and AI capacity limits."""
+    if model.get("unresolved"):
+        raise ValueError("请先核对待确认的岗位和权限")
     rows = {t["task_type"]: t for t in scenario["tasks"]}
     rules = {r["task_type"]: r for r in model["rules"]}
-    if rows.keys() != rules.keys() or len(rows) != len(scenario["tasks"]):
+    if (
+        not rows
+        or rows.keys() != rules.keys()
+        or len(rows) != len(scenario["tasks"])
+        or len(rules) != len(model["rules"])
+    ):
         raise ValueError("业务量和模型任务须逐一对应")
     capacity = {
         k: n * scenario["duration_minutes"] for k, n in model["capacities"].items()

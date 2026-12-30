@@ -2,7 +2,7 @@
 
 英文标题　Clarify local state, upstream False, and missing None in conditional edge routing examples
 
-[openJiuwen/agent-core](https://github.com/openJiuwen-ai/agent-core/issues) · [003 Competition feedback](https://github.com/openJiuwen-ai/.github/blob/main/.github/ISSUE_TEMPLATE/003-competition-feedback.yml) · 本地候选稿，待查重。新建时保留表单前缀 `[Competition Feedback]: `，以下按表单字段填写。
+[中英文指南 PR #4607](https://github.com/openJiuwen-ai/agent-core/pull/4607) 已提交，关联已有 [Issue #2852](https://github.com/openJiuwen-ai/agent-core/issues/2852)。以下保留最初的复现材料。
 
 ## Device Type
 
@@ -110,7 +110,7 @@ COMPLETED
 
 英文标题　SchemaUtils passes extra annotation kwarg to Field() for LocalFunction array inputs, triggering PydanticDeprecatedSince20
 
-[openJiuwen/agent-core](https://github.com/openJiuwen-ai/agent-core/issues) · [001 Bug report](https://github.com/openJiuwen-ai/.github/blob/main/.github/ISSUE_TEMPLATE/001-bug-report.yml) · 本地候选稿，待查重。新建时保留表单前缀 `[Bug]: `，以下按表单字段填写。
+[数组元素类型修复 PR #4606](https://github.com/openJiuwen-ai/agent-core/pull/4606) 已提交。以下保留修复前的复现材料。
 
 ## Checklist
 

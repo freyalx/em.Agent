@@ -5,19 +5,19 @@
     {
       "type": "object",
       "properties": {
-        "ok": {"const": true},
+        "success": {"const": true},
         "result": {"description": "Tool-specific result, including business rejections and null."}
       },
-      "required": ["ok", "result"],
+      "required": ["success", "result"],
       "additionalProperties": false
     },
     {
       "type": "object",
       "properties": {
-        "ok": {"const": false},
+        "success": {"const": false},
         "reason": {"type": "string", "minLength": 1}
       },
-      "required": ["ok", "reason"],
+      "required": ["success", "reason"],
       "additionalProperties": false
     }
   ]

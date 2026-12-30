@@ -58,7 +58,7 @@ def validate(model, plan):
         rules=[
             SimpleNamespace(
                 task_type=_text(r["task_type"], "task_type"),
-                ai_allowed=_require(r.get("ai_allowed", True), bool, "ai_allowed"),
+                ai_allowed=_require(r.get("ai_allowed", False), bool, "ai_allowed"),
                 human_only=_require(r.get("human_only", False), bool, "human_only"),
                 ai_reviewer_id=_text(r.get("ai_reviewer_id"), "ai_reviewer_id", optional=True),
             )

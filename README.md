@@ -109,7 +109,7 @@ bash scripts/linux.sh --provider offline
 
 两者均可独立安装，通过 CLI 或 openJiuwen 工具调用，无需启动工作台数据库。[社区反馈与复现](docs/openjiuwen_community_notes.md) · [第三方依赖](docs/third_party_licenses.md) · [MIT 许可](LICENSE)
 
-## 决策复核与本地生态包
+## 决策复核与 openJiuwen 生态贡献
 
 平台核对制度、排班、积压和逐单回放。遇到误差超限，先区分排队和处理时长造成的偏差。保留原实验、参照方案和误差上限，补充条件后继续复查。
 
@@ -122,7 +122,9 @@ bash scripts/linux.sh --provider offline
 - **试点复核**　可通过 [API](docs/决策复核与生态开发.md#试点复核) 对照原方案和试点的匿名台账。逐项检查业务量、解决率与预算，返回实测值和模拟值的差距。未接入前端。
 - **生态复用**　12 项可独立导出的生态资产包括 5 个技能、5 个插件（共 14 个工具）、1 个团队技能和 1 个只读 MCP 连接器。使用已安装竞赛依赖的 Python 3.12，在仓库根目录运行 `python scripts/build_review.py ../em-agent-review`。目标须为新目录。按[复核清单](ecosystem_assets/复核清单.md)安装依赖后，在导出目录运行 `python verify_skills.py` 和 `python -m pytest -q`。
 
-**组员复核顺序**　先看[最新验收结果](docs/核心创新验收记录.md#review-current)，了解哪些结论有实测支持。再看[决策流程与复跑方法](docs/决策复核与生态开发.md)，最后按[复核清单](ecosystem_assets/复核清单.md)检查独立资产。三项创新的动机与设计见[原方案](docs/核心创新、生态使用与生态贡献.md)。
+**贡献记录**　[12 项资产、社区 PR 与登记状态](ecosystem_assets/复核清单.md)列出了实际链接和独立复用场景。审核进度以平台为准。
+
+**验证顺序**　先看[最新验收结果](docs/核心创新验收记录.md#review-current)，了解哪些结论有实测支持。再看[决策流程与复跑方法](docs/决策复核与生态开发.md)，最后按[复核清单](ecosystem_assets/复核清单.md)检查独立资产。三项创新的动机与设计见[原方案](docs/核心创新、生态使用与生态贡献.md)。
 
 ## 目录与维护入口
 
@@ -147,7 +149,7 @@ frontend/
     styles/          公共样式与页面样式
     api.ts  store.ts 公共请求与状态管理
   tests/             Playwright 浏览器流程
-ecosystem_assets/    独立工具、团队技能、只读连接器、样例和组员复核清单
+ecosystem_assets/    独立工具、团队技能、只读连接器、样例和生态贡献清单
 scripts/             Linux 启动、稳定性检查、历史回测、候选规则验收与本地打包
 examples/            四组可上传的虚构业务资料
 docs/

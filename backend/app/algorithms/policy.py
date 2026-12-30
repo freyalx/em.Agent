@@ -35,12 +35,23 @@ def classify(text, extra_denials=()):
 
 def extract_policy(sources, extra_denials=()):
     roles, rules, evidence, questions = {}, [], [], []
+    supplements = []
     for s in sorted(sources, key=lambda x: (x["document_id"], x["locator"])):
         text = s["quote"].strip()
         match = STAFF.match(text)
         if not match:
+            compact = "".join(text.upper().split())
+            if DENY.search(compact) or ALLOW.search(compact) or REVIEW.search(compact) or any(
+                term in compact for term in extra_denials
+            ):
+                supplements.append(s)
             continue
         name, number, task = match.groups()
+        task = task.strip()
+        if not task:
+            raise ValueError("请补充任务名称")
+        if not int(number):
+            questions.append(f"请核对{name}的可用人数，当前为 0")
         if name in roles and roles[name] != int(number):
             questions.append(f"请核对{name}的人数")
         roles[name] = int(number)
@@ -57,7 +68,7 @@ def extract_policy(sources, extra_denials=()):
                 "task_type": task.strip(),
                 "description": text,
                 "role_id": name,
-                "ai_allowed": policy == "allow",
+                "ai_allowed": policy == "allow" and int(number) > 0,
                 "human_only": policy == "deny",
                 "ai_reviewer_id": review[1] if review and policy == "allow" else None,
             }
@@ -68,6 +79,26 @@ def extract_policy(sources, extra_denials=()):
     if not rules:
         raise ValueError("请按“岗位共几人，负责任务。”写明分工，并在同一行注明 AI 权限")
     steps = list(dict.fromkeys(r["task_type"] for r in rules))
+    for source in supplements:
+        matches = [r for r in rules if r["task_type"] in source["quote"]]
+        location = f"{source['document_id']} {source['locator']}"
+        questions.append(f"请核对补充条款 {location} 的适用范围和权限")
+        for rule in matches:
+            evidence.append(
+                {k: source[k] for k in ("document_id", "locator", "quote")}
+                | {"rule_id": rule["id"]}
+            )
+        # If no task is named, the exception may apply to any of them.
+        for rule in matches or rules:
+            rule["ai_allowed"] = False
+            rule["ai_reviewer_id"] = None
+    for task in steps:
+        group = [r for r in rules if r["task_type"] == task]
+        if len(group) > 1:
+            questions.append(f"{task} 有多条岗位或权限声明，请核对是否冲突并合并")
+            for rule in group:
+                rule["ai_allowed"] = False
+                rule["ai_reviewer_id"] = None
     return {
         "roles": [{"id": k, "name": k} for k in roles],
         "capacities": roles,
