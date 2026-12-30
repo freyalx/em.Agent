@@ -47,7 +47,7 @@ TEST_POSTGRES_URL='postgresql+psycopg://<host>:<port>/<test_db>' pytest backend/
 | 未设置 URL，单独运行 PG 文件 | 7 skipped，0 failed，0.79 s |
 | 未设置 URL，`pytest backend/tests/` | 237 passed，7 skipped，0 failed，1 warning，20.56 s |
 | 启用临时 PG，`pytest backend/tests/` | 244 passed，0 skipped，0 failed，1 warning，22.84 s |
-| 另行执行[交付手册](../handoff_to_partner.md)中的 Python 代码与 JSON 示例 | 通过。5 个依赖、19 个操作、两种复验派发、报告读取、权限及 Worker 关闭均已核对，未计入 244 项 |
+| 另行执行[交付手册](handoff_to_partner.md)中的 Python 代码与 JSON 示例 | 通过。5 个依赖、19 个操作、两种复验派发、报告读取、权限及 Worker 关闭均已核对，未计入 244 项 |
 | 仓库外追加并发及异常清理验证 | 通过。定版和采纳各重复 10 轮。两个临时 Schema 写入同一主键后，让其中一个测试抛错，仅该 Schema 被清理，另一个仍可读取原数据。未计入 244 项 |
 
 警告来自 Starlette 的 TestClient 使用 httpx 时发出的 `StarletteDeprecationWarning`。未屏蔽该警告。OpenAPI 快照由上列版本生成，升级 FastAPI 或 Pydantic 后请先确认差异再更新快照。

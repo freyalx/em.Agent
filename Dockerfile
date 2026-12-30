@@ -5,10 +5,10 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.12-slim AS backend-runtime
+FROM python:3.12-slim AS python-base
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PIP_NO_CACHE_DIR=1 \
+    PIP_DEFAULT_TIMEOUT=120 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     HF_HUB_OFFLINE=1 \
     LITELLM_LOCAL_MODEL_COST_MAP=True \
@@ -21,17 +21,26 @@ RUN apt-get update \
     && useradd --create-home --uid 10001 --user-group emagent \
     && install -d -o emagent -g emagent /app/logs /var/lib/em-agent/files
 
-# The API and simulation SDK require different versions of shared libraries.
-COPY backend/requirements*.txt backend/constraints-*-linux.txt backend/
-RUN python -m venv /opt/em-agent/api \
+# Build the two isolated environments independently so either can be reused.
+FROM python-base AS api-deps
+COPY backend/requirements*.txt backend/constraints-api-linux.txt backend/
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m venv /opt/em-agent/api \
     && /opt/em-agent/api/bin/python -m pip install \
         -r backend/requirements-competition.txt -c backend/constraints-api-linux.txt \
     && /opt/em-agent/api/bin/python -m pip check
-RUN python -m venv /opt/em-agent/society \
+
+FROM python-base AS society-deps
+COPY backend/constraints-society-linux.txt backend/
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m venv /opt/em-agent/society \
     && /opt/em-agent/society/bin/python -m pip install \
         agentsociety2==2.9.3 -c backend/constraints-society-linux.txt \
     && /opt/em-agent/society/bin/python -m pip check
 
+FROM python-base AS backend-runtime
+COPY --from=api-deps /opt/em-agent/api /opt/em-agent/api
+COPY --from=society-deps /opt/em-agent/society /opt/em-agent/society
 ENV PATH="/opt/em-agent/api/bin:${PATH}" \
     EM_ENGINE=agentsociety \
     EM_SOCIETY_PYTHON=/opt/em-agent/society/bin/python \

@@ -9,7 +9,7 @@ if __name__ == "__main__":
     sys.path[:0] = [str(ROOT / "backend"), str(ROOT)]
 from app.main import app
 
-SNAPSHOT = ROOT / "docs" / "openapi_workspace.json"
+SNAPSHOT = ROOT / "docs" / "api" / "openapi_workspace.json"
 
 
 def document():
@@ -21,7 +21,7 @@ def document():
 def test_public_api():
     spec = app.openapi()
     assert document() == SNAPSHOT.read_bytes()
-    partner = json.loads((ROOT / "docs" / "openapi_zpj.json").read_bytes())
+    partner = json.loads((ROOT / "docs" / "api" / "openapi_zpj.json").read_bytes())
     routes = spec["paths"]
     for path, methods in partner["paths"].items():
         for method in methods:

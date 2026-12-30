@@ -13,7 +13,7 @@ from app.modules.reports.router import router as reports
 
 del sys.path[:2]
 
-SNAPSHOT = Path(__file__).resolve().parents[2] / "docs/openapi_zpj.json"
+SNAPSHOT = Path(__file__).resolve().parents[2] / "docs/api/openapi_zpj.json"
 EXPECTED = {
     ("GET", "/api/v1/projects/{project_id}/plans"),
     ("POST", "/api/v1/projects/{project_id}/plans"),

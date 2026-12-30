@@ -322,6 +322,55 @@ def test_incomplete_sheet_and_conflict():
     assert len(check_policy(m)) == 2
 
 
+@pytest.mark.parametrize(
+    "quote, mismatch",
+    [
+        ("普通咨询由坐席答复，高额赔付由主管复核。", False),
+        ("高额赔付由主管复核；普通咨询由坐席答复。", False),
+        ("普通咨询由坐席答复，由主管逐单复核。", True),
+        ("普通咨询、高额赔付由主管复核。", True),
+        ("普通咨询由坐席答复，高额赔付由主管复核，全部由主管复核。", True),
+        ("高额赔付由主管复核。", True),
+    ],
+)
+def test_reviewer_scope_in_shared_evidence(quote, mismatch):
+    model = extract_policy(
+        [
+            {
+                "document_id": "d",
+                "locator": "1",
+                "quote": "坐席3人，负责普通咨询。允许AI处理。",
+            },
+            {
+                "document_id": "d",
+                "locator": "2",
+                "quote": "主管2人，负责高额赔付。禁止AI处理。",
+            },
+        ]
+    )
+    model["evidence"][0]["quote"] = quote
+    assert check_policy(model) == (["普通咨询 的复核岗位与原文不一致"] if mismatch else [])
+
+
+def test_reviewer_scope_does_not_drop_overlapping_task_names():
+    model = extract_policy(
+        [
+            {
+                "document_id": "d",
+                "locator": "1",
+                "quote": "坐席3人，负责咨询。允许AI处理。",
+            },
+            {
+                "document_id": "d",
+                "locator": "2",
+                "quote": "主管2人，负责退款咨询。禁止AI处理。",
+            },
+        ]
+    )
+    model["evidence"][0]["quote"] = "退款咨询由主管复核。"
+    assert check_policy(model) == ["咨询 的复核岗位与原文不一致"]
+
+
 def test_policy_exceptions_and_cross_document_conflicts():
     data = example("extract_policy")
     model = extract_policy(**data)

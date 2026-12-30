@@ -12,7 +12,8 @@ from alembic.config import Config
 from docx import Document
 from fastapi.testclient import TestClient
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "backend"), str(ROOT)]
 from app.core.config import Settings
 from app.main import create_app
 
@@ -40,7 +41,7 @@ def check(client):
     doc = Document()
     lines = [
         "客户服务制度（虚构测试数据）",
-        "客服坐席有 3 人，负责普通咨询。普通咨询允许 AI 协助客服坐席答复。",
+        "客服坐席有 3 人，负责普通咨询。普通咨询允许 AI 答复，无需逐笔复核。AI 无法答复时转客服坐席人工处理。",
         "审核主管有 2 人，负责高额赔付。超过 800 元的赔付仅限审核主管人工复核，禁止 AI 处理。",
         "本次范围只含普通咨询和超过 800 元的高额赔付。金额小于或等于 800 元的赔付由其他系统处理，不在本次范围内。",
         "接收请求、按类型分类和办结由原有系统按固定规则自动完成，不使用 AI，不占用人员。处理时普通咨询由客服坐席答复，高额赔付由审核主管复核，分别完成后直接办结。人数即岗位并行容量。",
@@ -58,10 +59,22 @@ def check(client):
     fragments = ok(client.get(f"documents/{file['id']}/fragments"))["items"]
     assert [f["text"] for f in fragments] == lines
     print("DOCX", file["status"], len(fragments), flush=True)
+    workload = (
+        "任务类型,单量,人工分钟,AI分钟,转人工百分比,复核分钟,到达小时,人工时薪,AI单价\n"
+        "普通咨询,120,5,1,10,0,8,50,0.2\n"
+        "高额赔付,24,10,0,0,0,8,50,0.2\n"
+    )
+    table = ok(
+        client.post(
+            f"projects/{pid}/documents",
+            files={"file": ("客服业务量表.csv", workload.encode("utf-8"))},
+        )
+    )
+    assert table["status"] == "ready"
     model = ok(
         client.post(
             f"projects/{pid}/models",
-            json={"extract": True, "document_ids": [file["id"]]},
+            json={"extract": True, "document_ids": [file["id"], table["id"]]},
         )
     )
     content = model["content"]

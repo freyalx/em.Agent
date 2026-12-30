@@ -140,7 +140,7 @@ def create_app(settings: Settings | None = None, adapter=None):
 
     app = FastAPI(
         title="AI 入企沙盘",
-        version="0.4.0",
+        version="1.0.0",
         lifespan=lifespan,
         dependencies=(
             [Depends(require_local_request)] if cfg.provider == "codex_cli" else []
