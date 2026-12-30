@@ -110,8 +110,23 @@ def extract_policy(sources, extra_denials=()):
     }
 
 
+def _reviewers(quote, task, tasks):
+    # One paragraph may assign different tasks to different people. Only
+    # separate explicit assignments. Keep shared or ambiguous requirements.
+    text = "".join(quote.split())
+    explicit = f"{task}由" in text
+    for clause in re.split(r"[，,。；;]", text):
+        for review in REVIEW.finditer(clause):
+            subject = clause[: review.start()]
+            # Overlapping task names do not establish separate assignments.
+            if explicit and subject in tasks and task not in subject:
+                continue
+            yield review[1]
+
+
 def check_policy(model, extra_denials=()):
     errors, owners, permissions = [], {}, {}
+    tasks = {r["task_type"] for r in model["rules"] if r["task_type"]}
     for r in model["rules"]:
         task = r["task_type"]
         pair = (r["role_id"], r.get("ai_reviewer_id"))
@@ -138,15 +153,14 @@ def check_policy(model, extra_denials=()):
                 or (r.get("human_only") and permission == "allow")
             ):
                 errors.append(f"{task} 与 {e['locator']} 的 AI 权限冲突")
-            if r["ai_allowed"] and (
-                review := REVIEW.search(e["quote"].replace(" ", ""))
-            ):
+            if r["ai_allowed"]:
                 reviewers = {
                     role["name"]
                     for role in model["roles"]
                     if role["id"] == r.get("ai_reviewer_id")
                 }
-                if review[1] not in reviewers:
+                required = _reviewers(e["quote"], task, tasks)
+                if any(name not in reviewers for name in required):
                     errors.append(f"{task} 的复核岗位与原文不一致")
     edges = model["workflow"].get("edges", [])
     if edges:

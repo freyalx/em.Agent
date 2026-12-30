@@ -308,7 +308,8 @@ def database(folder, postgres):
 
 
 def main():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    root = Path(__file__).resolve().parents[2]
+    sys.path[:0] = [str(root / "backend"), str(root)]
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--postgres",

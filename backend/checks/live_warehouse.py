@@ -1,10 +1,10 @@
 """Opt-in isolated warehouse and meeting room regressions with real Codex, openJiuwen and AgentSociety."""
 
 import os
-from argparse import ArgumentParser
 import sys
 import tempfile
 import time
+from argparse import ArgumentParser
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,11 +12,12 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "backend"), str(ROOT)]
 from app.core.config import Settings
 from app.main import create_app
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+EXAMPLES = ROOT / "examples"
 
 
 def ok(r):
@@ -51,8 +52,8 @@ def check(c, scenario):
     )
     p = "projects/" + project["id"]
     docs = []
-    for name, data in [(name + "制度.txt", policy), (name + "业务量.csv", table)]:
-        doc = ok(c.post(p + "/documents", files={"file": (name, data.encode())}))
+    for filename, data in [(name + "制度.txt", policy), (name + "业务量.csv", table)]:
+        doc = ok(c.post(p + "/documents", files={"file": (filename, data.encode())}))
         assert doc["status"] == "ready"
         docs.append(doc["id"])
     conv = ok(c.put(p + "/assistant/conversation"))
