@@ -1,3 +1,5 @@
+> 本文保留社区贡献的早期问题分析和复现过程。正式 PR 和登记状态见[贡献清单](../../ecosystem_assets/复核清单.md)。
+
 # 请在条件边路由示例中区分局部状态、上游 False 与字段缺失 None
 
 英文标题　Clarify local state, upstream False, and missing None in conditional edge routing examples

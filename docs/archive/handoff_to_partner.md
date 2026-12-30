@@ -1,6 +1,6 @@
 # 阶段 5 联调手册 · 师兄侧
 
-分支 `zpj` · [公约 v0.3](项目开发公约.md) · [接缝与表结构](contracts_zpj.md) · [OpenAPI 快照](openapi_zpj.json) · [PostgreSQL 实测](archive/phase4_5_pg_verification.md)
+分支 `zpj` · [公约 v0.3](项目开发公约.md) · [接缝与表结构](../api/接口与数据约定.md) · [OpenAPI 快照](../api/openapi_zpj.json) · [PostgreSQL 实测](phase4_5_pg_verification.md)
 
 ## 接入范围
 
@@ -17,7 +17,7 @@
 
 ## 挂载清单
 
-- Python >= 3.12，FastAPI >= 0.121（使用 `Depends(..., scope="function")`），SQLAlchemy >= 2.0，Pydantic 2.x（>= 2.0）。版本下限与本次[实测版本](archive/phase4_5_pg_verification.md)分开核对。
+- Python >= 3.12，FastAPI >= 0.121（使用 `Depends(..., scope="function")`），SQLAlchemy >= 2.0，Pydantic 2.x（>= 2.0）。版本下限与本次[实测版本](phase4_5_pg_verification.md)分开核对。
 - 7 表共享 `plans/models.py` 的 `PlansBase`。阶段 5 用一行 `from app.db.base import Base as PlansBase` 替换本地基类定义，路径按公共骨架调整。移除未使用的 `DeclarativeBase` 导入。Alembic 加载三个模块的 `models` 后再读取公共 `Base.metadata`，由迁移补齐项目和模型的跨模块外键。
 - 将下列函数放进 `main.py`，在公共 `app` 上调用一次。传入同步 `sessionmaker`、提供请求级同步 Session 的 `get_db`、两个请求级依赖、仿真适配器实例和可写的回放根目录。首次联调用 `MockSimulationAdapter()`。数据库依赖负责释放 Session，业务路由已有事务边界。
 
@@ -167,7 +167,7 @@ dispatch_experiment(db, worker, child_id, requests)
 
 ### 4. AgentSociety 版本和退款事件
 
-公约目标为 2.9.3，[本机探测](archive/phase0_env_probe.md)只在另一隔离环境发现 `agentsociety2==2.11.0`。请双方确认最终版本、`agents` 与 `env_modules` 的配置，以及退款事件由哪个回放数据集提供。需要 `event_type` 或 `business_event` 记录，包含事件与任务编号、顺序、时间、环节、岗位、结果、工时、操作量和成本。字段见 [BusinessEvent](../backend/app/integrations/agentsociety/schemas.py)。事件下钻还需按运行目录生成标准 `events.jsonl`。当前实测采用 Mock，真实 SDK 的映射和回放落盘待联调。
+公约目标为 2.9.3，[本机探测](phase0_env_probe.md)只在另一隔离环境发现 `agentsociety2==2.11.0`。请双方确认最终版本、`agents` 与 `env_modules` 的配置，以及退款事件由哪个回放数据集提供。需要 `event_type` 或 `business_event` 记录，包含事件与任务编号、顺序、时间、环节、岗位、结果、工时、操作量和成本。字段见 [BusinessEvent](../../backend/app/integrations/agentsociety/schemas.py)。事件下钻还需按运行目录生成标准 `events.jsonl`。当前实测采用 Mock，真实 SDK 的映射和回放落盘待联调。
 
 ## 「我的」页读取报告
 

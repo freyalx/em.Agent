@@ -38,7 +38,7 @@ def metadata(name):
 
 def scan():
     lines = [
-        "# 直接依赖许可证清单草稿",
+        "# 第三方依赖与许可证",
         "",
         "按已安装的竞赛环境与前端锁文件生成，含开发工具。范围仅为直接依赖，未覆盖传递依赖、SDK 自带资源、模型或外部服务条款。打包前请逐项核查随附许可和署名要求。",
         "",
@@ -74,7 +74,7 @@ def scan():
             "在项目根目录配置 EM_SOCIETY_PYTHON 后，用竞赛 API 环境执行 `python backend/checks/scan_licenses.py`。Python extras 以主发行包列示，具体二进制组件和传递依赖另行复核。",
         ]
     )
-    (ROOT / "docs/third_party_licenses.md").write_text(
+    (ROOT / "docs/submission/第三方依赖与许可证.md").write_text(
         "\n".join(lines) + "\n", encoding="utf8"
     )
 

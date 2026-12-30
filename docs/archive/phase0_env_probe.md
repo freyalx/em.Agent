@@ -7,7 +7,7 @@
 从 [freyalx/em.Agent](https://github.com/freyalx/em.Agent) 的 `main` 克隆。创建分支时远端没有 `zpj`，本地从 `main` 的 `6d64d8abdd9c35c4c4de78e590ce6783c6737139` 切出。执行 `git -c core.quotepath=false ls-tree -r --name-only main` 的完整清单为
 
 ```text
-docs/项目开发公约.md
+docs/archive/项目开发公约.md
 ```
 
 公约版本 v0.3。基线没有 backend、依赖清单、路由、迁移或测试配置。阶段 0 不创建公共骨架。

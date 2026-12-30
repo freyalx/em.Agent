@@ -40,7 +40,7 @@ def evidence(client, parent):
 
 
 def validate_contract(route, body):
-    doc = (Path(__file__).resolve().parents[3] / "docs/contracts_zpj.md").read_text(
+    doc = (Path(__file__).resolve().parents[3] / "docs/api/接口与数据约定.md").read_text(
         encoding="utf-8"
     )
     section = doc.split(f"### GET `{route}`", 1)[1].split("### GET", 1)[0]
