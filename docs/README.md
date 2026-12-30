@@ -10,6 +10,7 @@
 | 启动和复测 | [Linux / WSL 开发联调](testing/真实环境联调.md) · [系统测试报告](testing/系统测试报告.md) |
 | 独立使用生态资产 | [源码与导出方法](../ecosystem_assets/README.md) · [12 项资产与 4 份社区 PR](../ecosystem_assets/复核清单.md) |
 | 核对演示 | [完整解说稿](demo/解说稿.md) · [78 条中文字幕](demo/em-agent.zh-CN.srt) · [逐单回放](demo/warehouse-replay.png) · [方案对比](demo/comparison.jpg) |
+| 核对自研范围与数据来源 | [原创性与第三方依赖说明](submission/原创性与第三方依赖说明.md) · [Apache 2.0](../LICENSE) · [署名](../NOTICE) |
 | 准备提交材料 | [DEMO 检查清单](submission/DEMO参赛检查清单.md) · [第三方依赖与许可证](submission/第三方依赖与许可证.md) · [早期社区反馈记录](submission/openjiuwen_community_notes.md) |
 
 ## 演示索引

@@ -8,8 +8,8 @@ version = "1.0.0"
 description = "Validate human and AI task allocation, capacity and mandatory review"
 authors = [{name = "em.Agent contributors"}]
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
 # Standalone CLI uses only Python. Install requirements.txt for DeepAgent.
 dependencies = []

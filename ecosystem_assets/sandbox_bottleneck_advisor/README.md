@@ -36,7 +36,7 @@ tool = as_tool()
 print(asyncio.run(tool.invoke(data)))
 ```
 
-在异步宿主中直接 `await tool.invoke(data)`。完整结构见 [输入 Schema](schemas/input.json) 和 [输出 Schema](schemas/output.json)。[MIT 许可](LICENSE)。
+在异步宿主中直接 `await tool.invoke(data)`。完整结构见 [输入 Schema](schemas/input.json) 和 [输出 Schema](schemas/output.json)。[Apache 2.0 许可](LICENSE)。
 
 ## 输入输出
 

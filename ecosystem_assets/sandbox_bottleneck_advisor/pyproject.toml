@@ -8,8 +8,8 @@ version = "1.0.0"
 description = "Diagnose queueing bottlenecks and propose single-variable simulation retests"
 authors = [{name = "em.Agent contributors"}]
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
 dependencies = ["pydantic>=2.10,<3"]
 

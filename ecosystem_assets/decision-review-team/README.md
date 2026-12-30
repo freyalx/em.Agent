@@ -52,4 +52,4 @@ print(list(result))
 
 在完整 JiuwenSwarm 宿主中，可从导出根目录执行 `python verify_skills.py --swarm` 检查团队与五个技能的安装、重载和交接。该项需要能导入 `jiuwenswarm.server.runtime.skill.skill_manager.SkillManager` 的环境，适配 openjiuwen 0.1.22 的发行包为 `workswarm==0.2.10`。
 
-采用 [MIT 许可证](LICENSE)。
+采用 [Apache 2.0 许可证](LICENSE)。

@@ -6,7 +6,7 @@
 
 [观看演示视频（2560 × 1440 · 60 fps · 4 分 58 秒，含解说与中文字幕）](docs/demo/em-agent.mp4)
 
-**v1.0.0** · [快速启动](#快速启动) · [复现出库审核](#复现出库审核) · [系统架构](docs/architecture/系统架构.md) · [测试报告](docs/testing/系统测试报告.md) · [生态贡献](ecosystem_assets/README.md) · [全部文档](docs/README.md)
+**[Apache 2.0](LICENSE)** · [原创性与依赖](docs/submission/原创性与第三方依赖说明.md) · [快速启动](#快速启动) · [复现出库审核](#复现出库审核) · [系统架构](docs/architecture/系统架构.md) · [测试报告](docs/testing/系统测试报告.md) · [生态贡献](ecosystem_assets/README.md) · [全部文档](docs/README.md)
 
 ## 从单点能力评估到组织级部署决策
 
@@ -156,4 +156,8 @@ deploy/            Nginx 配置
 docs/              架构、接口、测试、演示材料、参赛检查与历史档案
 ```
 
-[系统架构与开发入口](docs/architecture/系统架构.md) · [完整 API](docs/api/openapi_workspace.json) · [验收与复现](docs/testing/系统测试报告.md) · [参赛检查](docs/submission/DEMO参赛检查清单.md) · [直接依赖](docs/submission/第三方依赖与许可证.md) · [MIT 许可](LICENSE)
+[系统架构与开发入口](docs/architecture/系统架构.md) · [完整 API](docs/api/openapi_workspace.json) · [验收与复现](docs/testing/系统测试报告.md) · [参赛检查](docs/submission/DEMO参赛检查清单.md) · [直接依赖](docs/submission/第三方依赖与许可证.md) · [许可与署名](NOTICE)
+
+## 开源与署名
+
+em.Agent 团队的业务建模、推演调度、逐单复核、技能演进与工作台代码采用 [Apache License 2.0](LICENSE)。[原创性与第三方依赖说明](docs/submission/原创性与第三方依赖说明.md)列出三项创新的实现、代码范围、依赖用途与数据来源。历史功能验收版本 [v1.0.0](https://github.com/freyalx/em.Agent/tree/v1.0.0) 保留当时的发布许可，详见 [NOTICE](NOTICE)。

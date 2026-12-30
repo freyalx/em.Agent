@@ -150,6 +150,11 @@ def save(path, obj):
     )
 
 
+def copy_notices(dest):
+    for name in ("LICENSE", "NOTICE"):
+        shutil.copy(ROOT / name, dest / name)
+
+
 def copytree(src, dst):
     shutil.copytree(
         src,
@@ -300,7 +305,7 @@ python scripts/verify.py
 
 {boundary}
 
-采用 [MIT 许可证](LICENSE)。
+采用 [Apache 2.0 许可证](LICENSE)。
 """,
         encoding="utf8",
     )
@@ -367,7 +372,7 @@ DeepAgent 按 [manifest.json](manifest.json) 加载，逐一调用并卸载 {len
 
 {boundary}
 
-采用 [MIT 许可证](LICENSE)。
+采用 [Apache 2.0 许可证](LICENSE)。
 """,
         encoding="utf8",
     )
@@ -379,7 +384,7 @@ DeepAgent 按 [manifest.json](manifest.json) 加载，逐一调用并卸载 {len
 def build_skill(dest, name, examples):
     module, fn = SKILLS[name]
     copytree(ASSETS / name, dest)
-    shutil.copy(ROOT / "LICENSE", dest)
+    copy_notices(dest)
     (dest / "scripts").mkdir()
     (dest / "examples").mkdir()
     shutil.copy(MODULES / f"{module}.py", dest / "scripts/core.py")
@@ -522,7 +527,7 @@ def build_plugin(target, key, entry, examples):
     save(dest / "cases.json", cases)
     write_plugin_files(dest, info, rows, cases)
     shutil.copy(ASSETS / "verify_plugin.py", dest / "verify.py")
-    shutil.copy(ROOT / "LICENSE", dest / "LICENSE")
+    copy_notices(dest)
 
 
 def build_connector(dest):
@@ -543,7 +548,7 @@ def build_connector(dest):
         "test_connector.py",
     ):
         shutil.copy(source / filename, target / filename)
-    shutil.copy(ROOT / "LICENSE", target / "LICENSE")
+    copy_notices(target)
 
 
 def main():
@@ -564,7 +569,7 @@ def main():
     ]:
         target = dest / folder / src.replace("_", "-")
         copytree(ASSETS / src, target)
-        shutil.copy(ROOT / "LICENSE", target / "LICENSE")
+        copy_notices(target)
     target = dest / "演进验收"
     target.mkdir()
     for skill in ("policy-reader", "workload-quality", "paired-trial"):
@@ -577,7 +582,7 @@ def main():
         directory = target / "app/algorithms"
         directory.mkdir(parents=True, exist_ok=True)
         shutil.copy(MODULES / f"{key}.py", directory)
-    shutil.copy(ROOT / "LICENSE", target)
+    copy_notices(target)
     (dest / "pytest.ini").write_text(
         "[pytest]\n"
         "testpaths = 插件 技能 连接器\n"
