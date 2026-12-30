@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch, onUnmounted, nextTick, provide } from 'vue';
 import { onBeforeRouteUpdate, onBeforeRouteLeave, useRouter, useRoute } from 'vue-router';
-import { Sparkles, ArrowRight, ArrowLeft, BookmarkCheck, Trash2, PanelLeft } from '@lucide/vue';
+import { Sparkles, ArrowRight, ArrowLeft, BookmarkCheck, Trash2 } from '@lucide/vue';
 import { steps, date } from '../api';
+import { sanitizeEngineText } from '../domain/metrics';
 import { useApp, useWorkspace } from '../store';
 import Header from '../components/Header.vue';
 import Topic from '../workspace/details/Topic.vue';
@@ -49,6 +50,12 @@ const stage = ref<{
   collapsed = ref(false),
   err = ref(''),
   moving = ref(false);
+const narrow = window.matchMedia('(max-width: 700px)');
+function closeDrawer() {
+  drawer.value = false;
+}
+narrow.addEventListener('change', closeDrawer);
+onUnmounted(() => narrow.removeEventListener('change', closeDrawer));
 const primaryAction = computed(() => {
   if (step.value === 4) return ws.compareLabel;
   if (step.value === 5) return '保存报告';
@@ -64,6 +71,7 @@ watch(
   async (key) => {
     if (!key) return;
     current = String(key);
+    closeDrawer();
     err.value = '';
     try {
       await ws.open(current);
@@ -188,7 +196,7 @@ async function next() {
           if (
             window.confirm(
               (ws.trial?.runs
-                .map((r) => r.failure_reason)
+                .map((r) => sanitizeEngineText(r.failure_reason || ''))
                 .filter(Boolean)
                 .join('；') || '本次仿真未全部成功') + '。是否使用原输入重试？',
             )
@@ -212,25 +220,29 @@ function showChat() {
 }
 </script>
 <template>
-  <div class="shell" :class="[{ closed, drawer, collapsed }, 'page-' + step]">
+  <div
+    class="shell"
+    :class="[{ closed, drawer, collapsed }, 'page-' + step]"
+    @keydown.esc="closeDrawer"
+  >
+    <Header compact :drawer="drawer" @toggle-drawer="drawer = !drawer" />
     <ModelPickerModal v-if="app.modelPicker && app.activeModel" :active="app.activeModel" />
-    <ProjectSidebar
-      :key="ws.project?.id"
-      :collapsed="collapsed"
-      :moving="moving"
-      @toggle="collapsed = !collapsed"
-      @close="drawer = false"
-      @open="openAsset"
-    />
-    <div class="body">
-      <button class="menu icon" aria-label="导航" :aria-expanded="drawer" @click="drawer = !drawer">
-        <PanelLeft /></button
-      ><Header compact />
+    <div class="shell-body">
+      <div v-if="drawer" class="drawer-backdrop" @click="closeDrawer"></div>
+      <ProjectSidebar
+        :key="ws.project?.id"
+        :step="step"
+        :collapsed="collapsed && !drawer"
+        :moving="moving"
+        @toggle="collapsed = !collapsed"
+        @close="closeDrawer"
+        @open="openAsset"
+      />
       <div v-if="!ws.ready" class="empty">
         <p>{{ err || '正在打开工作区…' }}</p>
-        <RouterLink v-if="err" class="btn" to="/">返回工作台</RouterLink>
+        <RouterLink v-if="err" class="btn" to="/workbench">返回工作台</RouterLink>
       </div>
-      <div v-else class="workspace">
+      <div v-else class="workspace" :inert="drawer">
         <section class="stage">
           <main ref="main" class="scroll">
             <div class="heading">

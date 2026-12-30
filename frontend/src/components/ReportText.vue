@@ -15,9 +15,9 @@ const pieces = computed(() => props.text.split(/([\[【]\s*E\d+(?:\s*[,，、]\s
 </template>
 <style scoped>
 .citation {
-  background: #e8f1fa;
-  color: #32628c;
-  border: 1px solid #cfdeef;
+  background: var(--accent-soft);
+  color: var(--blue);
+  border: 1px solid var(--accent-border);
   border-radius: 6px;
   display: inline-block;
   font-size: 0.8em;

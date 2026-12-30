@@ -1,4 +1,4 @@
-import { titles } from './metrics';
+import { sanitizeEngineText, titles } from './metrics';
 export type Group = {
   title: string;
   runId: string;
@@ -17,7 +17,7 @@ const sections = [
   '助手预估（非实测数据）',
 ];
 
-// Only the frozen Markdown supplies numbers. Older or custom bodies retain a verbatim view.
+// Only the frozen Markdown supplies numbers. Older or custom bodies use the text view.
 export function parseReport(body: string) {
   const lines = body.split(/\r?\n/);
   const start = lines.indexOf(measurements);
@@ -39,7 +39,7 @@ export function parseReport(body: string) {
       const group = groups.at(-1);
       if (!group) continue;
       if (line.startsWith('运行 ')) group.runId = line.split('`')[1] || '';
-      if (line.startsWith('执行来源 · ')) group.source = line.split(' · ')[1];
+      if (line.startsWith('执行来源 · ')) group.source = sanitizeEngineText(line.split(' · ')[1]);
       if (line.startsWith('排班试算 · ')) group.staffing = line.split(' · ').slice(1);
       const match = line.match(/^- .+?（(\w+)）：(.+?) (\w+)，样本数 /);
       if (!match || !Object.hasOwn(titles, match[1])) continue;

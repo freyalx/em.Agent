@@ -59,14 +59,14 @@ const discuss = inject<(text: string) => Promise<void>>('discuss')!;
   max-width: 100%;
 }
 button[aria-pressed='true'] {
-  background: #36557d;
-  color: white;
+  background: var(--replay-entry);
+  color: var(--on-primary);
 }
 .switches {
   gap: 2px;
   padding: 3px;
   border-radius: 12px;
-  background: #eff3f8;
+  background: var(--surface-soft);
   flex-wrap: wrap;
 }
 .toolbar :deep(.btn) {
@@ -84,7 +84,7 @@ button[aria-pressed='true'] {
 .meta {
   justify-content: space-between;
   font-size: 0.8rem;
-  color: #576d85;
+  color: var(--sub);
 }
 .meta :deep(details[open]) {
   flex-basis: 100%;

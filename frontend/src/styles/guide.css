@@ -27,7 +27,7 @@
 }
 .brief {
   background: var(--card);
-  border: 1px solid #e2e6ed;
+  border: 1px solid var(--line);
   box-shadow: var(--shadow);
   border-radius: 1.15rem;
   padding: clamp(1.3rem, 2vw, 2.2rem);
@@ -40,7 +40,7 @@
   }
 }
 .guide .kicker {
-  color: #995312;
+  color: var(--accent-text);
   font-weight: 650;
   font-size: 1.05rem;
 }
@@ -51,7 +51,7 @@
   margin: 0.85rem 0 0.52rem;
 }
 .guide p {
-  color: #485d76;
+  color: var(--sub);
   font-size: 1.05rem;
   white-space: pre-line;
 }
@@ -63,7 +63,7 @@
   border-radius: 0.85rem;
   line-height: 1.7;
   min-height: 9.2rem;
-  background: #fafbfd;
+  background: var(--field);
 }
 .guide .actions {
   margin-top: 1.2rem;
@@ -78,7 +78,7 @@
 }
 .sources-list button {
   width: fit-content;
-  color: #2d5789;
+  color: var(--blue);
 }
 .sources-list small {
   color: var(--muted);
@@ -92,7 +92,7 @@
   font-size: 1.09rem;
 }
 .guide .key-value b {
-  color: #425576;
+  color: var(--sub);
 }
 .guide .key-value p {
   margin: 0;
@@ -104,7 +104,7 @@
 }
 .guide .source-text,
 .guide details summary {
-  color: #46658c;
+  color: var(--blue);
   font-size: 0.97rem;
   cursor: pointer;
   text-align: left;
@@ -114,9 +114,9 @@
 }
 .guide .people span,
 .pills button {
-  background: #eef3fa;
+  background: var(--surface-raised);
   border-radius: 1.1rem;
-  color: #3b567d;
+  color: var(--blue);
   padding: 0.35rem 1rem;
   font-weight: 600;
 }
@@ -126,9 +126,9 @@
 }
 .guide .guide-note {
   padding: 0.95rem 1.3rem;
-  background: #fff5e9;
+  background: var(--accent-soft-2);
   border-radius: 0.7rem;
-  color: #8a4511;
+  color: var(--accent-text);
   margin: 1rem 0;
 }
 .guide .guide-note p {
@@ -141,8 +141,8 @@
   margin: 1.3rem 0 0.9rem;
 }
 .pills button.on {
-  background: #253f66;
-  color: #fff;
+  background: var(--solid);
+  color: var(--on-primary);
 }
 .guide .auto {
   max-width: min(100%, 22rem);
@@ -159,27 +159,27 @@
 }
 .bartrack {
   height: 1rem;
-  background: #f0f3f9;
+  background: var(--track);
   border-radius: 2rem;
 }
 .bartrack i {
   display: block;
   height: 100%;
   border-radius: 2rem;
-  background: linear-gradient(90deg, #91acd5, #547bb8);
+  background: var(--bar-base);
   transition: width 0.66s ease;
 }
 .bartrack .test {
-  background: linear-gradient(90deg, #f4c28b, #e49a50);
+  background: var(--bar-test);
 }
 .axis-title,
 .barline small,
 .guide .event small {
-  color: #5e7086;
+  color: var(--sub);
 }
 .guide .next-reading {
   border-radius: 1rem;
-  background: linear-gradient(107deg, #f0f5fd, #f7f9fc);
+  background: var(--hint-bg);
   padding: 1.2rem 1.45rem;
   margin-top: 1.5rem;
 }
@@ -206,10 +206,10 @@
 }
 .guide .event {
   padding: 0.55rem 1.15rem;
-  border-left: 2px solid #c3d6e9;
+  border-left: 2px solid var(--line-dark);
   position: relative;
   margin-left: 0.45rem;
-  color: #355479;
+  color: var(--blue);
   font-size: 1.02rem;
 }
 .guide .event:before {
@@ -217,15 +217,15 @@
   position: absolute;
   left: -0.4rem;
   border-radius: 50%;
-  background: #7f9bbd;
+  background: var(--muted);
   height: 0.7rem;
   width: 0.7rem;
 }
 .guide .event.delay:before {
-  background: #db8f38;
+  background: var(--accent);
 }
 .guide .event strong {
-  color: #a54e13;
+  color: var(--accent-text);
 }
 .timeline .btn {
   margin-top: 0.85rem;
@@ -234,7 +234,7 @@
   min-width: 7rem;
 }
 .guide .error {
-  color: #982311;
+  color: var(--danger);
 }
 .guided .proposal .proposed {
   max-height: 20rem;
@@ -280,15 +280,15 @@
 .guide :is(.brief, .panel),
 .welcome {
   border-radius: 14px;
-  border: 1px solid #e2e8ef;
-  box-shadow: 0 4px 18px #1a355608;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
 }
 .guide .panel {
   padding: clamp(16px, 1.3vw, 24px);
 }
 .guide small {
   font-size: 0.82rem;
-  color: #586e85;
+  color: var(--sub);
 }
 .topic-points,
 .rule-card,
@@ -299,7 +299,7 @@
   gap: 0.65rem;
 }
 .micro-steps {
-  color: #506884;
+  color: var(--sub);
   font-size: 0.88rem;
 }
 .topic-points span,
@@ -309,55 +309,55 @@
   padding: 0.35rem 0.8rem;
   border-radius: 24px;
   font-size: 0.9rem;
-  background: #edf4fd;
-  color: #24548c;
+  background: var(--surface-raised);
+  color: var(--blue);
   max-width: 100%;
 }
 .topic-points:not(.limits, .goal-list) span,
 .permission.review {
-  color: #126958;
-  background: #e2f5ef;
+  color: var(--success);
+  background: var(--success-soft);
 }
 .limits span,
 .permission.manual {
-  color: #984417;
-  background: #fff0e2;
+  color: var(--warning);
+  background: var(--warning-soft);
 }
 .goal-list {
   display: grid;
 }
 .goal-list span {
   background: none;
-  color: #304961;
+  color: var(--sub);
   padding: 0;
   line-height: 1.9;
 }
 .goal-list span:before {
   content: '•';
-  color: #8eb8ca;
+  color: var(--muted);
   margin-right: 0.7rem;
 }
 .guide .roles span {
   border-radius: 12px;
   padding: 0.6rem 0.9rem;
-  background: #f3f7fc;
+  background: var(--surface-soft);
 }
 .roles b {
   margin-left: 8px;
   padding: 3px 9px;
-  background: white;
+  background: var(--surface);
   border-radius: 8px;
-  color: #244f84;
+  color: var(--blue);
 }
 .rule-card {
-  border: 1px solid #e0e8f0;
+  border: 1px solid var(--line);
   margin: 0.7rem 0;
   padding: 0.8rem 1rem;
   border-radius: 14px;
 }
 .rule-card .owner {
-  color: #52647a;
-  background: #f3f5f9;
+  color: var(--sub);
+  background: var(--surface-soft);
 }
 .rule-card .chip {
   margin-left: auto;

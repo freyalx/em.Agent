@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { afterLogin } from '../domain/navigation';
+import { useRoute, useRouter } from 'vue-router';
 import {
   ArrowRight,
   Mail,
@@ -18,6 +19,7 @@ import {
 import { post, steps } from '../api';
 import { useApp } from '../store';
 const app = useApp(),
+  route = useRoute(),
   router = useRouter();
 const signup = ref(false),
   visible = ref(false),
@@ -35,7 +37,7 @@ async function submit() {
       await post('auth/register', { ...auth, nickname: nickname.value.trim() || undefined });
     else await post('auth/login', auth);
     await app.init();
-    await router.replace('/');
+    await router.replace(afterLogin(route.query));
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -45,7 +47,10 @@ async function submit() {
 </script>
 <template>
   <div class="login">
-    <div class="brand"><img src="/mark.svg" />AI 入企沙盘</div>
+    <div class="login-art" aria-hidden="true"></div>
+    <RouterLink to="/" class="brand"
+      ><img src="/mark.svg" alt="" />算境<small class="brand-sub">AI 入企沙盘</small></RouterLink
+    >
     <div class="signin">
       <section class="intro">
         <div class="row eyebrow"><span></span>企业 AI 决策工作台</div>

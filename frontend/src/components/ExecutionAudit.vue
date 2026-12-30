@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { api, type Trial, type Report } from '../api';
+import { ENGINE_NAME, engineDisplayName, sanitizeEngineText } from '../domain/metrics';
 import type { Timeline } from '../domain/timeline';
 import { useWorkspace } from '../store';
 import AgentPipeline from './AgentPipeline.vue';
@@ -50,29 +51,22 @@ watch([id, open, () => props.trial?.completed_runs], async (_, __, cleanup) => {
     if (active) loading.value = false;
   }
 });
-const versions = computed(() =>
-  [
-    ...new Set(
-      (props.trial?.runs ?? records.value).map((r) => r.execution?.version).filter(Boolean),
-    ),
-  ].join(' / '),
-);
 </script>
 <template>
   <details v-if="id" class="audit" @toggle="open = ($event.target as HTMLDetailsElement).open">
-    <summary>openJiuwen &amp; AgentSociety {{ versions }} 执行记录</summary>
+    <summary>openJiuwen &amp; {{ ENGINE_NAME }} 执行记录</summary>
     <p v-if="loading">读取执行记录…</p>
-    <p class="error" v-for="error in errors" :key="error">{{ error }}</p>
+    <p class="error" v-for="error in errors" :key="error">{{ sanitizeEngineText(error) }}</p>
     <template v-if="open && !loading">
       <small>本轮最近一次已记录的助手工作流 · 随对话更新</small>
       <AgentPipeline v-if="workflow" :record="workflow" />
       <p v-else>未记录本轮 openJiuwen 轨迹</p>
       <div v-for="r in records" :key="r.run_id">
-        <b>{{ r.plan_title }}</b>
+        <b>{{ sanitizeEngineText(r.plan_title) }}</b>
         <template v-if="r.execution">
           <p>
-            {{ r.execution.engine }} {{ r.execution.version }} · 调度
-            {{ r.execution.scheduler ?? '未记录' }} · 业务事件 {{ r.execution.events }}
+            {{ r.execution.engine === 'mock' ? 'mock' : engineDisplayName(r.execution.engine) }} ·
+            调度 {{ r.execution.scheduler ?? '未记录' }} · 业务事件 {{ r.execution.events }}
           </p>
           <p v-if="r.execution.engine !== 'mock'">
             步数 {{ r.execution.steps }} · 角色智能体 {{ r.execution.actors ?? '未记录' }} ·
@@ -91,9 +85,9 @@ const versions = computed(() =>
 <style scoped>
 .audit {
   font-size: 0.92rem;
-  border: 1px solid #d8e3ed;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--surface-soft);
   padding: 10px 14px;
   margin: 8px 0;
   min-width: 0;
@@ -103,7 +97,7 @@ const versions = computed(() =>
   margin: 10px 0;
   padding: 10px;
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
 }
 p {
   margin: 3px 0;

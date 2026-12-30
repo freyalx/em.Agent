@@ -1,9 +1,22 @@
 import type { Metric, Run } from '../api';
 
+export const ENGINE_NAME = 'em.Sim';
+
+export function engineDisplayName(engine?: string | null) {
+  if (engine === 'mock') return '演示数据';
+  if (engine === 'agentsociety' || engine === 'agentsociety2') return ENGINE_NAME;
+  return engine || '';
+}
+
+export function sanitizeEngineText(text: string) {
+  // Match the receipt ID before the shorter name. Keep Markdown line breaks and punctuation.
+  return text.replace(/(?:\bagentsociety2\b|AgentSociety)(?:[ \t]+\d+(?:\.\d+)*)?/gi, ENGINE_NAME);
+}
+
 export function executionSource(run?: Run) {
   if (!run || run.status !== 'completed') return '';
   if (run.execution?.engine === 'mock' || run.engine_run_id === 'mock-' + run.id) return '演示数据';
-  if (run.execution?.engine === 'agentsociety2') return 'AgentSociety ' + run.execution.version;
+  if (run.execution?.engine === 'agentsociety2') return ENGINE_NAME;
   return '未记录执行来源';
 }
 export function executionLabel(runs?: Run[]) {
@@ -34,7 +47,7 @@ export function stageName(id: string) {
   );
 }
 export const keys = Object.keys(titles);
-export const palette = ['#8eb1f8', '#416fca', '#ed9f50', '#3ba18a', '#8c70cd', '#af5a69'];
+export const palette = Array.from({ length: 6 }, (_, i) => `var(--series-${i + 1})`);
 export function metric(row: { metrics: Metric[] } | undefined, key: string) {
   return row?.metrics.find((m) => m.metric_key === key);
 }

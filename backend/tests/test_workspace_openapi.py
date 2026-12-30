@@ -26,7 +26,10 @@ def test_public_api():
     for path, methods in partner["paths"].items():
         for method in methods:
             assert method in routes[path]
-    assert sum(len(m) for p, m in routes.items() if p.startswith("/api/v1/")) == 54
+    assert sum(len(m) for p, m in routes.items() if p.startswith("/api/v1/")) == 55
+    deletion = routes["/api/v1/projects/{project_id}"]["delete"]
+    assert deletion.get("security", spec["security"]) == [{"SessionCookie": []}]
+    assert "204" in deletion["responses"]
     pilot = routes["/api/v1/experiments/{experiment_id}/pilot-review"]
     assert set(pilot) == {"post"}
     assert pilot["post"].get("security", spec["security"]) == [{"SessionCookie": []}]

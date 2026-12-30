@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { ChevronDown, Copy, FileText, BookOpen, Paperclip } from '@lucide/vue';
 import { api, type ChatMessage, type Report } from '../api';
-import { stageName } from '../domain/metrics';
+import { sanitizeEngineText, stageName } from '../domain/metrics';
 import { type Insights } from '../domain/insights';
 import { useWorkspace, useApp } from '../store';
 import AssistantText from './AssistantText.vue';
@@ -12,6 +12,7 @@ import Modal from './Modal.vue';
 import ReportView from './ReportView.vue';
 import DocPreview from './DocPreview.vue';
 const props = defineProps<{ message: ChatMessage; bank?: Insights['evidence_bank'] }>();
+const displayText = computed(() => sanitizeEngineText(props.message.text));
 const ws = useWorkspace(),
   app = useApp();
 const reviewScope = computed(() => {
@@ -87,7 +88,7 @@ async function openReport() {
 async function copy() {
   try {
     await navigator.clipboard.writeText(
-      props.message.text.replace(/\*\*([^*]+)\*\*|`([^`]+)`/g, '$1$2'),
+      displayText.value.replace(/\*\*([^*]+)\*\*|`([^`]+)`/g, '$1$2'),
     );
     app.tell('已复制');
   } catch {
@@ -105,13 +106,13 @@ async function copy() {
       />
       <details class="full-review">
         <summary>完整评审结论与执行记录</summary>
-        <AssistantText :text="message.text" :bank="bank" />
+        <AssistantText :text="displayText" :bank="bank" />
         <AgentPipeline :message="message" />
       </details>
     </template>
     <template v-else>
       <AgentPipeline :message="message" />
-      <AssistantText :text="message.text" :bank="bank" />
+      <AssistantText :text="displayText" :bank="bank" />
     </template>
     <span v-if="message.status === 'generating'" class="thinking">{{
       message.text ? '…' : '正在整理回答…'
@@ -167,11 +168,11 @@ async function copy() {
   align-items: center;
   flex-wrap: wrap;
   margin-top: 0.6rem;
-  color: #506684;
+  color: var(--sub);
   font-size: 0.81rem;
 }
 .tools {
-  border-top: 1px solid #edf0f4;
+  border-top: 1px solid var(--line);
   padding-top: 0.4rem;
 }
 .tools button,
@@ -192,7 +193,7 @@ async function copy() {
 }
 .sources button,
 .open-report {
-  background: #f0f5fb;
+  background: var(--surface-soft);
   padding: 0.25rem 0.5rem;
   border-radius: 0.58rem;
   max-width: 100%;
@@ -200,7 +201,7 @@ async function copy() {
 }
 .sources button:hover,
 .open-report:hover {
-  background: #e4edfa;
+  background: var(--button-hover);
 }
 dl {
   display: grid;

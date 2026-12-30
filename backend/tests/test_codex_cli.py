@@ -132,3 +132,34 @@ def test_assistant_preserves_safe_cli_error(cfg, monkeypatch, orchestrator):
     db.add.assert_not_called()
     if orchestrator == "openjiuwen":
         assert reply.context["workflow"]["steps"][-1]["status"] == "failed"
+
+
+def test_cli_effort_precedence(cfg, monkeypatch, tmp_path):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("EM_LLM_REASONING_EFFORT", "unsupported")
+    assert Settings().llm_reasoning_effort == "auto"
+    for value in ("auto", "none", "low", "medium", "high", "xhigh", "max", "ultra"):
+        monkeypatch.setenv("EM_LLM_REASONING_EFFORT", f" {value.upper()} ")
+        assert Settings().llm_reasoning_effort == value
+    cfg = replace(cfg, codex_model="gpt-6.3-astra", llm_reasoning_effort="auto")
+    config = tmp_path / "config.toml"
+    for text in [
+        '[profile]\nmodel_reasoning_effort="xhigh"',
+        'model_reasoning_effort="unsupported"',
+        "model_reasoning_effort=",
+    ]:
+        config.write_text(text)
+        args = codex_cli._command(cfg)
+        assert args[-3:] == ["--model", "gpt-6.3-astra", "-"]
+        assert not any("model_reasoning_effort" in arg for arg in args)
+    config.write_text('model_reasoning_effort="low"')
+    assert codex_cli._command(cfg)[-3:] == ["-c", 'model_reasoning_effort="low"', "-"]
+    for effort in ("low", "medium", "high", "xhigh", "max", "ultra"):
+        args = codex_cli._command(replace(cfg, llm_reasoning_effort=effort))
+        assert args[-5:] == [
+            "--model",
+            "gpt-6.3-astra",
+            "-c",
+            f'model_reasoning_effort="{effort}"',
+            "-",
+        ]

@@ -66,9 +66,9 @@ const gradient = useId();
 
 <style scoped>
 .emblem {
-  color: #68768b;
-  background: color-mix(in srgb, currentColor 8%, white);
-  border: 1px solid color-mix(in srgb, currentColor 16%, white);
+  color: color-mix(in srgb, var(--vendor, var(--sub)), white var(--vendor-light));
+  background: color-mix(in srgb, currentColor 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, currentColor 16%, var(--surface));
   width: var(--badge-size, 1.55rem);
   aspect-ratio: 1;
   display: inline-grid;
@@ -82,21 +82,21 @@ const gradient = useId();
   color: inherit;
 }
 .qwen {
-  color: #6657ef;
+  --vendor: #6657ef;
 }
 .deepseek {
-  color: #195ae1;
+  --vendor: #195ae1;
 }
 .gpt {
-  color: #0b8269;
+  --vendor: #0b8269;
 }
 .gemini {
-  color: #4b7bed;
+  --vendor: #4b7bed;
 }
 .claude {
-  color: #d96032;
+  --vendor: #d96032;
 }
 .custom {
-  color: #415c85;
+  --vendor: #415c85;
 }
 </style>

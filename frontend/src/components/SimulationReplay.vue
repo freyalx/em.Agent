@@ -7,7 +7,7 @@ import { Maximize2, Layers } from '@lucide/vue';
 import { api, type Run } from '../api';
 import type { Frame, Timeline } from '../domain/timeline';
 import ReplayCanvas from './ReplayCanvas.vue';
-import { stageName, executionSource } from '../domain/metrics';
+import { ENGINE_NAME, stageName, executionSource, sanitizeEngineText } from '../domain/metrics';
 const props = defineProps<{ runs: Run[] }>();
 const ws = useWorkspace(),
   app = useApp();
@@ -31,7 +31,7 @@ function status(r: Run) {
   if (r.status === 'failed') return '运行失败';
   const start = r.started_at ? Date.parse(r.started_at) : NaN;
   const engine =
-    app.engine === 'agentsociety' ? 'AgentSociety 2.9.3' : app.engine === 'mock' ? '演示数据' : '';
+    app.engine === 'agentsociety' ? ENGINE_NAME : app.engine === 'mock' ? '演示数据' : '';
   return (
     engine +
     ' 推演中' +
@@ -262,7 +262,7 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
           </div>
         </div>
         <small v-else>{{
-          p.run.failure_reason ||
+          sanitizeEngineText(p.run.failure_reason || '') ||
           (p.run.status === 'completed' ? '正在读取业务事件…' : '完成后将自动回放实际业务事件')
         }}</small>
       </article>
@@ -325,13 +325,13 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
           <strong>{{ fmt(frame.cumulative_metrics[c.key]) }}</strong>
           <svg viewBox="-3 0 106 34" preserveAspectRatio="none" aria-hidden="true">
             <polyline fill="none" stroke="currentColor" stroke-width="1.8" :points="c.points" />
-            <line :x1="cursor" :x2="cursor" y1="0" y2="34" stroke="#d38033" />
+            <line :x1="cursor" :x2="cursor" y1="0" y2="34" stroke="var(--replay-cursor)" />
             <circle
               v-if="frame.cumulative_metrics[c.key] != null"
               :cx="cursor"
               :cy="c.y(frame.cumulative_metrics[c.key]!)"
               r="2.6"
-              fill="#bc5a13"
+              fill="var(--replay-cursor)"
             />
           </svg>
         </div>
@@ -382,15 +382,15 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
   flex-direction: column;
   min-width: 0;
   padding: 12px;
-  border: 1px solid #d6e1ee;
+  border: 1px solid var(--line);
   border-radius: 14px;
-  background: linear-gradient(#f3f7fc, #fff 29%);
+  background: linear-gradient(var(--surface-soft), var(--surface) 29%);
 }
 .run-panel:nth-child(2) {
-  background: linear-gradient(#ecf8f6, #fff 29%);
+  background: linear-gradient(var(--success-soft), var(--surface) 29%);
 }
 .run-panel:nth-child(3) {
-  background: linear-gradient(#fdf5ea, #fff 29%);
+  background: linear-gradient(var(--accent-soft), var(--surface) 29%);
 }
 .card-heading,
 .pills-line {
@@ -407,7 +407,7 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
 .replay .card-heading button {
   font-size: 12px;
   padding: 4px 6px;
-  color: #36557d;
+  color: var(--blue);
 }
 .replay button svg {
   width: 1em;
@@ -424,20 +424,20 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
 .pills-line span {
   border-radius: 7px;
   padding: 2px 7px;
-  background: #e7edf6;
-  color: #3f5876;
+  background: var(--surface-soft);
+  color: var(--sub);
 }
 .pills-line .completed {
-  background: #dcf4ed;
-  color: #15675b;
+  background: var(--success-soft);
+  color: var(--success);
 }
 .pills-line .running {
-  background: #fff0dd;
-  color: #94590f;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .pills-line .failed {
-  background: #fce3dd;
-  color: #903527;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .deck .map {
   flex: 1;
@@ -453,12 +453,12 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
 }
 .live-values div {
   border-radius: 9px;
-  background: #f3f7fb;
+  background: var(--surface-soft);
   padding: 7px 9px;
 }
 .live-values div:nth-child(3) {
-  background: #fff5ea;
-  color: #a65a1e;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .live-values small {
   font-size: clamp(11px, 1.3cqw, 13px);
@@ -489,8 +489,8 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
   min-width: 0;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
-  background: #fff;
-  border: 1px solid #d5e2ef;
+  background: var(--surface);
+  border: 1px solid var(--line);
   padding: 14px;
   border-radius: 16px;
 }
@@ -508,10 +508,10 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
 }
 .replay button,
 .replay select {
-  border: 1px solid #d8e2ee;
+  border: 1px solid var(--line-dark);
   border-radius: 10px;
   padding: 7px 10px;
-  background: white;
+  background: var(--surface);
   font-size: 0.9rem;
   width: auto;
 }
@@ -521,8 +521,8 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
 }
 .replay button[aria-pressed='true'],
 .replay .play {
-  background: #35557a;
-  color: white;
+  background: var(--replay-entry);
+  color: var(--on-primary);
 }
 .scene {
   display: grid;
@@ -533,8 +533,8 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
   display: grid;
   align-content: center;
   background:
-    radial-gradient(#dfe8f2 0.9px, transparent 1px) 0 0/13px 13px,
-    #f6f9fd;
+    radial-gradient(var(--line) 0.9px, transparent 1px) 0 0/13px 13px,
+    var(--replay-map);
   border-radius: 12px;
   padding: 6px;
   min-height: 240px;
@@ -547,7 +547,7 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: #f2f6fb;
+  background: var(--surface-soft);
   border-radius: 12px;
   padding: 10px;
   gap: 6px;
@@ -559,16 +559,16 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
   font-size: 0.88rem;
 }
 .stream article {
-  background: white;
+  background: var(--surface);
   padding: 8px;
   border-radius: 9px;
   margin-bottom: 6px;
 }
 .stream strong {
-  color: #205f61;
+  color: var(--success);
 }
 .replay input[type='range'] {
-  accent-color: #36577e;
+  accent-color: var(--accent);
   padding: 0;
   width: 100%;
   margin: 12px 0;
@@ -584,14 +584,14 @@ const cursor = computed(() => (index.value * 100) / (last.value || 1));
   margin: 12px 0 6px;
 }
 .trends div {
-  background: #f3f7fb;
-  color: #296489;
+  background: var(--surface-soft);
+  color: var(--blue);
   padding: 8px;
   border-radius: 10px;
 }
 .trends div:nth-child(3) {
-  background: #fff5e9;
-  color: #a6541c;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .trends strong {
   display: block;

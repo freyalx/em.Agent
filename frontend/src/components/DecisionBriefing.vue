@@ -369,11 +369,11 @@ async function start() {
 .takeaway {
   display: grid;
   gap: 4px;
-  color: #154e59;
-  background: linear-gradient(105deg, #e4f5ef, #edf4ff);
+  color: var(--ink);
+  background: var(--takeaway);
   padding: 14px 18px;
   border-radius: 14px;
-  border-left: 4px solid #218474;
+  border-left: 4px solid var(--success);
   overflow-wrap: anywhere;
 }
 .metric-grid,
@@ -385,8 +385,8 @@ async function start() {
 .metric-grid article,
 .cost-grid article {
   border-radius: 14px;
-  border: 1px solid #e1e8ef;
-  background: #fff;
+  border: 1px solid var(--line);
+  background: var(--surface);
   font-size: 0.9rem;
   min-width: 0;
 }
@@ -404,11 +404,11 @@ async function start() {
 .value strong {
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
-  color: #183d65;
+  color: var(--ink);
 }
 .value span {
-  color: #10664a;
-  background: #def5ea;
+  color: var(--success);
+  background: var(--success-soft);
   padding: 2px 7px;
   border-radius: 20px;
   font-size: 0.78rem;
@@ -416,24 +416,24 @@ async function start() {
 .track {
   height: 5px;
   border-radius: 8px;
-  background: #e5ecf5;
+  background: var(--track);
   overflow: hidden;
 }
 .track div {
   height: 100%;
-  background: #6287b8;
+  background: var(--series-1);
 }
 .winner .track div {
-  background: #1e947b;
+  background: var(--series-4);
 }
 .winner strong {
-  color: #10705b;
+  color: var(--success);
 }
 .cost-grid {
   margin-top: 10px;
 }
 .cost-grid article {
-  background: #f6f9fc;
+  background: var(--surface-soft);
 }
 .cost-grid small {
   display: flex;
@@ -443,7 +443,7 @@ async function start() {
   flex-wrap: wrap;
 }
 .insights small {
-  color: #52677f;
+  color: var(--sub);
   font-size: 0.82rem;
 }
 nav {
@@ -454,13 +454,13 @@ nav {
 nav button {
   padding: 7px 10px;
   border-radius: 10px;
-  color: #364d6e;
+  color: var(--sub);
   font-size: 0.9rem;
-  background: #f1f4f9;
+  background: var(--surface-soft);
 }
 nav button[aria-pressed='true'] {
-  background: #36557d;
-  color: white;
+  background: var(--solid);
+  color: var(--on-primary);
 }
 
 .insights,
@@ -480,13 +480,13 @@ th {
   min-width: 88px;
   padding: 10px;
   text-align: left;
-  border-bottom: 1px solid #dae3ec;
+  border-bottom: 1px solid var(--line);
   white-space: normal;
   overflow-wrap: anywhere;
 }
 article {
   padding: 14px;
-  background: #f3f7fc;
+  background: var(--surface-soft);
   border-radius: 12px;
   overflow-wrap: anywhere;
 }
@@ -494,7 +494,7 @@ article p {
   margin: 8px 0;
 }
 .observation {
-  border-left: 3px solid #c77a2b;
-  background: #fff7ec;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft-2);
 }
 </style>

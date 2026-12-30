@@ -366,6 +366,7 @@ export async function all<T>(path: string): Promise<T[]> {
 }
 export const post = <T>(p: string, d?: unknown) => api<T>(p, 'POST', d);
 export const patch = <T>(p: string, d: unknown) => api<T>(p, 'PATCH', d);
+export const del = <T = void>(p: string) => api<T>(p, 'DELETE');
 export function download(data: unknown, name: string) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
@@ -378,11 +379,53 @@ export function download(data: unknown, name: string) {
 }
 
 export type ModelFamily = 'qwen' | 'deepseek' | 'gpt' | 'gemini' | 'claude' | 'custom';
+export type ReasoningEffort =
+  'auto' | 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+export type ModelOption = { id: string; label: string; badge?: string; note?: string };
+export type EffortOption = { value: ReasoningEffort; label: string; short: string; hint: string };
+
+// Older servers do not include per-provider options in the preset.
+const legacyEfforts: EffortOption[] = [
+  { value: 'auto', label: '默认', short: '默认', hint: '沿用接口默认策略' },
+  { value: 'low', label: '低', short: '低', hint: '响应更快、消耗更低' },
+  { value: 'medium', label: '中', short: '中', hint: '速度与推理深度均衡' },
+  { value: 'high', label: '高', short: '高', hint: '适合复杂建模与方案推演' },
+  { value: 'xhigh', label: '极高', short: '极高', hint: '长链路深度推理，耗时较长' },
+];
+
+export function effortOptions(preset?: ModelPreset) {
+  return preset?.effort_options?.length ? preset.effort_options : legacyEfforts;
+}
+
+export function effortIndexFor(preset?: ModelPreset, value?: ReasoningEffort) {
+  const options = effortOptions(preset);
+  const selected = options.findIndex((option) => option.value === value);
+  if (selected >= 0 && value !== 'auto') return selected;
+  return Math.max(
+    0,
+    options.findIndex((option) => option.value === (preset?.default_effort ?? 'auto')),
+  );
+}
+
+export function effortLabel(
+  value?: ReasoningEffort,
+  provider?: ActiveModel['provider'],
+  family?: ActiveModel['family'],
+  presets?: ModelPreset[],
+) {
+  if (provider === 'offline') return '';
+  const preset = presets?.find((p) => p.family === (provider === 'codex_cli' ? 'gpt' : family));
+  return effortOptions(preset)[effortIndexFor(preset, value)].short;
+}
+export const CODEX_DEFAULT_MODEL = 'GPT · Codex 默认';
 export type ModelPreset = {
   family: ModelFamily;
   name: string;
   default_model: string;
   models: string[];
+  model_options?: ModelOption[];
+  effort_options?: EffortOption[];
+  default_effort?: ReasoningEffort;
   api_url: string;
 };
 export type ActiveModel = {
@@ -396,5 +439,7 @@ export type ActiveModel = {
   key_hint: string | null;
   codex_available: boolean;
   codex_model: string;
+  reasoning_effort: ReasoningEffort;
+  has_override: boolean;
   presets: ModelPreset[];
 };

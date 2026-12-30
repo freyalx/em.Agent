@@ -19,8 +19,10 @@ import {
 import { useApp, useWorkspace } from '../../store';
 import { post, statuses, date, type Trial } from '../../api';
 import {
+  ENGINE_NAME,
   executionLabel,
   executionSource,
+  sanitizeEngineText,
   stageName,
   keys,
   titles,
@@ -89,7 +91,7 @@ const sourceLabel = computed(() =>
     ? app.engine === 'mock'
       ? '演示数据'
       : app.engine === 'agentsociety'
-        ? 'AgentSociety 2'
+        ? ENGINE_NAME
         : ''
     : executionLabel(ws.trial?.runs),
 );
@@ -504,7 +506,7 @@ defineExpose({ next, retryTrial });
             </h4>
             <small
               >{{ r.is_baseline ? '基线 · ' : '' }}{{ statuses[r.status] }}
-              {{ r.failure_reason }}</small
+              {{ sanitizeEngineText(r.failure_reason || '') }}</small
             >
           </button>
         </div>
@@ -636,7 +638,7 @@ defineExpose({ next, retryTrial });
                 v-for="i in 5"
                 :key="i"
                 :d="'M30 ' + (135 - (i - 1) * 30) + 'h400'"
-                stroke="#e3e7ee"
+                stroke="var(--line)"
               />
               <g v-for="(s, i) in series" :key="i">
                 <polyline
@@ -651,7 +653,7 @@ defineExpose({ next, retryTrial });
                   :cx="xpos(p.time_bucket)"
                   :cy="ypos(p.value!)"
                   r="3.5"
-                  fill="white"
+                  fill="var(--surface)"
                   stroke-width="2"
                   :stroke="palette[i % 6]"
                 >
@@ -726,7 +728,7 @@ defineExpose({ next, retryTrial });
 <style scoped>
 .focus {
   margin: 0.5rem 0;
-  color: #40597a;
+  color: var(--sub);
   font-size: 0.89rem;
   line-height: 1.55;
 }
@@ -735,7 +737,7 @@ defineExpose({ next, retryTrial });
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #c37931;
+  background: var(--accent);
 }
 .load-inputs input {
   width: 5rem;

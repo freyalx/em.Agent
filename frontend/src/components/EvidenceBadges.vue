@@ -103,20 +103,20 @@ const rows = computed(() => {
   text-align: left;
   overflow-wrap: anywhere;
   font-size: 0.86rem;
-  background: white;
-  color: #365981;
-  border: 1px solid #bfcfe4;
+  background: var(--surface);
+  color: var(--blue);
+  border: 1px solid var(--line-dark);
   border-radius: 14px;
   padding: 6px 10px;
 }
 .badges button[aria-expanded='true'],
 .badges button:hover {
-  background: #35557d;
-  color: white;
+  background: var(--solid);
+  color: var(--on-primary);
 }
 .proof {
-  background: #fff;
-  border: 1px solid #ccdaec;
+  background: var(--surface);
+  border: 1px solid var(--line-dark);
   padding: 14px;
   border-radius: 12px;
   overflow-wrap: anywhere;
@@ -130,7 +130,7 @@ th,
 td {
   padding: 6px;
   text-align: left;
-  border-bottom: 1px solid #ebeff5;
+  border-bottom: 1px solid var(--line);
   font-size: 0.9rem;
 }
 pre {

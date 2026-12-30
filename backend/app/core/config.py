@@ -2,6 +2,20 @@ import os
 from dataclasses import dataclass, field
 from importlib.util import find_spec
 from pathlib import Path
+from typing import Literal, get_args
+
+ReasoningEffort = Literal[
+    "auto", "none", "low", "medium", "high", "xhigh", "max", "ultra"
+]
+
+
+def normalize_effort(value: str) -> ReasoningEffort:
+    value = value.strip().lower()
+    return value if value in get_args(ReasoningEffort) else "auto"
+
+
+def default_effort() -> ReasoningEffort:
+    return normalize_effort(os.getenv("EM_LLM_REASONING_EFFORT", "auto"))
 
 
 @dataclass(frozen=True)
@@ -44,6 +58,7 @@ class Settings:
     )
 
     llm_family: str = ""
+    llm_reasoning_effort: ReasoningEffort = field(default_factory=default_effort)
 
     @property
     def provider(self) -> str:

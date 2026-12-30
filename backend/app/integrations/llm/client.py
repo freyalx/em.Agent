@@ -9,6 +9,7 @@ from app.modules.zpj_contracts import ContractError
 
 from .codex_cli import CodexError, run_codex
 from .meter import record_usage
+from .runtime import infer_http_family
 
 
 class ModelUnavailable(ContractError):
@@ -71,11 +72,32 @@ def _safe_text(chunks, key):
         yield pending
 
 
+def _effort_fields(settings, anthropic):
+    effort = getattr(settings, "llm_reasoning_effort", "auto")
+    if effort == "auto":
+        return {}
+    if anthropic:
+        return {"output_config": {"effort": effort}}
+    family = getattr(settings, "llm_family", "") or infer_http_family(
+        settings.llm_model, settings.llm_url
+    )
+    if family == "deepseek":
+        return {
+            "thinking": {"type": "disabled" if effort == "none" else "enabled"},
+            "reasoning_effort": effort,
+        }
+    if family == "qwen":
+        if effort == "none":
+            return {"enable_thinking": False}
+        return {"enable_thinking": True, "reasoning_effort": effort}
+    return {"reasoning_effort": effort}
+
+
 def _http(settings, system, context, stream, choice, timeout):
     path = urlsplit(settings.llm_url).path.rstrip("/")
+    family = getattr(settings, "llm_family", "")
     anthropic = path.endswith("/v1/messages") or (
-        getattr(settings, "llm_family", "") == "claude"
-        and not path.endswith("/chat/completions")
+        family == "claude" and not path.endswith("/chat/completions")
     )
     payload = {
         "model": settings.llm_model,
@@ -99,6 +121,8 @@ def _http(settings, system, context, stream, choice, timeout):
             payload["response_format"] = {"type": "json_object"}
             if effort := os.getenv("EM_REVIEW_REASONING_EFFORT"):
                 payload["reasoning_effort"] = effort
+    else:
+        payload.update(_effort_fields(settings, anthropic))
     with httpx.stream(
         "POST",
         settings.llm_url,

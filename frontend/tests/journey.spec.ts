@@ -12,11 +12,15 @@ test('数据库恢复后留在我的页面并自动重读报告', async ({ page 
     if (path === 'projects' || path === 'experiments') {
       return route.fulfill({ json: { items: [], total: 0 } });
     }
-    const report = { id: 'r1', title: '出库复盘', created_at: '2026-01-01T00:00:00Z' };
+    const report = {
+      id: 'r1',
+      title: '出库复盘 · AgentSociety 2',
+      created_at: '2026-01-01T00:00:00Z',
+    };
     const values: Record<string, unknown> = {
       me: { email: 'reader@example.org', nickname: '读者' },
       'me/reports': { items: [report], total: 1 },
-      'reports/r1': { ...report, body: '已保存的复盘正文' },
+      'reports/r1': { ...report, body: '已保存的复盘正文 · AgentSociety 2.9.3（agentsociety2）' },
     };
     if (path === 'me/model')
       return route.fulfill({
@@ -35,8 +39,13 @@ test('数据库恢复后留在我的页面并自动重读报告', async ({ page 
   await page.goto('/me');
   await expect(page.locator('.reports')).toContainText('自动重试');
   await expect(page.locator('.reports')).not.toContainText('在追因复盘页保存');
-  await page.getByRole('button', { name: /出库复盘/ }).click();
-  await expect(page.locator('dialog')).toContainText('已保存的复盘正文');
+  await page.getByRole('button', { name: /出库复盘 · em\.Sim/ }).click();
+  const expected = '已保存的复盘正文 · em.Sim（em.Sim）';
+  await expect(page.locator('dialog .pre')).toHaveText(expected);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: '复制核心摘要' }).click();
+  await expect(page.locator('.report-tools')).toContainText('核心摘要已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
   await expect(page).toHaveURL(/\/me$/);
   expect([...attempts.values()]).toEqual([2, 2, 2]);
 });
@@ -478,6 +487,141 @@ test('方案共创保留审批边界并允许在建稿前改名', async ({ page 
   await expect(options.locator('input:checked')).toHaveCount(3);
 });
 
+test('项目通栏切换长名称项目，资产分组、图标轨与窄屏抽屉独立可用', async ({ page }) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const account = await page.request.post('/api/v1/auth/register', {
+    data: { email: randomUUID() + '@example.org', password: randomUUID(), nickname: '林主管' },
+  });
+  expect(account.ok()).toBeTruthy();
+  const name = '全国客户服务业务资料及多区域运营数据决策模型'.repeat(6);
+  const project = await page.request.post('/api/v1/projects', { data: { name } });
+  expect(project.ok()).toBeTruthy();
+  const { id } = await project.json();
+  await page.goto('/workbench');
+  await click('创建客服示例');
+  const top = page.locator('.shell > .top');
+  const picker = top.getByRole('combobox', { name: '切换工作区' });
+  const rail = page.locator('.shell-body > .rail');
+  await expect(top.locator('.brand')).toHaveText('算境AI 入企沙盘');
+  await expect(top.locator('.tabs a')).toHaveText(['官网首页', '工作台', '我的']);
+  await expect(top.locator('.tabs .active')).toHaveAttribute('href', '/workbench');
+  await expect(top.locator('.tabs + .picker > span')).toHaveText('/');
+  await expect(top).not.toContainText('当前业务工作区');
+  await expect(top.locator('.account')).toContainText('林主管');
+  for (const action of ['任务进度', '使用帮助']) {
+    await expect(top.getByRole('button', { name: action })).toBeVisible();
+  }
+  await expect(rail.locator('.rail-head h2')).toHaveText('项目资产');
+  await expect(rail.locator('.brand,nav,.waves,a[href="/workbench"]')).toHaveCount(0);
+  await expect(rail.locator('.group-head span')).toHaveText([
+    '企业资料',
+    '业务模型',
+    '定版方案',
+    '推演与复验',
+  ]);
+  await expect(rail.locator('.group-head small')).toHaveText(['2', '1', '2', '0']);
+  await expect(rail.locator('.staffing')).toContainText(/\d/);
+  const report = rail.locator('.assets > :last-child');
+  await expect(report).toHaveAttribute('href', '/me');
+  await expect(report.locator('span')).toHaveText('决策报告');
+  await expect(report.locator('small')).toHaveText('0');
+  for (const section of await rail.locator('section').all()) {
+    const head = section.locator('.group-head');
+    const items = section.locator('.group-items');
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+    await expect(items).toBeVisible();
+    await head.click();
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
+    await expect(items).toBeHidden();
+    await expect(rail.locator('.group-items:visible')).toHaveCount(3);
+    await head.press('Enter');
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+    await expect(items).toBeVisible();
+  }
+  const sample = await picker.inputValue();
+  await click('企业资料');
+  await click('收起项目栏');
+  await expect(rail.locator('.shortcut')).toHaveCount(4);
+  await expect(rail.locator('.shortcut > svg,.report-link > svg')).toHaveCount(5);
+  await expect(rail.locator('.assets small')).toHaveText(['2', '1', '2', '0', '0']);
+  await expect(rail.locator('.current-model .emblem')).toBeVisible();
+  await expect(rail.locator('.current-model .dot')).toBeVisible();
+  await click('企业资料');
+  await expect(rail.locator('#assets-docs')).toBeVisible();
+  await picker.selectOption(id);
+  await expect(page).toHaveURL('/projects/' + id + '/1');
+  await expect(picker).toHaveAttribute('title', name);
+  await expect(rail.locator('.group-head small')).toHaveText(['0', '0', '0', '0']);
+  await expect(page.locator('.workspace')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [
+    [1280, 800],
+    [1440, 900],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const compact of [false, true]) {
+      await expect(rail).toHaveCSS(
+        'width',
+        (compact ? 56 : Math.min(256, Math.max(210, width * 0.15))) + 'px',
+      );
+      const layout = await page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+        const bar = box('.top');
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const overflow = [
+          ...document.querySelectorAll(
+            'html,body,.shell,.top,.tabs,.picker,.picker select,.tools,.shell-body,.rail,.assets,.workspace,.stage,.stagebar,.model-card',
+          ),
+        ]
+          .filter(
+            (node) =>
+              node.scrollWidth > node.clientWidth ||
+              (!node.matches('.assets') && node.scrollHeight > node.clientHeight),
+          )
+          .map((node) => node.className || node.tagName);
+        return {
+          overflow,
+          width: bar.width,
+          heightError: Math.abs(bar.height - 3.6 * rem),
+          gaps: ['.shell-body', '.rail', '.workspace'].map((selector) => [
+            box(selector).top - bar.bottom,
+            innerHeight - box(selector).bottom,
+          ]),
+        };
+      });
+      expect(layout.overflow, width + ' compact=' + compact).toEqual([]);
+      expect(layout.width).toBe(width);
+      expect(layout.heightError).toBeLessThan(0.1);
+      expect(layout.gaps).toEqual([
+        [0, 0],
+        [0, 0],
+        [0, 0],
+      ]);
+      await expect(page.locator('.stagebar')).toBeInViewport({ ratio: 1 });
+      await expect(rail.locator('.model-card')).toBeInViewport({ ratio: 1 });
+      await click(compact ? '展开项目栏' : '收起项目栏');
+    }
+  }
+  await picker.selectOption(sample);
+  await expect(rail.locator('.model')).toContainText('已确认');
+  await click('收起项目栏');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = top.getByRole('button', { name: '导航' });
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await expect(rail.locator('.group-head')).toHaveCount(4);
+  await expect(rail.getByRole('button', { name: '关闭项目栏' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rail).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(rail).toHaveCSS('width', '56px');
+  await click('业务模型');
+  await expect(page).toHaveURL('/projects/' + sample + '/2');
+  await report.click();
+  await expect(page).toHaveURL('/me');
+});
+
 test('项目资产与五步进度、运行事件回放播控、Mock 审计与 E1 / E2 证据展开', async ({ page }) => {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await page.goto('/login');
@@ -533,7 +677,7 @@ test('项目资产与五步进度、运行事件回放播控、Mock 审计与 E1
     }
   }
   await page.locator('.audit > summary').click();
-  await expect(page.locator('.audit')).toContainText('调度 mock');
+  await expect(page.locator('.audit')).toContainText('mock · 调度 mock');
   await expect(page.locator('.audit')).not.toContainText('2.9.3');
   await page.locator('.audit > summary').click();
   await click('过程动态回放');
@@ -677,9 +821,125 @@ test('业务标签依据目标比例，保留自定义名称和岗位复验信�
   expect(planLabel('历史方案').badge).toBe('');
 });
 
+async function expectModelEntries(page: Page, name: string, effort = '') {
+  for (const selector of ['.model-card', '.model-pill']) {
+    const entry = page.locator(selector);
+    await expect(entry.locator('.truncate')).toHaveText(name);
+    const badge = entry.locator('.effort-badge');
+    if (effort) {
+      await expect(badge).toBeVisible();
+      await expect(badge).toHaveText(effort);
+      expect(await entry.getAttribute('title')).toContain(name + ' · 推理：' + effort);
+    } else {
+      await expect(badge).toHaveCount(0);
+      await expect(entry).not.toHaveAttribute('title', /推理/);
+    }
+  }
+}
+
+async function expectModelStatus(page: Page, name: string, effort = '') {
+  const status = page.locator('.model-picker .status');
+  await expect(status.locator('b')).toHaveText(name);
+  if (effort) {
+    await expect(status.locator('.effort-badge')).toHaveText('推理：' + effort);
+    expect(await status.getAttribute('title')).toContain(name + ' · 推理：' + effort);
+  } else {
+    await expect(status.locator('.effort-badge')).toHaveCount(0);
+    await expect(status).not.toHaveAttribute('title', /推理/);
+  }
+}
+
+async function checkModelWidths(page: Page, allowEllipsis = false) {
+  for (const [width, height] of [
+    [1280, 800],
+    [1440, 900],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    const containers =
+      'html,.rail,.model-card,.current-model,.assistant-head,.model-pill,.effort-badge';
+    const labels = '.current-model .truncate,.model-pill .truncate';
+    const overflow = await page
+      .locator(allowEllipsis ? containers : containers + ',' + labels)
+      .evaluateAll((nodes) =>
+        nodes.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.className),
+      );
+    expect(overflow, width + '×' + height).toEqual([]);
+  }
+}
+
+test('六家模型的强度默认值、刻度位置、拖动与键盘操作', async ({ page }) => {
+  const account = await page.request.post('/api/v1/auth/register', {
+    data: { email: randomUUID() + '@example.org', password: randomUUID() },
+  });
+  expect(account.ok()).toBeTruthy();
+  await page.goto('/workbench');
+  await page.getByRole('button', { name: '创建客服示例' }).click();
+  await page.locator('.model-pill').click();
+  const dialog = page.locator('dialog.model-picker');
+  const slider = dialog.getByRole('slider', { name: '推理强度' });
+  const ticks = dialog.locator('.ticks button');
+  for (const [family, labels, initial] of [
+    ['GPT', ['轻度', '中', '高', '极高', 'Max', 'Ultra'], 1],
+    ['Gemini', ['Low', 'Medium', 'High', 'Extra High'], 1],
+    ['Claude', ['Low', 'Medium', 'High', 'Extra High', 'Max'], 1],
+    ['DeepSeek', ['关闭', '低', '高', 'Max'], 2],
+    ['Qwen', ['关闭', '低', '中', '高', '极高'], 3],
+    ['自定义 API', ['默认', '低', '中', '高', '极高'], 0],
+  ] as const) {
+    await dialog.locator('.provider').filter({ hasText: family }).click();
+    await expect(ticks).toHaveText([...labels]);
+    await expect(slider).toHaveAttribute('max', String(labels.length - 1));
+    await expect(slider).toHaveValue(String(initial));
+    await expect(slider).toHaveAttribute('aria-valuetext', labels[initial]);
+    await expect(dialog.locator('.scale i')).toHaveCount(labels.length);
+    for (const [width, height] of [
+      [1280, 800],
+      [1440, 900],
+      [1920, 1080],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => document.fonts.ready);
+      const issues = await dialog.evaluate((root) => {
+        const center = (node: Element) => {
+          const box = node.getBoundingClientRect();
+          return box.left + box.width / 2;
+        };
+        const dots = root.querySelectorAll('.scale i');
+        const buttons = [...root.querySelectorAll('.ticks button')];
+        const overflow = [
+          root,
+          ...root.querySelectorAll('.config,.effort,.ticks,.track,.ticks button'),
+        ].filter((n) => n.scrollWidth > n.clientWidth);
+        const misplaced = buttons.filter(
+          (button, i) =>
+            Math.abs(center(button) - center(dots[i])) > 1 ||
+            getComputedStyle(button).whiteSpace !== 'nowrap',
+        );
+        return [...overflow, ...misplaced].map((n) => n.className || n.textContent);
+      });
+      expect(issues, family + ' ' + width).toEqual([]);
+    }
+    const box = (await slider.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + 13, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 13, y, { steps: 6 });
+    await page.mouse.up();
+    await expect(slider).toHaveValue(String(labels.length - 1));
+    await expect(dialog.locator('.effort .effort-badge')).toHaveText(labels[labels.length - 1]);
+    await slider.press('Home');
+    await expect(slider).toHaveAttribute('aria-valuetext', labels[0]);
+    await slider.press('ArrowRight');
+    await expect(slider).toHaveAttribute('aria-valuetext', labels[1]);
+    await expect(ticks.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  }
+});
+
 test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', async ({ page }) => {
   const key = randomUUID();
-  let probes = 0;
+  const probes: unknown[] = [];
   const server = createServer(async (req, res) => {
     let raw = '';
     for await (const part of req) raw += part;
@@ -693,7 +953,7 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
       res.writeHead(401).end();
       return;
     }
-    probes++;
+    probes.push([body.reasoning_effort, body.thinking]);
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
   });
@@ -702,19 +962,28 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
     const addr = server.address();
     if (!addr || typeof addr === 'string') throw new Error('未能启动回环服务');
     const account = await page.request.post('/api/v1/auth/register', {
-      data: { email: randomUUID() + '@example.org', password: randomUUID() },
+      data: { email: randomUUID() + '@example.org', password: randomUUID(), nickname: '林主管' },
     });
     expect(account.ok()).toBeTruthy();
-    await page.goto('/');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto('/workbench');
+    async function evidence(name: string, dir = process.env.EM_WORKBENCH_2_EVIDENCE) {
+      if (!dir) return;
+      await page.locator('.toast').waitFor({ state: 'hidden' });
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: join(dir, name + '.png'), animations: 'disabled' });
+    }
     const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
     await click('创建客服示例');
     const card = page.locator('.model-card'),
       pill = page.locator('.model-pill'),
       dialog = page.locator('dialog.model-picker');
     await expect(card).toContainText('AI 模型');
-    await expect(pill).toContainText('离线模式');
+    await expectModelEntries(page, '离线模式');
     await card.click();
     await expect(dialog).toContainText('选择 AI 模型');
+    await expectModelStatus(page, '离线模式');
     for (const label of ['Qwen', 'DeepSeek', 'GPT', 'Gemini', 'Claude', '自定义 API']) {
       await expect(dialog.locator('.provider').filter({ hasText: label })).toBeVisible();
     }
@@ -722,25 +991,114 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
       'claude-opus-5-6 · claude-sonnet-5-6',
     );
     await dialog.locator('.provider').filter({ hasText: '自定义 API' }).click();
-    await expect(dialog.getByLabel('模型 ID')).toHaveValue('');
+    const cleanupDir = process.env.EM_WORKBENCH_2B_EVIDENCE;
+    const modelId = dialog.getByLabel('模型 ID');
+    const reset = dialog.getByRole('button', { name: '恢复默认' });
+    await expect(modelId).toBeVisible();
+    await expect(modelId).toHaveValue('');
+    await modelId.fill('qwen3.7-max-2026-05-20');
+    await expect(modelId).toHaveValue('qwen3.7-max-2026-05-20');
+    await expect(reset).toHaveCount(0);
+    await modelId.blur();
+    if (cleanupDir) await evidence('03_custom_api_input', cleanupDir);
+    const trigger = dialog.locator('[aria-haspopup=listbox]');
+    const list = dialog.getByRole('listbox', { name: '选择模型' });
+    const slider = dialog.getByRole('slider', { name: '推理强度' });
+    await expect(trigger).toHaveCount(0);
+    await expect(slider).toHaveValue('0');
+    const catalogs = {
+      GPT: [
+        'GPT-6.3 Astra',
+        'GPT-6.2 Astra',
+        'GPT-6.2 Sol',
+        'GPT-6.1 Terra',
+        'GPT-6.1 Sol',
+        'GPT-6 Astra',
+        'GPT-6 Sol',
+        'GPT-6 Luna',
+        'GPT-5.6 Luna',
+      ],
+      Gemini: ['Gemini Neon', 'Gemini Carbon', 'Gemini Helium', 'Gemini Hydrogen'],
+      Qwen: ['Qwen4 Max', 'Qwen4 35B-A3B', 'Qwen3.8 Max', 'Qwen3.8 Flash', 'Qwen3.7 Max'],
+      DeepSeek: [
+        'DeepSeek-V4 Pro',
+        'DeepSeek-V4.1 Flash',
+        'DeepSeek-V4 Flash',
+        'DeepSeek-V3.2',
+        'DeepSeek-V3.1',
+      ],
+      Claude: ['Claude Opus 5.6', 'Claude Sonnet 5.6'],
+    };
+    for (const [provider, labels] of Object.entries(catalogs)) {
+      await dialog.locator('.provider').filter({ hasText: provider }).click();
+      await expect(modelId).toHaveCount(0);
+      await expect(trigger.locator('b')).toHaveText(labels[0]);
+      if (provider === 'GPT' && cleanupDir) await evidence('01_gpt_clean', cleanupDir);
+      await trigger.click();
+      await expect(list.getByRole('option').locator('b')).toHaveText(labels);
+      await expect(list.getByRole('option', { selected: true })).toContainText(labels[0]);
+      if (provider === 'GPT') await evidence('01_gpt_dropdown_open');
+      if (provider === 'Qwen') await evidence('03_qwen_deepseek_dropdown');
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      const option = list.getByRole('option').nth(1);
+      const id = await option.locator('code').innerText();
+      await option.click();
+      await expect(trigger).toContainText(labels[1]);
+      await expect(trigger.locator('code')).toHaveText(id);
+      if (provider === 'Gemini') {
+        await trigger.click();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(trigger.locator('b')).toHaveText('Gemini Helium');
+        await expect(trigger.locator('code')).toHaveText('gemini-helium');
+        const box = (await slider.boundingBox())!;
+        const y = box.y + box.height / 2;
+        await page.mouse.move(box.x + 13, y);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width * 0.75, y, { steps: 10 });
+        await page.mouse.up();
+        await expect(slider).toHaveAttribute('aria-valuetext', 'High');
+        await expect(dialog).toContainText('适合复杂建模与方案推演');
+        await expect(dialog.locator('.status')).toContainText('离线模式');
+        await expect(reset).toHaveCount(0);
+        if (cleanupDir) await evidence('02_gemini_clean', cleanupDir);
+        await evidence('02_gemini_slider_high');
+        await slider.press('ArrowRight');
+        await expect(slider).toHaveAttribute('aria-valuetext', 'Extra High');
+        await expect(dialog).toContainText('长链路深度推理，耗时较长');
+        await slider.click({ position: { x: (box.width * 2) / 3, y: 13 } });
+        await expect(slider).toHaveValue('2');
+      }
+    }
     await dialog.locator('.provider').filter({ hasText: 'DeepSeek' }).click();
-    await expect(dialog.getByLabel('模型 ID')).toHaveValue('deepseek-v4-pro');
-    await expect(dialog.locator('.shortcuts button')).toHaveText([
-      'deepseek-v4-pro',
-      'deepseek-flash',
-    ]);
+    await trigger.click();
+    await dialog.locator('.status').click();
+    await expect(list).toHaveCount(0);
+    await expect(trigger.locator('code')).toHaveText('deepseek-v4-pro');
+    await click('高');
     await dialog.getByLabel('API Endpoint').fill('http://127.0.0.1:' + addr.port + '/v1');
     await dialog.getByLabel('API Key', { exact: true }).fill(key);
     await click('测试连接');
     await expect(dialog.getByRole('status')).toContainText(/连接成功 · \d+ ms/);
-    expect(probes).toBe(1);
+    expect(probes).toEqual([['high', { type: 'enabled' }]]);
     await expect(pill).toContainText('离线模式');
     await click('启用此模型');
-    await expect(card.locator('.current-model')).toContainText('deepseek-v4-pro');
-    await expect(pill).toContainText('deepseek-v4-pro');
+    await expectModelEntries(page, 'DeepSeek-V4 Pro', '高');
     await page.reload();
-    await expect(pill).toContainText('deepseek-v4-pro');
+    await expectModelEntries(page, 'DeepSeek-V4 Pro', '高');
+    await checkModelWidths(page);
+    await evidence('04_sidebar_pill_with_effort');
     await pill.click();
+    await expect(reset).toBeVisible();
+    await expectModelStatus(page, 'DeepSeek-V4 Pro', '高');
+    await expect(slider).toHaveValue('2');
+    await dialog.locator('.provider').filter({ hasText: 'Qwen' }).click();
+    await expect(slider).toHaveValue('3');
+    await dialog.locator('.provider').filter({ hasText: 'DeepSeek' }).click();
+    await expect(slider).toHaveValue('2');
     const input = dialog.getByLabel('API Key', { exact: true });
     await expect(input).toHaveValue('');
     await expect(input).toHaveAttribute('placeholder', /留空沿用/);
@@ -755,31 +1113,154 @@ test('模型卡片、折叠入口与助手胶囊共享当前账号的选择', as
         key,
       ),
     ).toBe(false);
-    await page.keyboard.press('Escape');
-    for (const width of [1280, 1440, 1920]) {
-      await page.setViewportSize({ width, height: 760 });
+    await dialog.locator('.ticks').getByText('关闭', { exact: true }).click();
+    await click('测试连接');
+    await expect(dialog.getByRole('status')).toContainText('连接成功');
+    expect(probes).toEqual([
+      ['high', { type: 'enabled' }],
+      ['none', { type: 'disabled' }],
+    ]);
+    await expectModelStatus(page, 'DeepSeek-V4 Pro', '高');
+    await click('启用此模型');
+    await expectModelEntries(page, 'DeepSeek-V4 Pro', '关闭');
+    await checkModelWidths(page);
+    await pill.click();
+    await dialog.locator('.provider').filter({ hasText: 'GPT' }).click();
+    await dialog.locator('.provider').filter({ hasText: 'DeepSeek' }).click();
+    await expect(slider).toHaveValue('0');
+    await trigger.click();
+    await list.getByRole('option').filter({ hasText: 'DeepSeek-V4.1 Flash' }).click();
+    await click('Max');
+    await click('启用此模型');
+    await expectModelEntries(page, 'DeepSeek-V4.1 Flash', 'Max');
+    await checkModelWidths(page, true);
+    for (const [width, height] of [
+      [1280, 800],
+      [1440, 900],
+      [1920, 1080],
+    ]) {
+      await page.setViewportSize({ width, height });
       for (const collapsed of [false, true]) {
         await card.click();
         await expect(dialog).toBeVisible();
+        await expectModelStatus(page, 'DeepSeek-V4.1 Flash', 'Max');
+        await dialog.locator('.provider').filter({ hasText: 'GPT' }).click();
+        await trigger.click();
+        await expect(list).toBeInViewport({ ratio: 1 });
         const overflows = await page
           .locator(
-            'html,.rail,.model-card,.current-model,.assistant-head,.model-picker,.providers,.config',
+            'html,.rail,.model-card,.current-model,.assistant-head,.model-pill,.model-picker,.status,.providers,.config,.model-options,.model-trigger,.effort,.credentials',
           )
           .evaluateAll((nodes) =>
             nodes.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.className),
           );
-        expect(overflows).toEqual([]);
+        expect(overflows, width + '×' + height + ' collapsed=' + collapsed).toEqual([]);
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeVisible();
         await page.keyboard.press('Escape');
         await page.getByTitle(collapsed ? '展开项目栏' : '收起项目栏').click();
       }
     }
     await pill.click();
-    await click('恢复默认');
-    await expect(pill).toContainText('离线模式');
-    await expect(card).toContainText('离线模式');
+    await dialog.locator('.provider').filter({ hasText: 'Gemini' }).click();
+    await click('Extra High');
+    await dialog.getByLabel('API Endpoint').fill('http://127.0.0.1:' + addr.port + '/v1');
+    await input.fill(key);
+    await click('启用此模型');
+    await expectModelEntries(page, 'Gemini Neon', 'Extra High');
+    await checkModelWidths(page);
+    await pill.click();
+    await expectModelStatus(page, 'Gemini Neon', 'Extra High');
+    await reset.click();
+    await expectModelEntries(page, '离线模式');
+    await pill.click();
+    await expect(dialog).toBeVisible();
+    await expectModelStatus(page, '离线模式');
+    await expect(reset).toHaveCount(0);
   } finally {
     server.close();
   }
+});
+
+test('本机 Codex 模式可选择模型和推理强度，测试与启用请求一致', async ({ page }) => {
+  const account = await page.request.post('/api/v1/auth/register', {
+    data: { email: randomUUID() + '@example.org', password: randomUUID() },
+  });
+  expect(account.ok()).toBeTruthy();
+  const base = await (await page.request.get('/api/v1/me/model')).json();
+  const local = {
+    ...base,
+    provider: 'codex_cli',
+    source: 'codex_cli',
+    family: 'gpt',
+    codex_available: true,
+    codex_model: 'GPT · Codex 默认',
+    model: 'GPT · Codex 默认',
+    display_name: 'GPT · Codex 默认',
+    reasoning_effort: 'auto',
+  };
+  const requests: unknown[] = [];
+  await page.route('**/api/v1/me/model**', (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: local });
+    const body = request.postDataJSON();
+    requests.push(body);
+    return route.fulfill({
+      json:
+        request.method() === 'POST'
+          ? { ok: true, message: '连接成功', latency_ms: 5 }
+          : { ...local, ...body, display_name: body.model, has_override: true },
+    });
+  });
+  await page.goto('/workbench');
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await click('创建客服示例');
+  await expectModelEntries(page, 'GPT-6.3 Astra', '中');
+  await checkModelWidths(page);
+  await page.locator('.model-card').click();
+  const dialog = page.locator('dialog.model-picker');
+  await expectModelStatus(page, 'GPT-6.3 Astra', '中');
+  const slider = dialog.getByRole('slider', { name: '推理强度' });
+  await expect(slider).toHaveValue('1');
+  await expect(dialog.locator('.status')).toContainText('本机 Codex 额度');
+  await expect(page.locator('body')).not.toContainText('GPT · Codex 默认');
+  await click('使用自定义 OpenAI API Key');
+  await expect(dialog.getByLabel('模型 ID')).toHaveCount(0);
+  await expect(dialog.getByLabel('API Key', { exact: true })).toBeVisible();
+  await expect(dialog.locator('.model-trigger code')).toHaveText('gpt-6.3-astra');
+  await click('使用本机 Codex 额度');
+  await expect(dialog.locator('input[type=password],#model-id')).toHaveCount(0);
+  await click('Max');
+  await expectModelStatus(page, 'GPT-6.3 Astra', '中');
+  await click('启用此模型');
+  await expectModelEntries(page, 'GPT-6.3 Astra', 'Max');
+  await checkModelWidths(page);
+  await page.locator('.model-pill').click();
+  await expectModelStatus(page, 'GPT-6.3 Astra', 'Max');
+  await expect(slider).toHaveValue('4');
+  await click('Ultra');
+  await click('启用此模型');
+  await expectModelEntries(page, 'GPT-6.3 Astra', 'Ultra');
+  await page.locator('.model-pill').click();
+  await dialog.locator('[aria-haspopup=listbox]').click();
+  await expect(dialog.getByRole('option')).toHaveCount(9);
+  await dialog.getByRole('option').last().click();
+  await click('极高');
+  await expectModelStatus(page, 'GPT-6.3 Astra', 'Ultra');
+  await click('测试连接');
+  await expect(dialog.getByRole('status')).toContainText('连接成功');
+  await click('启用此模型');
+  await expectModelEntries(page, 'GPT-5.6 Luna', '极高');
+  await checkModelWidths(page);
+  await page.locator('.model-pill').click();
+  await expectModelStatus(page, 'GPT-5.6 Luna', '极高');
+  const expected = { mode: 'codex_cli', model: 'gpt-5.6-luna', reasoning_effort: 'xhigh' };
+  expect(requests).toEqual([
+    { mode: 'codex_cli', model: 'gpt-6.3-astra', reasoning_effort: 'max' },
+    { mode: 'codex_cli', model: 'gpt-6.3-astra', reasoning_effort: 'ultra' },
+    expected,
+    expected,
+  ]);
 });
 
 test('仓储快捷入口、逐字证据、方案占比与六层简报在三档宽度可用', async ({ page }) => {

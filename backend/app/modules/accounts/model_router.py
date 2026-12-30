@@ -1,5 +1,6 @@
 from time import perf_counter
 
+from app.core.config import ReasoningEffort
 from app.core.dependencies import Auth, get_auth
 from app.integrations.llm import client
 from app.integrations.llm.codex_cli import LocalOnly, require_local_request
@@ -13,6 +14,7 @@ router = APIRouter(prefix="/api/v1/me/model", tags=["模型配置"])
 class ConnectionResult(Schema):
     ok: bool
     model: str
+    reasoning_effort: ReasoningEffort
     latency_ms: int
     message: str
 
@@ -58,7 +60,7 @@ def probe(
     base = request.app.state.settings
     config = selection(request, auth, body)
     cfg = config.apply(base) if config else base
-    model = describe(base, config).model
+    view = describe(base, config)
     start = perf_counter()
     try:
         "".join(client.complete(cfg, "只回复 OK", {"text": "OK"}, stream=False))
@@ -72,7 +74,8 @@ def probe(
         }[cfg.provider]
     return ConnectionResult(
         ok=ok,
-        model=model,
+        model=view.model,
+        reasoning_effort=view.reasoning_effort,
         latency_ms=round((perf_counter() - start) * 1000),
         message=message,
     )

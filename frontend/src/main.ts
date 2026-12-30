@@ -1,21 +1,32 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
-import { createRouter, createWebHistory } from 'vue-router';
+import { createRouter, createWebHistory, stringifyQuery } from 'vue-router';
 import { ApiError, retryDatabaseRead } from './api';
 import App from './App.vue';
+import { afterLogin } from './domain/navigation';
+import { readTheme } from './domain/theme';
 import Login from './pages/Login.vue';
 import Home from './pages/Home.vue';
 import Workspace from './pages/Workspace.vue';
 import { useApp } from './store';
+import './styles/themes.css';
 import './styles/style.css';
 import './styles/workspace.css';
 import './styles/steps.css';
 
 const router = createRouter({
   history: createWebHistory(),
+  stringifyQuery: (query) => {
+    const encoded = stringifyQuery(query);
+    return query?.redirect ? encoded.replaceAll('/', '%2F') : encoded;
+  },
+  scrollBehavior(to, from) {
+    if (to.path === '/' || from.path === '/') return { top: 0 };
+  },
   routes: [
+    { path: '/', component: () => import('./pages/Landing.vue') },
     { path: '/login', component: Login },
-    { path: '/', component: Home },
+    { path: '/workbench', component: Home },
     { path: '/me', component: Home },
     { path: '/projects/:id/:step([1-5])', component: Workspace },
     { path: '/:pathMatch(.*)*', redirect: '/' },
@@ -24,6 +35,8 @@ const router = createRouter({
 const app = createApp(App);
 app.use(createPinia());
 const session = useApp();
+session.setTheme(readTheme());
+document.documentElement.style.removeProperty('background-color');
 let started = false;
 router.beforeEach(async (to) => {
   if (!started) {
@@ -42,8 +55,9 @@ router.beforeEach(async (to) => {
     if (retrying) session.notice = '';
     started = true;
   }
-  if (!session.user && to.path !== '/login') return '/login';
-  if (session.user && to.path === '/login') return '/';
+  const isPublic = to.path === '/' || to.path === '/login';
+  if (!session.user && !isPublic) return { path: '/login', query: { redirect: to.fullPath } };
+  if (session.user && to.path === '/login') return afterLogin(to.query);
 });
 window.addEventListener('expired', () => {
   if (session.user) {
