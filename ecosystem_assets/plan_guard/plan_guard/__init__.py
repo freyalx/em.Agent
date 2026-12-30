@@ -16,7 +16,7 @@ else:
 
     class Policy(BaseModel):
         task_type: TaskName
-        ai_allowed: StrictBool = True
+        ai_allowed: StrictBool = False
         human_only: StrictBool = False
         ai_reviewer_id: str | None = None
 
@@ -29,7 +29,7 @@ else:
         task_type: TaskName
         role_id: str | None = None
         handler_type: Literal["human", "hybrid", "ai"]
-        ai_share: float = Field(default=0, ge=0, le=1)
+        ai_share: float = Field(default=0, ge=0, le=1, strict=True)
 
     class Review(BaseModel):
         reviewer_role_id: str
@@ -69,9 +69,12 @@ def check_plan(model: dict, plan: dict) -> dict:
 
     if not config.task_allocations:
         issues.append("task_allocations：至少需要一条任务分工")
+    permitted_tasks = {rule.task_type for rule in model.rules}
     assigned = set()
     for i, task in enumerate(config.task_allocations):
         path = f"task_allocations[{i}]"
+        if task.task_type not in permitted_tasks:
+            issues.append(f"{path}：{task.task_type} 未在制度中声明")
         if task.task_type in assigned:
             issues.append(f"{path}：{task.task_type} 分工重复，请合并为一条")
         assigned.add(task.task_type)
@@ -90,6 +93,8 @@ def check_plan(model: dict, plan: dict) -> dict:
             task.handler_type != "human" or task.ai_share > 0
         ):
             issues.append(f"{path}：{task.task_type} 仅允许人工处理")
+    for missing in sorted(permitted_tasks - assigned):
+        issues.append(f"task_allocations：{missing} 缺少分工")
     for rule in model.rules:
         reviewer = rule.ai_reviewer_id
         task_type = rule.task_type

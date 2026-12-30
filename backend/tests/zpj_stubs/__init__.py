@@ -49,7 +49,10 @@ class FakeConfirmedModelReader:
                 "status": "confirmed",
                 "roles": [{"id": "support", "name": "售后客服"}, {"id": "finance", "name": "财务"}],
                 "workflow": {"name": "电商售后退款", "steps": ["受理", "审核", "退款"]},
-                "rules": [{"when": "审核通过", "then": "财务退款"}],
+                "rules": [
+                    {"when": "审核通过", "then": "财务退款"},
+                    {"task_type": "退款", "role_id": "support", "ai_allowed": True},
+                ],
                 "capacities": {"support": 2, "finance": 1},
             },
             ("project-a", "refund-draft"): {"status": "draft", "version": 2},

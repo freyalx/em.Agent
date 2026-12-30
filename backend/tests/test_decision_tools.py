@@ -49,7 +49,7 @@ def example(fn):
 )
 def test_documented_contract(fn):
     for case in CASES[fn.__name__]["cases"]:
-        if case["path"] == ["ok"] and case["expected"] is False:
+        if case["path"] == ["success"] and case["expected"] is False:
             with pytest.raises(ValueError):
                 fn(**case["input"])
             continue
@@ -630,3 +630,56 @@ def test_unauthorized_charge_and_wrong_review():
         "强制复核缺失或岗位不符",
     } <= report["issues"].keys()
     assert report["shift_budget"] == 120.1 and report["operating_cost"] == 2.1
+
+
+@pytest.mark.parametrize(
+    "quote",
+    ["审核员共1人，负责核单。禁止AI处理。", "补充规定：核单禁止AI处理。", "所有任务仅限人工。"],
+)
+def test_policy_supplements_block_recommendations(quote):
+    data = example("extract_policy")
+    data["sources"].append({"document_id": "p2", "locator": "第2行", "quote": quote})
+    model = extract_policy(**data)
+    assert model["unresolved"]
+    assert not any(r["ai_allowed"] for r in model["rules"])
+    if "核单" in quote:
+        assert any(e["quote"] == quote for e in model["evidence"])
+    with pytest.raises(ValueError, match="待确认"):
+        screen(model, example("screen")["scenario"])
+
+
+def test_zero_staff_and_duplicate_rules_are_not_silent():
+    data = example("extract_policy")
+    data["sources"][0]["quote"] = "审核员共0人，负责核单。允许AI预审。"
+    model = extract_policy(**data)
+    assert model["unresolved"] and not model["rules"][0]["ai_allowed"]
+    payload = example("screen")
+    payload["model"]["rules"] *= 2
+    with pytest.raises(ValueError, match="逐一对应"):
+        screen(**payload)
+
+
+@pytest.mark.parametrize("expected,actual", [(False, 0), (True, 1), ({"x": [True]}, {"x": [1]})])
+def test_protect_typed_critical_outcomes(expected, actual):
+    data = example("compare_versions")
+    data["cases"][0]["expected"] = data["before"]["A"] = expected
+    data["after"]["A"] = actual
+    result = compare_versions(**data)
+    assert not result["eligible_for_review"] and result["blocked"] == ["A"]
+    assert difference([expected], [actual])[0]["op"] == "replace"
+
+
+@pytest.mark.parametrize("old,new", [(None, None), (True, 1), (1, True), ("", ""), (" ", " "), (-1, -1)])
+def test_no_invalid_revision_can_authorize_writes(old, new):
+    data = example("decide") | {"revision": old, "current": new}
+    with pytest.raises(ValueError):
+        decide(**data)
+    assert not decide(**data, receipt={"id": "done"})["write"]
+
+
+def test_no_incomplete_comparisons_or_implicit_approval():
+    data = example("compare_versions")
+    del data["after"]["A"]
+    with pytest.raises(ValueError, match="同一组"):
+        compare_versions(**data)
+    assert attribute({"reviewed": "false", "reproduced": True, "mismatch": True}) == "人工核对"

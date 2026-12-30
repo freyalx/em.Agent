@@ -15,7 +15,7 @@ python -m plan_guard < examples/approval.json
 
 ## DeepAgent 与单元测试
 
-在导出的插件目录安装完整依赖后运行以下命令。`verify.py` 通过 `manifest.json` 加载和卸载工具。先检查调用是否成功（`ok`），再看 `result.valid`。违规方案可以成功返回检查结果。
+在导出的插件目录安装完整依赖后运行以下命令。`verify.py` 通过 `manifest.json` 加载和卸载工具。先检查调用是否成功（`success`），再看 `result.valid`。违规方案可以成功返回检查结果。
 
 ```sh
 python -m pip install -r requirements.txt
@@ -44,7 +44,7 @@ print(asyncio.run(tool.invoke(data)))
 |输入|说明|
 |---|---|
 |model.roles / capacities|岗位 id 列表与非负整数编制映射|
-|model.rules|按 task_type 声明 ai_allowed、human_only 及 ai_reviewer_id。接入方须明确提供完整任务清单和制度，缺省 ai_allowed 为真。|
+|model.rules|按 task_type 声明 ai_allowed、human_only 及 ai_reviewer_id。接入方须明确提供完整任务清单和制度，缺省 ai_allowed 时只允许人工。未声明或漏分的任务均不通过。|
 |plan.task_allocations|任务、岗位 role_id、handler_type（human、hybrid、ai）及 0 到 1 的 ai_share|
 |plan.role_capacities|覆盖模型编制。人工、混合及强制复核岗位须有可用容量。|
 |plan.review_rules|reviewer_role_id、required 和 trigger，支持 all、ai_handled、任务名、ai_task 加冒号和任务名。|
