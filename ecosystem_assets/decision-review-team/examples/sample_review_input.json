@@ -1,0 +1,18 @@
+{
+  "project_id": "demo",
+  "evidence": {
+    "id": "E1",
+    "project_id": "demo",
+    "experiment_id": "exp-demo",
+    "model_version_id": "model-1",
+    "scope": "AM",
+    "wait_minutes": {"A": 19, "B": 12}
+  },
+  "deliveries": {
+    "lead": {"experiment_id": "exp-demo", "model_version_id": "model-1", "baseline": "A", "objectives": ["wait"], "scope": "AM"},
+    "modeler": {"rules": ["设备诊断需复核"], "evidence": ["E1"], "capacities": {"reviewer": 1}, "missing": [], "assumptions": ["同班次"]},
+    "planner": {"run_ids": ["A", "B"], "snapshot_id": "sample", "seed": 42, "conditions": ["同批来单"], "metric_ids": ["wait_minutes"]},
+    "writer": {"claims": ["上午平均等待由 19 分钟降至 12 分钟"], "evidence_ids": ["E1"], "limits": ["合成数据"], "next_action": "复核"},
+    "auditor": {"stage": "report", "status": "verified", "reason": "同范围合成样例，仅核对等待指标", "evidence_id": "E1", "return_to": null}
+  }
+}

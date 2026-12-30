@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sandbox-bottleneck-advisor"
+version = "1.0.0"
+description = "Diagnose queueing bottlenecks and propose single-variable simulation retests"
+authors = [{name = "em.Agent contributors"}]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.10,<3"]
+
+[project.optional-dependencies]
+openjiuwen = ["openjiuwen==0.1.22"]
+test = ["pytest>=8", "jsonschema>=4.20"]
+
+[project.scripts]
+sandbox-bottleneck-advisor = "sandbox_bottleneck_advisor.__main__:main"
+
+[tool.setuptools]
+packages = ["sandbox_bottleneck_advisor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

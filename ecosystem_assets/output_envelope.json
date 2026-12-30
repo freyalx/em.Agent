@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tool invocation result",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "success": {"const": true},
+        "result": {"description": "Tool-specific result, including business rejections and null."}
+      },
+      "required": ["success", "result"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "success": {"const": false},
+        "reason": {"type": "string", "minLength": 1}
+      },
+      "required": ["success", "reason"],
+      "additionalProperties": false
+    }
+  ]
+}

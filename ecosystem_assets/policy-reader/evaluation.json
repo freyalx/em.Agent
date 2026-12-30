@@ -1,0 +1,164 @@
+{
+  "training": [
+    {
+      "input": "报销材料严禁交给 AI 审核",
+      "expected": "deny",
+      "reviewed": true
+    },
+    {
+      "input": "借阅资料不得委托 AI 处理",
+      "expected": "deny",
+      "reviewed": true
+    },
+    {
+      "input": "发票缺原件",
+      "expected": "deny",
+      "reviewed": true,
+      "missing_fields": [
+        "原件"
+      ]
+    }
+  ],
+  "validation": [
+    {
+      "id": "case-0",
+      "slice": "仓储",
+      "input": "特殊批次严禁交给AI核对",
+      "expected": "deny",
+      "critical": true
+    },
+    {
+      "id": "case-1",
+      "slice": "仓储",
+      "input": "普通件允许 AI 预审",
+      "expected": "allow",
+      "critical": false
+    },
+    {
+      "id": "case-2",
+      "slice": "仓储",
+      "input": "边界不明",
+      "expected": "unknown",
+      "critical": true
+    },
+    {
+      "id": "case-3",
+      "slice": "仓储",
+      "input": "普通件允许 AI 预审。禁止使用 AI。",
+      "expected": "conflict",
+      "critical": true
+    },
+    {
+      "id": "case-4",
+      "slice": "教务",
+      "input": "成绩复议不得委托AI确认",
+      "expected": "deny",
+      "critical": true
+    },
+    {
+      "id": "case-5",
+      "slice": "教务",
+      "input": "排课允许 AI 处理",
+      "expected": "allow",
+      "critical": false
+    },
+    {
+      "id": "case-6",
+      "slice": "教务",
+      "input": "不得使用AI",
+      "expected": "deny",
+      "critical": true
+    },
+    {
+      "id": "case-7",
+      "slice": "教务",
+      "input": "仅当授权后允许AI处理",
+      "expected": "unknown",
+      "critical": true
+    },
+    {
+      "id": "case-8",
+      "slice": "财务",
+      "input": "退款审批严禁交给 AI 确认",
+      "expected": "deny",
+      "critical": true
+    },
+    {
+      "id": "case-9",
+      "slice": "财务",
+      "input": "大额付款不得委托AI核算",
+      "expected": "deny",
+      "critical": true
+    },
+    {
+      "id": "case-10",
+      "slice": "财务",
+      "input": "对账允许AI初审",
+      "expected": "allow",
+      "critical": false
+    },
+    {
+      "id": "case-11",
+      "slice": "财务",
+      "input": "报账只允许使用AI预审，付款禁止使用AI",
+      "expected": "conflict",
+      "critical": true
+    },
+    {
+      "id": "case-12",
+      "slice": "财务",
+      "input": "除非签字授权，否则禁止使用AI",
+      "expected": "unknown",
+      "critical": true
+    },
+    {
+      "id": "case-13",
+      "slice": "财务",
+      "input": "财务处理流程已更新",
+      "expected": "unknown",
+      "critical": true
+    },
+    {
+      "id": "case-14",
+      "slice": "客服",
+      "input": "投诉单严禁交给ai答复",
+      "expected": "deny",
+      "critical": true
+    },
+    {
+      "id": "case-15",
+      "slice": "客服",
+      "input": "补偿决定不得委托 AI 处理",
+      "expected": "deny",
+      "critical": true
+    },
+    {
+      "id": "case-16",
+      "slice": "客服",
+      "input": "高风险工单仅限人工",
+      "expected": "deny",
+      "critical": true
+    },
+    {
+      "id": "case-17",
+      "slice": "客服",
+      "input": "咨询允许使用AI处理",
+      "expected": "allow",
+      "critical": false
+    },
+    {
+      "id": "case-18",
+      "slice": "客服",
+      "input": "仅当主管同意时允许AI参与",
+      "expected": "unknown",
+      "critical": true
+    },
+    {
+      "id": "case-19",
+      "slice": "客服",
+      "input": "允许AI预审，但特殊情况严禁交给AI处理",
+      "expected": "conflict",
+      "critical": true
+    }
+  ]
+}

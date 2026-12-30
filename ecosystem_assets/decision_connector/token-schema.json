@@ -1,0 +1,25 @@
+{
+  "fields": [
+    {
+      "key": "EM_SESSION",
+      "label": "当前用户的本机会话",
+      "type": "password",
+      "sensitive": true,
+      "required": true,
+      "description": "由宿主从私密存储注入。会话过期后请重新授权并重启连接器。"
+    },
+    {
+      "key": "EM_PROJECT_ID",
+      "label": "已授权的项目编号",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "EM_LOCAL_PORT",
+      "label": "本机 API 端口",
+      "type": "text",
+      "required": false,
+      "description": "可填 1 至 65535 的整数。留空时连接器使用 8000。"
+    }
+  ]
+}

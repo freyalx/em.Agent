@@ -1,0 +1,309 @@
+{
+  "type": "object",
+  "required": [
+    "allocation_actuals",
+    "human_ops_breakdown",
+    "cost_perspectives",
+    "key_findings",
+    "decision_matrix",
+    "evidence_bank"
+  ],
+  "properties": {
+    "allocation_actuals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "plan_title",
+          "run_id",
+          "evidence_ids",
+          "task_type",
+          "target_share",
+          "actual_share",
+          "ai_count",
+          "total"
+        ],
+        "properties": {
+          "plan_title": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^E[1-9][0-9]*$"
+            }
+          },
+          "task_type": {
+            "type": "string"
+          },
+          "target_share": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "actual_share": {
+            "type": "number"
+          },
+          "ai_count": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "human_ops_breakdown": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "plan_title",
+          "run_id",
+          "evidence_ids",
+          "manual",
+          "handoff",
+          "review",
+          "other",
+          "total",
+          "verified"
+        ],
+        "properties": {
+          "plan_title": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^E[1-9][0-9]*$"
+            }
+          },
+          "manual": {
+            "type": "number"
+          },
+          "handoff": {
+            "type": "number"
+          },
+          "review": {
+            "type": "number"
+          },
+          "other": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "cost_perspectives": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "plan_title",
+          "run_id",
+          "evidence_ids",
+          "operating_cost",
+          "shift_budget",
+          "released_hours"
+        ],
+        "properties": {
+          "plan_title": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^E[1-9][0-9]*$"
+            }
+          },
+          "operating_cost": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "shift_budget": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "released_hours": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "key_findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "observation",
+          "hypothesis",
+          "evidence_ids",
+          "suggested_retest"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "observation": {
+            "type": "string"
+          },
+          "hypothesis": {
+            "type": "string"
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^E[1-9][0-9]*$"
+            }
+          },
+          "suggested_retest": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "base_plan_version_id",
+                  "single_change"
+                ],
+                "properties": {
+                  "base_plan_version_id": {
+                    "type": "string"
+                  },
+                  "single_change": {
+                    "type": "object",
+                    "required": [
+                      "path",
+                      "old_value",
+                      "new_value",
+                      "reason"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "old_value": {
+                        "type": "number"
+                      },
+                      "new_value": {
+                        "type": "number"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "decision_matrix": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "plan_title",
+          "run_id",
+          "evidence_ids",
+          "goal",
+          "reason",
+          "alternatives",
+          "assumptions",
+          "pilot"
+        ],
+        "properties": {
+          "plan_title": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^E[1-9][0-9]*$"
+            }
+          },
+          "goal": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assumptions": {
+            "type": "string"
+          },
+          "pilot": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidence_bank": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^E[1-9][0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "run_id",
+          "source",
+          "plan_title"
+        ],
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "comparison",
+              "events.jsonl"
+            ]
+          },
+          "plan_title": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

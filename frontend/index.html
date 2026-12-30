@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>算境 · AI 入企沙盘</title>
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    <script>
+      // Paint the workspace canvas before the stylesheet and deferred entry load.
+      if (location.pathname !== '/') {
+        try {
+          const saved = localStorage.getItem('em.agent.workbench.theme');
+          const root = document.documentElement;
+          if (saved === 'midnight' || saved === 'warm') root.dataset.theme = saved;
+          root.style.backgroundColor =
+            saved === 'midnight' ? '#081b36' : saved === 'warm' ? '#fcfaf8' : '#f2f7ff';
+        } catch {
+          // Storage may be blocked. The stylesheet defaults to the light palette.
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

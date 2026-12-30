@@ -1,0 +1,40 @@
+{
+  "model": {
+    "roles": [
+      {
+        "id": "finance"
+      },
+      {
+        "id": "manager"
+      }
+    ],
+    "capacities": {
+      "finance": 2,
+      "manager": 1
+    },
+    "rules": [
+      {
+        "task_type": "差旅报销",
+        "ai_allowed": true,
+        "ai_reviewer_id": "manager"
+      }
+    ]
+  },
+  "plan": {
+    "task_allocations": [
+      {
+        "task_type": "差旅报销",
+        "role_id": "finance",
+        "handler_type": "hybrid",
+        "ai_share": 0.6
+      }
+    ],
+    "review_rules": [
+      {
+        "trigger": "ai_handled",
+        "required": true,
+        "reviewer_role_id": "finance"
+      }
+    ]
+  }
+}

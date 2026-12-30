@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: emagent
+      POSTGRES_USER: emagent
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-emagent-local}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "emagent", "-d", "emagent"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      target: backend-runtime
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://emagent@postgres:5432/emagent
+      PGPASSWORD: ${POSTGRES_PASSWORD:-emagent-local}
+      EM_STORAGE: /var/lib/em-agent/files
+      EM_RECOVER_LOCAL_RUNS: "1"
+      EM_LLM_PROVIDER: ${EM_LLM_PROVIDER:-offline}
+      EM_LLM_URL: ${EM_LLM_URL:-}
+      EM_LLM_MODEL: ${EM_LLM_MODEL:-}
+      EM_LLM_KEY: ${EM_LLM_KEY:-}
+    volumes:
+      - files:/var/lib/em-agent/files
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      start_period: 30s
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web-runtime
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${EM_WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  files:
