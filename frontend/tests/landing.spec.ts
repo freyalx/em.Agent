@@ -78,21 +78,21 @@ async function openCinema(page: Page, reducedMotion: 'reduce' | 'no-preference' 
   return { hero, live, background };
 }
 
-test('首屏轮播在背景悬停时每 5 秒循环一幕', async ({ page }) => {
+test('首屏轮播在背景悬停时每 2 秒循环一幕', async ({ page }) => {
   await openCinema(page);
   for (const number of [2, 3, 1]) {
-    await page.clock.runFor(5000);
+    await page.clock.runFor(2000);
     await expectAct(page, number);
   }
 });
 
 test('首屏轮播手动切幕后重新计时，键盘聚焦暂停', async ({ page }) => {
   const { hero, background } = await openCinema(page);
-  await page.clock.runFor(2500);
+  await page.clock.runFor(1000);
   await button(page, '切换下一幕').click();
   await background();
   await expectAct(page, 2);
-  await page.clock.runFor(4999);
+  await page.clock.runFor(1999);
   await expectAct(page, 2);
   await page.clock.runFor(1);
   await expectAct(page, 3);
@@ -102,11 +102,11 @@ test('首屏轮播手动切幕后重新计时，键盘聚焦暂停', async ({ pa
   const start = button(page, '体验示例沙盘');
   await expect(start).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await page.clock.runFor(6000);
+  await page.clock.runFor(3000);
   await expectAct(page, 2);
   await expectPlayback(page, 2);
   await start.blur();
-  await page.clock.runFor(4999);
+  await page.clock.runFor(1999);
   await expectAct(page, 2);
   await page.clock.runFor(1);
   await expectAct(page, 3);
@@ -114,10 +114,10 @@ test('首屏轮播手动切幕后重新计时，键盘聚焦暂停', async ({ pa
 
 test('首屏轮播在控件悬停和离屏期间暂停，恢复后只播放剩余时间', async ({ page }) => {
   const { hero, live, background } = await openCinema(page);
-  await page.clock.runFor(2500);
+  await page.clock.runFor(1000);
   for (const selector of ['.lp-next', '.lp-actions']) {
     await hero.locator(selector).hover();
-    await page.clock.runFor(6000);
+    await page.clock.runFor(3000);
     await expectAct(page, 1);
     await expectPlayback(page, 1);
     const time = () =>
@@ -125,19 +125,19 @@ test('首屏轮播在控件悬停和离屏期间暂停，恢复后只播放剩�
     await expect.poll(time).not.toBe(await time());
     await background();
   }
-  await page.clock.runFor(2500);
+  await page.clock.runFor(1000);
   await expectAct(page, 2);
   await expectPlayback(page, 2);
-  await page.clock.runFor(2500);
+  await page.clock.runFor(1000);
   await page.locator('#scenarios').evaluate((n) => n.scrollIntoView());
   await expect(live).toHaveAttribute('aria-live', 'polite');
   await expectPlayback(page, null);
-  await page.clock.runFor(6000);
+  await page.clock.runFor(3000);
   await expectAct(page, 2);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(live).toHaveAttribute('aria-live', 'off');
   await expectPlayback(page, 2);
-  await page.clock.runFor(2500);
+  await page.clock.runFor(1000);
   await expectAct(page, 3);
 });
 
@@ -146,7 +146,7 @@ test('首屏轮播在减少动态效果时保持静态，偏好变化即时生�
   async function expectStatic(number: number) {
     await expect(hero.locator('video[preload=none]')).toHaveCount(3);
     await expectPlayback(page, null);
-    await page.clock.runFor(6000);
+    await page.clock.runFor(3000);
     await expectAct(page, number);
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   }
@@ -154,7 +154,7 @@ test('首屏轮播在减少动态效果时保持静态，偏好变化即时生�
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(live).toHaveAttribute('aria-live', 'off');
   await expectPlayback(page, 1);
-  await page.clock.runFor(5000);
+  await page.clock.runFor(2000);
   await expectAct(page, 2);
   await expectPlayback(page, 2);
   await page.emulateMedia({ reducedMotion: 'reduce' });

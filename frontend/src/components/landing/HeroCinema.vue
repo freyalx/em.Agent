@@ -36,7 +36,7 @@ const acts = [
     description: '锁定同一批来单与制度红线，量化人机协作的真实收益与代价。',
   },
 ];
-const AUTOPLAY_MS = 5000;
+const AUTOPLAY_MS = 2000;
 const MIN_VISIBLE = 0.25;
 const hero = ref<HTMLElement>();
 const index = ref(0);
